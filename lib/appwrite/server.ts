@@ -46,15 +46,11 @@ export async function createSessionClient() {
   const cookieStore = await cookies()
   const session = cookieStore.get(SESSION_COOKIE)
 
-  console.log("[v0] createSessionClient: Session cookie exists:", !!session?.value)
-
   if (!session || !session.value) {
-    console.error("[v0] createSessionClient: No session cookie found")
     throw new Error("No session")
   }
 
   client.setSession(session.value)
-  console.log("[v0] createSessionClient: Session set from cookie")
 
   return {
     get account() {
@@ -74,11 +70,8 @@ export async function getLoggedInUser() {
   try {
     const { account } = await createSessionClient()
     const user = await account.get()
-    console.log("[v0] getLoggedInUser: User authenticated:", user.name, user.email)
     return user
   } catch (error) {
-    const err = error as { message?: string }
-    console.error("[v0] getLoggedInUser: Failed to get user:", err.message)
     return null
   }
 }
@@ -87,17 +80,13 @@ export async function getLoggedInUser() {
 export async function setSessionCookie(secret: string) {
   const cookieStore = await cookies()
 
-  console.log("[v0] setSessionCookie: Setting session cookie")
-
   cookieStore.set(SESSION_COOKIE, secret, {
     path: "/",
     httpOnly: true,
-    sameSite: "lax", // Changed from strict to lax for better compatibility
+    sameSite: "lax",
     secure: process.env.NODE_ENV === "production",
     maxAge: 60 * 60 * 24 * 30, // 30 days
   })
-
-  console.log("[v0] setSessionCookie: Cookie set successfully")
 }
 
 // Delete session cookie

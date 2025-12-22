@@ -15,8 +15,7 @@ export async function uploadAvatar(formData: FormData): Promise<string | null> {
     const result = await storage.createFile(appwriteConfig.buckets.avatars, ID.unique(), file)
 
     return result.$id
-  } catch (error) {
-    console.error("Failed to upload avatar:", error)
+  } catch {
     return null
   }
 }
@@ -45,8 +44,7 @@ export async function uploadReceipt(formData: FormData): Promise<string | null> 
     const result = await storage.createFile(appwriteConfig.buckets.receipts, ID.unique(), file)
 
     return result.$id
-  } catch (error) {
-    console.error("Failed to upload receipt:", error)
+  } catch {
     return null
   }
 }
@@ -75,8 +73,7 @@ export async function uploadFile(formData: FormData): Promise<string | null> {
     const result = await storage.createFile(appwriteConfig.buckets.files, ID.unique(), file)
 
     return result.$id
-  } catch (error) {
-    console.error("Failed to upload file:", error)
+  } catch {
     return null
   }
 }

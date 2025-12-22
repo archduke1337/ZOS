@@ -79,8 +79,11 @@ export function TeamPage(): ReactElement {
   const handleDrop = (e: React.DragEvent, memberId: string) => {
     e.preventDefault()
     if (draggedTask) {
-      // In a real app, this would update the task assignment
-      console.log(`Task ${draggedTask.name} assigned to member ${memberId}`)
+      // Update task assignment via server action would go here
+      startTransition(() => {
+        // TODO: Call updateTask server action to change assigneeId
+        mutateTasks()
+      })
       setDraggedTask(null)
     }
   }

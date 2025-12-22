@@ -1,9 +1,11 @@
 "use client"
 
 import { useState } from "react"
-import { useRouter } from "next/navigation"
+import { useForm } from "react-hook-form"
+import { zodResolver } from "@hookform/resolvers/zod"
 import Link from "next/link"
 import { signUp } from "@/lib/appwrite/auth-actions"
+import { signupSchema, type SignupInput } from "@/lib/validations/auth"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -12,21 +14,29 @@ import { Loader2 } from "lucide-react"
 
 export function SignupForm() {
   const [error, setError] = useState<string | null>(null)
-  const [loading, setLoading] = useState(false)
-  const router = useRouter()
 
-  async function handleSubmit(formData: FormData) {
+  const {
+    register,
+    handleSubmit,
+    formState: { errors, isSubmitting },
+  } = useForm<SignupInput>({
+    resolver: zodResolver(signupSchema),
+  })
+
+  async function onSubmit(data: SignupInput) {
     setError(null)
-    setLoading(true)
+
+    const formData = new FormData()
+    formData.append("name", data.name)
+    formData.append("email", data.email)
+    formData.append("password", data.password)
 
     const result = await signUp(formData)
 
     if (result.success) {
-      router.push("/dashboard")
-      router.refresh()
+      window.location.href = "/dashboard"
     } else {
       setError(result.error || "Failed to create account")
-      setLoading(false)
     }
   }
 
@@ -40,7 +50,7 @@ export function SignupForm() {
         <CardDescription>Get started with Zocav</CardDescription>
       </CardHeader>
       <CardContent>
-        <form action={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
           {error && (
             <div className="rounded-lg border border-destructive/50 bg-destructive/10 p-3 text-sm text-destructive">
               {error}
@@ -48,26 +58,27 @@ export function SignupForm() {
           )}
           <div className="space-y-2">
             <Label htmlFor="name">Full Name</Label>
-            <Input id="name" name="name" type="text" placeholder="John Doe" required autoComplete="name" />
+            <Input id="name" type="text" placeholder="John Doe" autoComplete="name" {...register("name")} />
+            {errors.name && <p className="text-sm text-destructive">{errors.name.message}</p>}
           </div>
           <div className="space-y-2">
             <Label htmlFor="email">Email</Label>
-            <Input id="email" name="email" type="email" placeholder="you@example.com" required autoComplete="email" />
+            <Input id="email" type="email" placeholder="you@example.com" autoComplete="email" {...register("email")} />
+            {errors.email && <p className="text-sm text-destructive">{errors.email.message}</p>}
           </div>
           <div className="space-y-2">
             <Label htmlFor="password">Password</Label>
             <Input
               id="password"
-              name="password"
               type="password"
               placeholder="Create a password (min 8 chars)"
-              required
-              minLength={8}
               autoComplete="new-password"
+              {...register("password")}
             />
+            {errors.password && <p className="text-sm text-destructive">{errors.password.message}</p>}
           </div>
-          <Button type="submit" className="w-full" disabled={loading}>
-            {loading ? (
+          <Button type="submit" className="w-full" disabled={isSubmitting}>
+            {isSubmitting ? (
               <>
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                 Creating account...

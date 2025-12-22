@@ -34,11 +34,7 @@ export async function signUp(formData: FormData): Promise<AuthResult> {
     const { account } = await createAdminClient()
 
     const user = await account.create(ID.unique(), email, password, name)
-    console.log("[v0] signUp: User created:", user.$id)
-
     const session = await account.createEmailPasswordSession(email, password)
-    console.log("[v0] signUp: Session created:", session.$id)
-
     await setSessionCookie(session.secret)
 
     try {
@@ -52,15 +48,13 @@ export async function signUp(formData: FormData): Promise<AuthResult> {
         hourlyRate: 50,
         userId: user.$id,
       })
-      console.log("[v0] signUp: Team member created")
     } catch (teamError) {
-      console.log("[v0] signUp: Team member creation skipped (collection may not exist yet)")
+      // Team collection might not exist yet
     }
 
     return { success: true }
   } catch (error: unknown) {
     const err = error as { message?: string; code?: number }
-    console.error("[v0] signUp: Error:", err)
     if (err.code === 409) {
       return { success: false, error: "An account with this email already exists" }
     }
@@ -81,17 +75,12 @@ export async function signIn(formData: FormData): Promise<AuthResult> {
     await deleteSessionCookie()
 
     const { account } = await createAdminClient()
-
     const session = await account.createEmailPasswordSession(email, password)
-    console.log("[v0] signIn: Session created:", session.$id)
-
     await setSessionCookie(session.secret)
-    console.log("[v0] signIn: Session cookie set")
 
     return { success: true }
   } catch (error: unknown) {
     const err = error as { message?: string }
-    console.error("[v0] signIn: Error:", err)
     return { success: false, error: err.message || "Invalid email or password" }
   }
 }

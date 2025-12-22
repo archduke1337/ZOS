@@ -42,8 +42,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       clearTimeout(timeoutId)
       setUser(currentUser)
-    } catch (error: any) {
-      // Silent fail - user is not authenticated
+    } catch (error) {
+      if (error instanceof Error && error.name !== "AbortError") {
+        // Silent fail for authentication errors
+      }
       setUser(null)
     } finally {
       setLoading(false)

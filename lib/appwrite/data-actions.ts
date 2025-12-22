@@ -34,11 +34,8 @@ export async function getClient(id: string): Promise<Client | null> {
 export async function createClient(formData: FormData) {
   const user = await getLoggedInUser()
   if (!user) {
-    console.error("[v0] createClient: No user found in session")
     throw new Error("Unauthorized")
   }
-
-  console.log("[v0] createClient: User authenticated:", user.name)
 
   const { databases } = await createSessionClient()
 

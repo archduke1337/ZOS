@@ -1,3 +1,6 @@
+"use client"
+
+import { useEffect } from "react"
 import Link from "next/link"
 import { Button } from "@/components/ui/button"
 import {
@@ -13,27 +16,52 @@ import {
   Shield,
   Globe,
 } from "lucide-react"
+import { Swiper, SwiperSlide } from "swiper/react"
+import { Autoplay, Pagination } from "swiper/modules"
+import "swiper/css"
+import "swiper/css/pagination"
+import Lenis from "lenis"
 
 export default function HomePage() {
+  useEffect(() => {
+    const lenis = new Lenis({
+      duration: 1.2,
+      easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
+      smoothWheel: true,
+    })
+
+    function raf(time: number) {
+      lenis.raf(time)
+      requestAnimationFrame(raf)
+    }
+
+    requestAnimationFrame(raf)
+
+    return () => lenis.destroy()
+  }, [])
+
   return (
     <div className="min-h-screen bg-background">
       {/* Navigation */}
-      <nav className="fixed top-0 left-0 right-0 z-50 border-b bg-background/80 backdrop-blur-md">
+      <nav
+        className="fixed top-0 left-0 right-0 z-50 border-b bg-background/80 backdrop-blur-md"
+        aria-label="Main navigation"
+      >
         <div className="container mx-auto flex h-16 items-center justify-between px-4">
           <div className="flex items-center gap-2">
-            <img src="/logo.png" alt="Zocav" className="h-8 w-8" />
+            <img src="/logo.png" alt="Zocav Logo" className="h-8 w-8" />
             <span className="text-xl font-bold">Zocav</span>
           </div>
           <div className="hidden md:flex items-center gap-8">
-            <Link href="#features" className="text-sm text-muted-foreground hover:text-foreground transition-colors">
+            <a href="#features" className="text-sm text-muted-foreground hover:text-foreground transition-colors">
               Features
-            </Link>
-            <Link href="#pricing" className="text-sm text-muted-foreground hover:text-foreground transition-colors">
-              Pricing
-            </Link>
-            <Link href="#about" className="text-sm text-muted-foreground hover:text-foreground transition-colors">
+            </a>
+            <a href="#testimonials" className="text-sm text-muted-foreground hover:text-foreground transition-colors">
+              Testimonials
+            </a>
+            <a href="#trust" className="text-sm text-muted-foreground hover:text-foreground transition-colors">
               About
-            </Link>
+            </a>
           </div>
           <div className="flex items-center gap-3">
             <Link href="/login">
@@ -52,9 +80,9 @@ export default function HomePage() {
       </nav>
 
       {/* Hero Section */}
-      <section className="relative pt-32 pb-20 md:pt-40 md:pb-32 overflow-hidden">
+      <section className="relative pt-32 pb-20 md:pt-40 md:pb-32 overflow-hidden" aria-labelledby="hero-heading">
         {/* Background gradient */}
-        <div className="absolute inset-0 -z-10">
+        <div className="absolute inset-0 -z-10" aria-hidden="true">
           <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[800px] h-[800px] bg-primary/20 rounded-full blur-3xl opacity-30" />
           <div className="absolute bottom-0 right-0 w-[600px] h-[600px] bg-primary/10 rounded-full blur-3xl opacity-20" />
         </div>
@@ -62,11 +90,14 @@ export default function HomePage() {
         <div className="container mx-auto px-4">
           <div className="max-w-4xl mx-auto text-center">
             <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-primary/10 border border-primary/20 mb-8">
-              <Zap className="h-4 w-4 text-primary" />
+              <Zap className="h-4 w-4 text-primary" aria-hidden="true" />
               <span className="text-sm font-medium text-primary">Agency Management Reimagined</span>
             </div>
 
-            <h1 className="text-4xl md:text-6xl lg:text-7xl font-bold tracking-tight mb-6 text-balance">
+            <h1
+              id="hero-heading"
+              className="text-4xl md:text-6xl lg:text-7xl font-bold tracking-tight mb-6 text-balance"
+            >
               Run Your Agency
               <span className="block text-primary">Like a Pro</span>
             </h1>
@@ -171,10 +202,12 @@ export default function HomePage() {
       </section>
 
       {/* Features Section */}
-      <section id="features" className="py-20 md:py-32 bg-muted/30">
+      <section id="features" className="py-20 md:py-32 bg-muted/30" aria-labelledby="features-heading">
         <div className="container mx-auto px-4">
           <div className="text-center mb-16">
-            <h2 className="text-3xl md:text-4xl font-bold mb-4">Everything You Need</h2>
+            <h2 id="features-heading" className="text-3xl md:text-4xl font-bold mb-4">
+              Everything You Need
+            </h2>
             <p className="text-lg text-muted-foreground max-w-2xl mx-auto">
               Powerful tools designed specifically for creative agencies to streamline operations and boost
               productivity.
@@ -229,9 +262,97 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* Trust Section */}
-      <section className="py-20 md:py-32">
+      {/* Testimonials Carousel */}
+      <section id="testimonials" className="py-20 md:py-32" aria-labelledby="testimonials-heading">
         <div className="container mx-auto px-4">
+          <div className="text-center mb-16">
+            <h2 id="testimonials-heading" className="text-3xl md:text-4xl font-bold mb-4">
+              Loved by Agencies Worldwide
+            </h2>
+            <p className="text-lg text-muted-foreground max-w-2xl mx-auto">
+              See what creative teams are saying about Zocav
+            </p>
+          </div>
+
+          <Swiper
+            modules={[Autoplay, Pagination]}
+            spaceBetween={24}
+            slidesPerView={1}
+            autoplay={{ delay: 5000, disableOnInteraction: false }}
+            pagination={{ clickable: true }}
+            breakpoints={{
+              640: { slidesPerView: 2 },
+              1024: { slidesPerView: 3 },
+            }}
+            className="pb-12"
+          >
+            {[
+              {
+                name: "Sarah Johnson",
+                role: "Creative Director",
+                company: "Studio Nine",
+                content:
+                  "Zocav transformed how we manage our projects. The Kanban board is intuitive and our team productivity increased by 40%.",
+              },
+              {
+                name: "Michael Chen",
+                role: "Agency Owner",
+                company: "Digital Spark",
+                content:
+                  "The quote builder alone saved us hours every week. Now we can send professional proposals in minutes.",
+              },
+              {
+                name: "Emily Rodriguez",
+                role: "Project Manager",
+                company: "Pixel Perfect",
+                content:
+                  "Tracking expenses and profitability has never been easier. We finally have full visibility into our financials.",
+              },
+              {
+                name: "David Kumar",
+                role: "Operations Manager",
+                company: "Brand Lab",
+                content: "The client CRM keeps everything organized. No more scattered emails and lost conversations.",
+              },
+              {
+                name: "Lisa Thompson",
+                role: "Founder",
+                company: "Creative Co",
+                content: "Switched from 5 different tools to just Zocav. It's been a game changer for our small team.",
+              },
+            ].map((testimonial, i) => (
+              <SwiperSlide key={i}>
+                <div className="bg-card border rounded-xl p-6 h-full flex flex-col">
+                  <p className="text-muted-foreground mb-6 flex-1">&quot;{testimonial.content}&quot;</p>
+                  <div className="flex items-center gap-3">
+                    <div className="w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center">
+                      <span className="text-lg font-semibold text-primary">
+                        {testimonial.name
+                          .split(" ")
+                          .map((n) => n[0])
+                          .join("")}
+                      </span>
+                    </div>
+                    <div>
+                      <p className="font-semibold">{testimonial.name}</p>
+                      <p className="text-sm text-muted-foreground">
+                        {testimonial.role} at {testimonial.company}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              </SwiperSlide>
+            ))}
+          </Swiper>
+        </div>
+      </section>
+
+      {/* Trust Section */}
+      <section id="trust" className="py-20 md:py-32" aria-labelledby="trust-heading">
+        <div className="container mx-auto px-4">
+          <h2 id="trust-heading" className="sr-only">
+            Why trust Zocav
+          </h2>
           <div className="grid md:grid-cols-3 gap-8 text-center">
             {[
               {
@@ -251,7 +372,10 @@ export default function HomePage() {
               },
             ].map((item, i) => (
               <div key={i} className="flex flex-col items-center">
-                <div className="w-16 h-16 rounded-full bg-primary/10 flex items-center justify-center mb-4">
+                <div
+                  className="w-16 h-16 rounded-full bg-primary/10 flex items-center justify-center mb-4"
+                  aria-hidden="true"
+                >
                   <item.icon className="h-8 w-8 text-primary" />
                 </div>
                 <h3 className="text-xl font-semibold mb-2">{item.title}</h3>
@@ -263,9 +387,11 @@ export default function HomePage() {
       </section>
 
       {/* CTA Section */}
-      <section className="py-20 md:py-32 bg-primary text-primary-foreground">
+      <section className="py-20 md:py-32 bg-primary text-primary-foreground" aria-labelledby="cta-heading">
         <div className="container mx-auto px-4 text-center">
-          <h2 className="text-3xl md:text-4xl font-bold mb-4">Ready to Transform Your Agency?</h2>
+          <h2 id="cta-heading" className="text-3xl md:text-4xl font-bold mb-4">
+            Ready to Transform Your Agency?
+          </h2>
           <p className="text-lg opacity-90 mb-8 max-w-2xl mx-auto">
             Join thousands of agencies already using Zocav to streamline their operations and grow their business.
           </p>
@@ -279,25 +405,25 @@ export default function HomePage() {
       </section>
 
       {/* Footer */}
-      <footer className="border-t py-12">
+      <footer className="border-t py-12" role="contentinfo">
         <div className="container mx-auto px-4">
           <div className="flex flex-col md:flex-row items-center justify-between gap-4">
             <div className="flex items-center gap-2">
-              <img src="/logo.png" alt="Zocav" className="h-8 w-8" />
+              <img src="/logo.png" alt="Zocav Logo" className="h-8 w-8" />
               <span className="text-xl font-bold">Zocav</span>
             </div>
             <p className="text-sm text-muted-foreground">© 2025 Zocav. All rights reserved.</p>
-            <div className="flex items-center gap-6">
-              <Link href="#" className="text-sm text-muted-foreground hover:text-foreground">
+            <nav className="flex items-center gap-6" aria-label="Footer navigation">
+              <Link href="/privacy" className="text-sm text-muted-foreground hover:text-foreground">
                 Privacy
               </Link>
-              <Link href="#" className="text-sm text-muted-foreground hover:text-foreground">
+              <Link href="/terms" className="text-sm text-muted-foreground hover:text-foreground">
                 Terms
               </Link>
-              <Link href="#" className="text-sm text-muted-foreground hover:text-foreground">
+              <Link href="/contact" className="text-sm text-muted-foreground hover:text-foreground">
                 Contact
               </Link>
-            </div>
+            </nav>
           </div>
         </div>
       </footer>

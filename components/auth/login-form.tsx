@@ -1,9 +1,11 @@
 "use client"
 
-import { useState, useEffect } from "react"
-import { useRouter } from "next/navigation"
+import { useState } from "react"
+import { useForm } from "react-hook-form"
+import { zodResolver } from "@hookform/resolvers/zod"
 import Link from "next/link"
 import { signIn } from "@/lib/appwrite/auth-actions"
+import { loginSchema, type LoginInput } from "@/lib/validations/auth"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -13,30 +15,34 @@ import { appwriteConfig } from "@/lib/appwrite/config"
 
 export function LoginForm() {
   const [error, setError] = useState<string | null>(null)
-  const [loading, setLoading] = useState(false)
-  const [configError, setConfigError] = useState<string | null>(null)
-  const router = useRouter()
-
-  useEffect(() => {
+  const [configError] = useState<string | null>(() => {
     if (!appwriteConfig.endpoint || !appwriteConfig.projectId) {
-      setConfigError(
-        `Missing Appwrite configuration. Please add NEXT_PUBLIC_APPWRITE_ENDPOINT and NEXT_PUBLIC_APPWRITE_PROJECT to your environment variables.`,
-      )
+      return "Missing Appwrite configuration. Please add NEXT_PUBLIC_APPWRITE_ENDPOINT and NEXT_PUBLIC_APPWRITE_PROJECT to your environment variables."
     }
-  }, [])
+    return null
+  })
 
-  async function handleSubmit(formData: FormData) {
+  const {
+    register,
+    handleSubmit,
+    formState: { errors, isSubmitting },
+  } = useForm<LoginInput>({
+    resolver: zodResolver(loginSchema),
+  })
+
+  async function onSubmit(data: LoginInput) {
     setError(null)
-    setLoading(true)
+
+    const formData = new FormData()
+    formData.append("email", data.email)
+    formData.append("password", data.password)
 
     const result = await signIn(formData)
 
     if (result.success) {
-      router.push("/dashboard")
-      router.refresh()
+      window.location.href = "/dashboard"
     } else {
       setError(result.error || "Failed to sign in")
-      setLoading(false)
     }
   }
 
@@ -57,19 +63,12 @@ export function LoginForm() {
               <div>
                 <p className="font-medium text-yellow-500">Configuration Required</p>
                 <p className="text-muted-foreground mt-1">{configError}</p>
-                <p className="text-muted-foreground mt-2 text-xs">
-                  Go to{" "}
-                  <Link href="/setup" className="text-primary underline">
-                    Setup Page
-                  </Link>{" "}
-                  to configure Appwrite
-                </p>
               </div>
             </div>
           </div>
         )}
 
-        <form action={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
           {error && (
             <div className="rounded-lg border border-destructive/50 bg-destructive/10 p-3 text-sm text-destructive">
               {error}
@@ -77,21 +76,22 @@ export function LoginForm() {
           )}
           <div className="space-y-2">
             <Label htmlFor="email">Email</Label>
-            <Input id="email" name="email" type="email" placeholder="you@example.com" required autoComplete="email" />
+            <Input id="email" type="email" placeholder="you@example.com" autoComplete="email" {...register("email")} />
+            {errors.email && <p className="text-sm text-destructive">{errors.email.message}</p>}
           </div>
           <div className="space-y-2">
             <Label htmlFor="password">Password</Label>
             <Input
               id="password"
-              name="password"
               type="password"
               placeholder="Enter your password"
-              required
               autoComplete="current-password"
+              {...register("password")}
             />
+            {errors.password && <p className="text-sm text-destructive">{errors.password.message}</p>}
           </div>
-          <Button type="submit" className="w-full" disabled={loading || !!configError}>
-            {loading ? (
+          <Button type="submit" className="w-full" disabled={isSubmitting || !!configError}>
+            {isSubmitting ? (
               <>
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                 Signing in...

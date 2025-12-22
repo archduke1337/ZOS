@@ -1,6 +1,4 @@
 "use client"
-
-import { useTheme } from "next-themes"
 import { useTransition } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -12,24 +10,22 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
+import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
 import { MobileSidebar } from "./sidebar"
 import { useAuth } from "@/components/auth/auth-provider"
 import { signOut } from "@/lib/appwrite/auth-actions"
-import { Search, Bell, Moon, Sun, Wifi, WifiOff, Loader2, LogOut } from "lucide-react"
+import { ThemeSwitcher } from "@/components/theme-switcher"
+import { Search, Bell, Wifi, WifiOff, Loader2, LogOut } from "lucide-react"
 import { useState, useEffect } from "react"
 
 export function Header() {
-  const { theme, setTheme } = useTheme()
   const { user } = useAuth()
-  const [mounted, setMounted] = useState(false)
   const [isOnline, setIsOnline] = useState(true)
   const [searchQuery, setSearchQuery] = useState("")
   const [isPending, startTransition] = useTransition()
 
   useEffect(() => {
-    setMounted(true)
     setIsOnline(navigator.onLine)
 
     const handleOnline = () => setIsOnline(true)
@@ -117,20 +113,17 @@ export function Header() {
           </DropdownMenuContent>
         </DropdownMenu>
 
-        {mounted && (
-          <Button variant="ghost" size="icon" onClick={() => setTheme(theme === "dark" ? "light" : "dark")}>
-            {theme === "dark" ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
-            <span className="sr-only">Toggle theme</span>
-          </Button>
-        )}
+        <ThemeSwitcher />
 
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" className="relative h-9 w-9 rounded-full">
-              <Avatar className="h-9 w-9">
-                <AvatarImage src="/professional-headshot.png" alt="User" />
-                <AvatarFallback className="bg-primary text-primary-foreground">{userInitials}</AvatarFallback>
+            <Button variant="ghost" className="gap-2 h-auto py-2 px-3">
+              <Avatar className="h-8 w-8">
+                <AvatarFallback className="bg-primary text-primary-foreground text-xs font-semibold">
+                  {userInitials}
+                </AvatarFallback>
               </Avatar>
+              <span className="hidden md:inline-block font-medium">{user?.name || "User"}</span>
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
