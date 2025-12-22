@@ -1,6 +1,7 @@
 "use client"
 
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react"
+import { usePathname } from "next/navigation"
 import { getAccount } from "@/lib/appwrite/client"
 import type { Models } from "appwrite"
 
@@ -16,11 +17,22 @@ const AuthContext = createContext<AuthContextType>({
   refresh: async () => {},
 })
 
+const publicRoutes = ["/", "/login", "/signup"]
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<Models.User<Models.Preferences> | null>(null)
   const [loading, setLoading] = useState(true)
+  const pathname = usePathname()
 
   const refresh = async () => {
+    const isPublicRoute = publicRoutes.some((route) => pathname === route || pathname.startsWith(route))
+
+    if (isPublicRoute) {
+      setUser(null)
+      setLoading(false)
+      return
+    }
+
     try {
       const controller = new AbortController()
       const timeoutId = setTimeout(() => controller.abort(), 5000)
@@ -31,17 +43,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       clearTimeout(timeoutId)
       setUser(currentUser)
     } catch (error: any) {
-      // These are normal when users aren't logged in on public pages
-      const is401Error = error?.code === 401 || error?.status === 401
-      const isUnauthorized = error?.type === "general_unauthorized_scope"
-      const isAborted = error?.message?.includes("aborted") || error?.name === "AbortError"
-      const isFetchError = error?.message?.includes("Failed to fetch")
-
-      // Only log truly unexpected errors
-      if (!is401Error && !isUnauthorized && !isAborted && !isFetchError) {
-        console.error("[v0] Unexpected auth error:", error)
-      }
-
+      // Silent fail - user is not authenticated
       setUser(null)
     } finally {
       setLoading(false)
@@ -50,7 +52,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     refresh()
-  }, [])
+  }, [pathname])
 
   return <AuthContext.Provider value={{ user, loading, refresh }}>{children}</AuthContext.Provider>
 }
