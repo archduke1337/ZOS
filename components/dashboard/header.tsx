@@ -105,7 +105,7 @@ export function Header() {
             </DropdownMenuItem>
             <DropdownMenuItem className="flex flex-col items-start gap-1 py-3">
               <p className="text-sm font-medium">Quote signed</p>
-              <p className="text-xs text-muted-foreground">Acme Corp approved the $15k proposal</p>
+              <p className="text-xs text-muted-foreground">Acme Corp approved the ₹15k proposal</p>
             </DropdownMenuItem>
             <DropdownMenuItem className="flex flex-col items-start gap-1 py-3">
               <p className="text-sm font-medium">Overdue task warning</p>

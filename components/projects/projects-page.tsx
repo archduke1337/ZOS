@@ -209,7 +209,7 @@ export function ProjectsPage() {
                 <div className="grid grid-cols-2 gap-4">
                   <div className="grid gap-2">
                     <Label htmlFor="budget">Budget</Label>
-                    <Input id="budget" name="budget" type="number" placeholder="$0" required />
+                    <Input id="budget" name="budget" type="number" placeholder="₹0" required />
                   </div>
                   <div className="grid gap-2">
                     <Label htmlFor="deadline">Deadline</Label>
@@ -434,7 +434,7 @@ export function ProjectsPage() {
                             <div className="flex items-center gap-1">
                               <DollarSign className="h-3 w-3" />
                               <span>
-                                ${((project.spent || 0) / 1000).toFixed(0)}k/${(project.budget / 1000).toFixed(0)}k
+                                ₹{((project.spent || 0) / 1000).toFixed(0)}k/₹{(project.budget / 1000).toFixed(0)}k
                               </span>
                             </div>
                             <div

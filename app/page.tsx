@@ -126,7 +126,7 @@ export default function HomePage() {
                 {/* Mock Dashboard */}
                 <div className="grid grid-cols-4 gap-4 mb-6">
                   {[
-                    { label: "Total Revenue", value: "$124,500", change: "+12.5%" },
+                    { label: "Total Revenue", value: "₹124,500", change: "+12.5%" },
                     { label: "Active Projects", value: "24", change: "+3" },
                     { label: "Team Members", value: "12", change: "+2" },
                     { label: "Pending Quotes", value: "8", change: "-1" },

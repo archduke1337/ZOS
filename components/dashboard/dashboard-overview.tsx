@@ -69,7 +69,7 @@ export function DashboardOverview() {
     },
     {
       title: "Net Profit",
-      value: `$${(profit / 1000).toFixed(1)}k`,
+      value: `₹${(profit / 1000).toFixed(1)}k`,
       change: "+12%",
       trend: "up" as const,
       icon: DollarSign,

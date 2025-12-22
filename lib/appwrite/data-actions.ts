@@ -383,7 +383,7 @@ export async function createQuote(formData: FormData) {
     data.clientId,
   )
 
-  await logActivity("created", `${client.name} Quote`, "quote", `$${total.toLocaleString()} proposal sent`)
+  await logActivity("created", `${client.name} Quote`, "quote", `₹${total.toLocaleString()} proposal sent`)
 
   revalidatePath("/quotes")
   revalidatePath("/")
@@ -458,7 +458,7 @@ export async function createExpense(formData: FormData) {
 
   await databases.createDocument(appwriteConfig.databaseId, appwriteConfig.collections.expenses, ID.unique(), data)
 
-  await logActivity("added", `$${amount.toLocaleString()}`, "expense", data.category)
+  await logActivity("added", `₹${amount.toLocaleString()}`, "expense", data.category)
 
   // Update project spent amount
   const project = await databases.getDocument(

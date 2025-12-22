@@ -273,7 +273,7 @@ export function TeamPage(): ReactElement {
                       <strong className="text-foreground">{memberTasks.length}</strong> tasks
                     </span>
                     <span>
-                      <strong className="text-foreground">${member.hourlyRate || 50}</strong>/hr
+                      <strong className="text-foreground">₹{member.hourlyRate || 50}</strong>/hr
                     </span>
                   </div>
 
