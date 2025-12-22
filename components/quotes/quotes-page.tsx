@@ -21,6 +21,7 @@ import { KanbanSkeleton } from "@/components/dashboard/loading-skeleton"
 import { useQuotes, useClients } from "@/hooks/use-data"
 import { createQuote, updateQuoteStatus, deleteQuote } from "@/lib/appwrite/data-actions"
 import { generateQuotePDF } from "@/lib/pdf-generator"
+import { QuotePreviewEditor } from "@/components/quotes/quote-preview-editor"
 import type { QuoteService } from "@/lib/appwrite/types"
 import { useToast } from "@/hooks/use-toast"
 import {
@@ -75,6 +76,7 @@ export function QuotesPage() {
 
   const [builderOpen, setBuilderOpen] = useState(false)
   const [previewQuoteId, setPreviewQuoteId] = useState<string | null>(null)
+  const [previewEditorOpen, setPreviewEditorOpen] = useState(false)
   const [selectedClientId, setSelectedClientId] = useState<string>("")
   const [services, setServices] = useState<ServiceItem[]>(
     Object.entries(DEFAULT_SERVICE_RATES).map(([name, price]) => ({
@@ -520,11 +522,14 @@ export function QuotesPage() {
                                 size="sm"
                                 variant="outline"
                                 className="h-7 text-xs"
-                                onClick={() => handleDownloadPDF(quote.$id)}
+                                onClick={() => {
+                                  setPreviewQuoteId(quote.$id)
+                                  setPreviewEditorOpen(true)
+                                }}
                                 disabled={isPending}
-                                title="Download as PDF"
+                                title="Edit & Preview PDF"
                               >
-                                PDF
+                                Edit
                               </Button>
                               {quote.status === "pending" && (
                                 <Button
@@ -593,6 +598,16 @@ export function QuotesPage() {
             </Card>
           )}
         </>
+      )}
+
+      {/* Quote Preview Editor */}
+      {previewQuoteId && (
+        <QuotePreviewEditor
+          quote={quotes.find((q) => q.$id === previewQuoteId)!}
+          client={clients.find((c) => c.$id === quotes.find((q) => q.$id === previewQuoteId)?.clientId)}
+          open={previewEditorOpen}
+          onOpenChange={setPreviewEditorOpen}
+        />
       )}
     </div>
   )

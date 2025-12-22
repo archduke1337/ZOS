@@ -8,9 +8,10 @@ import {
   getTeam,
   getQuotes,
   getExpenses,
+  getInvoices,
   getActivities,
 } from "@/lib/appwrite/data-actions"
-import type { Client, Project, Task, TeamMember, Quote, Expense, Activity } from "@/lib/appwrite/types"
+import type { Client, Project, Task, TeamMember, Quote, Expense, Invoice, Activity } from "@/lib/appwrite/types"
 
 // Clients hook
 export function useClients() {
@@ -168,6 +169,22 @@ export function useTeamMembers() {
     teamMembers: team,
     isLoading,
     isError,
+    mutate,
+  }
+}
+
+// Invoices hook
+export function useInvoices() {
+  const { data, error, isLoading, mutate } = useSWR<Invoice[]>(
+    ["invoices"],
+    () => getInvoices(),
+    { revalidateOnFocus: true, revalidateOnReconnect: true },
+  )
+
+  return {
+    invoices: data || [],
+    isLoading,
+    isError: error,
     mutate,
   }
 }

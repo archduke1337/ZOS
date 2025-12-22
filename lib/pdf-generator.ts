@@ -5,10 +5,16 @@ interface QuoteWithClient extends Quote {
   clientData?: Client
 }
 
-export async function generateQuotePDF(quote: QuoteWithClient, clientData?: Client) {
+export async function generateQuotePDF(
+  quote: QuoteWithClient,
+  clientData?: Client,
+  agencyData?: { name: string; email: string }
+) {
   try {
     const client = clientData || quote.clientData
     const services = quote.services as QuoteService[]
+    const agencyName = agencyData?.name || "Zocav Agency"
+    const agencyEmail = agencyData?.email || "contact@zocav.com"
 
     // Create HTML content for the quote
     const htmlContent = `
@@ -53,9 +59,8 @@ export async function generateQuotePDF(quote: QuoteWithClient, clientData?: Clie
         <div class="details">
           <div class="detail-section">
             <h3>From:</h3>
-            <p><strong>Zocav Agency</strong></p>
-            <p>Your Agency Name</p>
-            <p>contact@zocav.com</p>
+            <p><strong>${agencyName}</strong></p>
+            <p>${agencyEmail}</p>
           </div>
           <div class="detail-section">
             <h3>Bill To:</h3>

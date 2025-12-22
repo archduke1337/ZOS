@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, useTransition } from "react"
-import { Card, CardContent } from "@/components/ui/card"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Badge } from "@/components/ui/badge"
@@ -20,7 +20,7 @@ import {
 } from "@/components/ui/dialog"
 import { TableSkeleton } from "@/components/dashboard/loading-skeleton"
 import { useClients, useProjects } from "@/hooks/use-data"
-import { createClient, deleteClient } from "@/lib/appwrite/data-actions"
+import { createClient, deleteClient, updateClient } from "@/lib/appwrite/data-actions"
 import type { Client } from "@/lib/appwrite/types"
 import {
   Search,
@@ -50,6 +50,8 @@ export function ClientsPage() {
   const [sortBy, setSortBy] = useState<"name" | "totalSpend" | "lastContact">("name")
   const [sortOrder, setSortOrder] = useState<"asc" | "desc">("asc")
   const [isPending, startTransition] = useTransition()
+  const [editingClient, setEditingClient] = useState<Client | null>(null)
+  const [editDialogOpen, setEditDialogOpen] = useState(false)
 
   const filteredClients = clients
     .filter(
@@ -141,6 +143,38 @@ export function ClientsPage() {
     })
   }
 
+  const handleEditClient = async (formData: FormData) => {
+    if (!editingClient) return
+    startTransition(async () => {
+      try {
+        // Create a new FormData object with all fields
+        const data = new FormData()
+        data.set("name", formData.get("name") as string)
+        data.set("industry", formData.get("industry") as string)
+        data.set("description", formData.get("description") as string)
+        data.set("email", formData.get("email") as string)
+        data.set("phone", formData.get("phone") as string)
+        data.set("satisfaction", formData.get("satisfaction") as string)
+        
+        // Call updateClient with the client ID and form data
+        await updateClient(editingClient.$id, data)
+        await mutate()
+        setEditDialogOpen(false)
+        setEditingClient(null)
+        toast({
+          title: "Success",
+          description: "Client updated successfully",
+        })
+      } catch (error) {
+        toast({
+          title: "Error",
+          description: error instanceof Error ? error.message : "Failed to update client",
+          variant: "destructive",
+        })
+      }
+    })
+  }
+
   if (isLoading) {
     return (
       <div className="space-y-6">
@@ -188,6 +222,10 @@ export function ClientsPage() {
                   <Label htmlFor="industry">Industry</Label>
                   <Input id="industry" name="industry" placeholder="e.g., Technology, Healthcare" required />
                 </div>
+                <div className="grid gap-2">
+                  <Label htmlFor="description">Description</Label>
+                  <Input id="description" name="description" placeholder="Brief description of the client" />
+                </div>
                 <div className="grid grid-cols-2 gap-4">
                   <div className="grid gap-2">
                     <Label htmlFor="email">Email</Label>
@@ -214,6 +252,54 @@ export function ClientsPage() {
             </form>
           </DialogContent>
         </Dialog>
+      </div>
+
+      {/* Stats Dashboard */}
+      <div className="grid gap-4 md:grid-cols-4">
+        <Card className="border-l-4 border-l-blue-500">
+          <CardHeader className="pb-3">
+            <CardTitle className="text-sm font-medium text-muted-foreground">Total Clients</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">{filteredClients.length}</div>
+            <p className="text-xs text-muted-foreground mt-1">Active relationships</p>
+          </CardContent>
+        </Card>
+        <Card className="border-l-4 border-l-green-500">
+          <CardHeader className="pb-3">
+            <CardTitle className="text-sm font-medium text-muted-foreground">Total Revenue</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">
+              {formatCurrency(filteredClients.reduce((sum, c) => sum + (c.totalSpend || 0), 0))}
+            </div>
+            <p className="text-xs text-muted-foreground mt-1">All-time spending</p>
+          </CardContent>
+        </Card>
+        <Card className="border-l-4 border-l-purple-500">
+          <CardHeader className="pb-3">
+            <CardTitle className="text-sm font-medium text-muted-foreground">Avg Satisfaction</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">
+              {filteredClients.length > 0 
+                ? Math.round(filteredClients.reduce((sum, c) => sum + (c.satisfaction || 0), 0) / filteredClients.length) 
+                : 0}%
+            </div>
+            <p className="text-xs text-muted-foreground mt-1">Customer satisfaction</p>
+          </CardContent>
+        </Card>
+        <Card className="border-l-4 border-l-orange-500">
+          <CardHeader className="pb-3">
+            <CardTitle className="text-sm font-medium text-muted-foreground">Active Projects</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">
+              {projects.filter(p => filteredClients.some(c => c.$id === p.clientId) && p.status !== 'done').length}
+            </div>
+            <p className="text-xs text-muted-foreground mt-1">In progress</p>
+          </CardContent>
+        </Card>
       </div>
 
       {/* Search and Sort */}
@@ -369,7 +455,14 @@ export function ClientsPage() {
                             >
                               View Details
                             </DropdownMenuItem>
-                            <DropdownMenuItem>Edit Client</DropdownMenuItem>
+                            <DropdownMenuItem
+                              onClick={() => {
+                                setEditingClient(client)
+                                setEditDialogOpen(true)
+                              }}
+                            >
+                              Edit Client
+                            </DropdownMenuItem>
                             <DropdownMenuItem>Send Email</DropdownMenuItem>
                             <DropdownMenuItem
                               className="text-destructive"
@@ -488,6 +581,14 @@ export function ClientsPage() {
               </DialogHeader>
 
               <div className="grid gap-6 py-4">
+                {/* Description */}
+                {selectedClient.description && (
+                  <div className="p-3 rounded-lg bg-secondary/30 border border-border">
+                    <p className="text-sm text-muted-foreground mb-1">Description</p>
+                    <p className="text-sm">{selectedClient.description}</p>
+                  </div>
+                )}
+                
                 {/* Contact Info */}
                 <div className="grid grid-cols-2 gap-4">
                   <div className="flex items-center gap-3 p-3 rounded-lg bg-secondary/50">
@@ -570,6 +671,63 @@ export function ClientsPage() {
                 </div>
               </div>
             </>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Edit Client Dialog */}
+      <Dialog open={editDialogOpen} onOpenChange={setEditDialogOpen}>
+        <DialogContent className="sm:max-w-[500px]">
+          {editingClient && (
+            <form action={handleEditClient}>
+              <DialogHeader>
+                <DialogTitle>Edit Client</DialogTitle>
+                <DialogDescription>Update client information</DialogDescription>
+              </DialogHeader>
+              <div className="grid gap-4 py-4">
+                <div className="grid gap-2">
+                  <Label htmlFor="edit-name">Client Name</Label>
+                  <Input id="edit-name" name="name" placeholder="Enter client name" defaultValue={editingClient.name} required />
+                </div>
+                <div className="grid gap-2">
+                  <Label htmlFor="edit-industry">Industry</Label>
+                  <Input id="edit-industry" name="industry" placeholder="e.g., Technology, Healthcare" defaultValue={editingClient.industry} required />
+                </div>
+                <div className="grid gap-2">
+                  <Label htmlFor="edit-description">Description</Label>
+                  <Input id="edit-description" name="description" placeholder="Brief description of the client" defaultValue={editingClient.description || ""} />
+                </div>
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="grid gap-2">
+                    <Label htmlFor="edit-email">Email</Label>
+                    <Input id="edit-email" name="email" type="email" placeholder="contact@company.com" defaultValue={editingClient.email} required />
+                  </div>
+                  <div className="grid gap-2">
+                    <Label htmlFor="edit-phone">Phone</Label>
+                    <Input id="edit-phone" name="phone" type="tel" placeholder="+1 555-0100" defaultValue={editingClient.phone || ""} />
+                  </div>
+                </div>
+                <div className="grid gap-2">
+                  <Label htmlFor="edit-satisfaction">Satisfaction Score (%)</Label>
+                  <Input id="edit-satisfaction" name="satisfaction" type="number" min="0" max="100" placeholder="0-100" defaultValue={editingClient.satisfaction || 0} />
+                </div>
+              </div>
+              <DialogFooter>
+                <Button type="button" variant="outline" onClick={() => setEditDialogOpen(false)} disabled={isPending}>
+                  Cancel
+                </Button>
+                <Button type="submit" className="bg-primary hover:bg-primary/90" disabled={isPending}>
+                  {isPending ? (
+                    <>
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                      Updating...
+                    </>
+                  ) : (
+                    "Update Client"
+                  )}
+                </Button>
+              </DialogFooter>
+            </form>
           )}
         </DialogContent>
       </Dialog>

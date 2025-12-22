@@ -45,7 +45,6 @@ export async function signUp(formData: FormData): Promise<AuthResult> {
         role: "Team Member",
         email,
         avatarId: "",
-        hourlyRate: 50,
         userId: user.$id,
       })
     } catch (teamError) {

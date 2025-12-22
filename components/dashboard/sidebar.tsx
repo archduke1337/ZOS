@@ -19,14 +19,17 @@ import {
   Menu,
   ChevronLeft,
   User,
+  CheckSquare,
 } from "lucide-react"
 
 const navItems = [
   { name: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
   { name: "Projects", href: "/projects", icon: FolderKanban },
+  { name: "Tasks", href: "/tasks", icon: CheckSquare },
   { name: "Clients", href: "/clients", icon: Users },
   { name: "Team", href: "/team", icon: UsersRound },
   { name: "Quotes", href: "/quotes", icon: FileText },
+  { name: "Invoices", href: "/invoices", icon: FileText },
   { name: "Expenses", href: "/expenses", icon: Receipt },
   { name: "Reports", href: "/reports", icon: BarChart3 },
   { name: "Activity Log", href: "/activity", icon: Activity },

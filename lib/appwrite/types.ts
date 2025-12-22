@@ -4,6 +4,7 @@ import type { Models } from "appwrite"
 export interface Client extends Models.Document {
   name: string
   industry: string
+  description: string
   totalSpend: number
   lastContact: string
   satisfaction: number
@@ -16,9 +17,12 @@ export interface Client extends Models.Document {
 export interface Project extends Models.Document {
   name: string
   clientId: string
+  description: string
   services: string[]
+  teamMemberIds: string[]
   budget: number
   spent: number
+  priority: "low" | "medium" | "high"
   status: "todo" | "in-progress" | "review" | "done"
   deadline: string
   progress: number
@@ -49,7 +53,6 @@ export interface TeamMember extends Models.Document {
   role: string
   email: string
   avatarId: string
-  hourlyRate: number
   userId: string
 }
 
@@ -77,13 +80,40 @@ export interface Expense extends Models.Document {
   addedBy: string
 }
 
+// Invoice types
+export interface InvoiceItem {
+  description: string
+  quantity: number
+  rate: number
+  amount: number
+}
+
+export interface Invoice extends Models.Document {
+  clientId: string
+  projectId: string
+  invoiceNumber: string
+  items: InvoiceItem[] // Parsed from JSON string
+  subtotal: number
+  tax: number
+  total: number
+  status: "draft" | "sent" | "paid" | "overdue"
+  issueDate: string
+  dueDate: string
+  paidDate?: string
+  paymentMethod?: string
+  notes?: string
+  relatedExpenses: string[]
+  relatedQuotes: string[]
+  createdBy: string
+}
+
 // Activity type
 export interface Activity extends Models.Document {
   userId: string
   userName: string
   action: string
   target: string
-  targetType: "project" | "task" | "client" | "quote" | "expense" | "file" | "time"
+  targetType: "project" | "task" | "client" | "quote" | "invoice" | "expense" | "file" | "time"
   details: string
 }
 

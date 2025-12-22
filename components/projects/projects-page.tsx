@@ -29,6 +29,7 @@ import { Label } from "@/components/ui/label"
 import { Checkbox } from "@/components/ui/checkbox"
 import { KanbanSkeleton } from "@/components/dashboard/loading-skeleton"
 import { useProjects, useClients, useTasks } from "@/hooks/use-data"
+import { useTeam } from "@/hooks/use-data"
 import { createProject, updateProjectStatus, deleteProject } from "@/lib/appwrite/data-actions"
 import type { Task } from "@/lib/appwrite/types"
 import { useToast } from "@/hooks/use-toast"
@@ -42,9 +43,42 @@ import {
   GripVertical,
   FolderKanban,
   Loader2,
+  Users,
+  AlertCircle,
 } from "lucide-react"
 
 type ProjectStatus = "todo" | "in-progress" | "review" | "done"
+
+const AVAILABLE_SERVICES = [
+  // Web Development Services
+  "Web Development",
+  "UI/UX Design",
+  "Frontend Development",
+  "Backend Development",
+  "Full Stack Development",
+  "E-commerce Development",
+  "API Development",
+  "Website Maintenance",
+  "Web Security",
+  // App Development Services
+  "Mobile App Development",
+  "iOS Development",
+  "Android Development",
+  "Cross-platform App",
+  "App Maintenance",
+  // Marketing Services
+  "Digital Marketing",
+  "SEO/SEM",
+  "Social Media Marketing",
+  "Content Marketing",
+  "Email Marketing",
+  "PPC Advertising",
+  "Branding & Identity",
+  "Graphic Design",
+  "Video Production",
+  "Analytics & Reporting",
+  "Marketing Strategy",
+]
 
 const statusColumns: { id: ProjectStatus; title: string; color: string }[] = [
   { id: "todo", title: "To Do", color: "bg-muted" },
@@ -57,6 +91,7 @@ export function ProjectsPage() {
   const { projects, isLoading: projectsLoading, mutate: mutateProjects } = useProjects()
   const { tasks, mutate: mutateTasks } = useTasks()
   const { clients } = useClients()
+  const { team } = useTeam()
   const { toast } = useToast()
 
   const [searchQuery, setSearchQuery] = useState("")
@@ -69,6 +104,9 @@ export function ProjectsPage() {
   const [addDialogOpen, setAddDialogOpen] = useState(false)
   const [selectedServices, setSelectedServices] = useState<string[]>([])
   const [selectedClientId, setSelectedClientId] = useState("")
+  const [selectedTeamMembers, setSelectedTeamMembers] = useState<string[]>([])
+  const [selectedPriority, setSelectedPriority] = useState<"low" | "medium" | "high">("medium")
+  const [projectDescription, setProjectDescription] = useState("")
   const [isPending, startTransition] = useTransition()
 
   const filteredProjects = projects.filter((project) => {
@@ -127,7 +165,10 @@ export function ProjectsPage() {
 
   const handleAddProject = async (formData: FormData) => {
     selectedServices.forEach((s) => formData.append("services", s))
+    selectedTeamMembers.forEach((m) => formData.append("teamMemberIds", m))
     formData.set("clientId", selectedClientId)
+    formData.set("priority", selectedPriority)
+    formData.set("description", projectDescription)
 
     startTransition(async () => {
       try {
@@ -136,6 +177,9 @@ export function ProjectsPage() {
         setAddDialogOpen(false)
         setSelectedServices([])
         setSelectedClientId("")
+        setSelectedTeamMembers([])
+        setSelectedPriority("medium")
+        setProjectDescription("")
         toast({
           title: "Success",
           description: "Project created successfully",
@@ -197,19 +241,32 @@ export function ProjectsPage() {
               New Project
             </Button>
           </DialogTrigger>
-          <DialogContent className="sm:max-w-[500px]">
+          <DialogContent className="sm:max-w-[550px] max-h-[90vh] overflow-y-auto">
             <form action={handleAddProject}>
               <DialogHeader>
                 <DialogTitle>Create New Project</DialogTitle>
-                <DialogDescription>Add a new project to your dashboard</DialogDescription>
+                <DialogDescription>Add a new project with full details</DialogDescription>
               </DialogHeader>
               <div className="grid gap-4 py-4">
                 <div className="grid gap-2">
-                  <Label htmlFor="name">Project Name</Label>
+                  <Label htmlFor="name">Project Name *</Label>
                   <Input id="name" name="name" placeholder="Enter project name" required />
                 </div>
+
                 <div className="grid gap-2">
-                  <Label htmlFor="client">Client</Label>
+                  <Label htmlFor="description">Description</Label>
+                  <textarea
+                    id="description"
+                    placeholder="Project description"
+                    value={projectDescription}
+                    onChange={(e) => setProjectDescription(e.target.value)}
+                    className="w-full px-3 py-2 border rounded-md text-sm resize-none"
+                    rows={2}
+                  />
+                </div>
+
+                <div className="grid gap-2">
+                  <Label>Client *</Label>
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
                       <Button variant="outline" className="w-full justify-start bg-transparent">
@@ -226,11 +283,12 @@ export function ProjectsPage() {
                     </DropdownMenuContent>
                   </DropdownMenu>
                 </div>
+
                 <div className="grid gap-2">
                   <Label>Services</Label>
-                  <div className="flex flex-wrap gap-2">
-                    {["Web Dev", "App Dev", "Marketing"].map((service) => (
-                      <label key={service} className="flex items-center gap-2">
+                  <div className="flex flex-wrap gap-2 max-h-40 overflow-y-auto p-2 border rounded-md bg-muted/30">
+                    {AVAILABLE_SERVICES.map((service) => (
+                      <label key={service} className="flex items-center gap-2 flex-shrink-0">
                         <Checkbox
                           checked={selectedServices.includes(service)}
                           onCheckedChange={(checked) => {
@@ -244,13 +302,52 @@ export function ProjectsPage() {
                     ))}
                   </div>
                 </div>
+
+                <div className="grid gap-2">
+                  <Label>Team Members</Label>
+                  <div className="flex flex-wrap gap-2 max-h-32 overflow-y-auto p-2 border rounded-md bg-muted/30">
+                    {team.length > 0 ? (
+                      team.map((member) => (
+                        <label key={member.$id} className="flex items-center gap-2 flex-shrink-0">
+                          <Checkbox
+                            checked={selectedTeamMembers.includes(member.$id)}
+                            onCheckedChange={(checked) => {
+                              setSelectedTeamMembers((prev) =>
+                                checked ? [...prev, member.$id] : prev.filter((id) => id !== member.$id),
+                              )
+                            }}
+                          />
+                          <span className="text-sm">{member.name}</span>
+                        </label>
+                      ))
+                    ) : (
+                      <p className="text-xs text-muted-foreground">No team members available</p>
+                    )}
+                  </div>
+                </div>
+
+                <div className="grid gap-2">
+                  <Label>Priority</Label>
+                  <div className="flex gap-2">
+                    {["low", "medium", "high"].map((priority) => (
+                      <label key={priority} className="flex items-center gap-2">
+                        <Checkbox
+                          checked={selectedPriority === priority}
+                          onCheckedChange={() => setSelectedPriority(priority as "low" | "medium" | "high")}
+                        />
+                        <span className="text-sm capitalize">{priority}</span>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+
                 <div className="grid grid-cols-2 gap-4">
                   <div className="grid gap-2">
-                    <Label htmlFor="budget">Budget</Label>
-                    <Input id="budget" name="budget" type="number" placeholder="₹0" required />
+                    <Label htmlFor="budget">Budget (₹) *</Label>
+                    <Input id="budget" name="budget" type="number" placeholder="0" required />
                   </div>
                   <div className="grid gap-2">
-                    <Label htmlFor="deadline">Deadline</Label>
+                    <Label htmlFor="deadline">Deadline *</Label>
                     <Input id="deadline" name="deadline" type="date" required />
                   </div>
                 </div>
@@ -267,7 +364,10 @@ export function ProjectsPage() {
                       Creating...
                     </>
                   ) : (
-                    "Create Project"
+                    <>
+                      <Plus className="mr-2 h-4 w-4" />
+                      Create Project
+                    </>
                   )}
                 </Button>
               </DialogFooter>
@@ -332,7 +432,7 @@ export function ProjectsPage() {
           <DropdownMenuContent>
             <DropdownMenuLabel>Filter by Service</DropdownMenuLabel>
             <DropdownMenuSeparator />
-            {["Web Dev", "App Dev", "Marketing"].map((service) => (
+            {AVAILABLE_SERVICES.map((service) => (
               <DropdownMenuCheckboxItem
                 key={service}
                 checked={filterService.includes(service)}
@@ -426,9 +526,23 @@ export function ProjectsPage() {
                       >
                         <CardContent className="p-4">
                           <div className="flex items-start justify-between mb-2">
-                            <div className="flex items-center gap-2">
-                              <GripVertical className="h-4 w-4 text-muted-foreground/50" />
-                              <span className="font-medium text-foreground text-sm">{project.name}</span>
+                            <div className="flex-1">
+                              <div className="flex items-center gap-2 mb-1">
+                                <GripVertical className="h-4 w-4 text-muted-foreground/50" />
+                                <span className="font-medium text-foreground text-sm flex-1">{project.name}</span>
+                                <Badge
+                                  variant="outline"
+                                  className={`text-[10px] ${
+                                    project.priority === "high"
+                                      ? "border-destructive text-destructive"
+                                      : project.priority === "medium"
+                                        ? "border-yellow-500 text-yellow-600"
+                                        : "border-green-500 text-green-600"
+                                  }`}
+                                >
+                                  {project.priority?.toUpperCase() || "MEDIUM"}
+                                </Badge>
+                              </div>
                             </div>
                             <DropdownMenu>
                               <DropdownMenuTrigger asChild>
@@ -450,7 +564,11 @@ export function ProjectsPage() {
                             </DropdownMenu>
                           </div>
 
-                          <p className="text-xs text-muted-foreground mb-3">{getClientName(project.clientId)}</p>
+                          <p className="text-xs text-muted-foreground mb-2">{getClientName(project.clientId)}</p>
+
+                          {project.description && (
+                            <p className="text-xs text-muted-foreground mb-2 line-clamp-2">{project.description}</p>
+                          )}
 
                           <div className="flex flex-wrap gap-1 mb-3">
                             {project.services?.map((service) => (
@@ -468,20 +586,63 @@ export function ProjectsPage() {
                             <Progress value={project.progress || 0} className="h-1.5" />
                           </div>
 
-                          <div className="flex items-center gap-3 text-xs text-muted-foreground mb-3">
-                            <div className="flex items-center gap-1">
-                              <DollarSign className="h-3 w-3" />
-                              <span>
-                                ₹{((project.spent || 0) / 1000).toFixed(0)}k/₹{(project.budget / 1000).toFixed(0)}k
+                          {/* Budget Health */}
+                          <div className="space-y-1 mb-3 p-2 bg-muted/40 rounded">
+                            <div className="flex items-center justify-between text-xs">
+                              <span className="text-muted-foreground">Budget</span>
+                              <span className="text-foreground font-medium">
+                                ₹{((project.spent || 0) / 1000).toFixed(0)}k / ₹{(project.budget / 1000).toFixed(0)}k
                               </span>
                             </div>
-                            <div
-                              className={`flex items-center gap-1 ${isOverdue(project.deadline) && project.status !== "done" ? "text-destructive" : ""}`}
-                            >
-                              <Calendar className="h-3 w-3" />
-                              <span>{new Date(project.deadline).toLocaleDateString()}</span>
-                            </div>
+                            <Progress value={Math.min((((project.spent || 0) / project.budget) * 100) || 0, 100)} className="h-1.5" />
+                            {project.spent && project.budget && (
+                              <div className="flex items-center gap-1 text-[10px]">
+                                {(project.spent / project.budget) > 0.9 ? (
+                                  <>
+                                    <AlertCircle className="h-3 w-3 text-destructive" />
+                                    <span className="text-destructive">Over budget soon</span>
+                                  </>
+                                ) : (
+                                  <span className="text-green-600">
+                                    ₹{(project.budget - project.spent).toFixed(0)} remaining
+                                  </span>
+                                )}
+                              </div>
+                            )}
                           </div>
+
+                          <div className="flex items-center gap-2 text-xs text-muted-foreground mb-3">
+                            <Calendar className={`h-3 w-3 ${isOverdue(project.deadline) && project.status !== "done" ? "text-destructive" : ""}`} />
+                            <span className={isOverdue(project.deadline) && project.status !== "done" ? "text-destructive" : ""}>
+                              {new Date(project.deadline).toLocaleDateString()}
+                            </span>
+                          </div>
+
+                          {/* Team Members */}
+                          {project.teamMemberIds && project.teamMemberIds.length > 0 && (
+                            <div className="mb-3 pb-2 border-b border-border">
+                              <p className="text-[10px] text-muted-foreground mb-1 flex items-center gap-1">
+                                <Users className="h-3 w-3" />
+                                Team ({project.teamMemberIds.length})
+                              </p>
+                              <div className="flex flex-wrap gap-1">
+                                {project.teamMemberIds.slice(0, 3).map((memberId) => {
+                                  const member = team.find((m) => m.$id === memberId)
+                                  return member ? (
+                                    <Badge key={member.$id} variant="secondary" className="text-[9px] px-1.5 py-0">
+                                      {member.name.split(" ")[0]}
+                                    </Badge>
+                                  ) : null
+                                })}
+                                {project.teamMemberIds.length > 3 && (
+                                  <Badge variant="secondary" className="text-[9px] px-1.5 py-0">
+                                    +{project.teamMemberIds.length - 3}
+                                  </Badge>
+                                )}
+                              </div>
+                            </div>
+                          )}
+
 
                           {/* Tasks Preview */}
                           {projectTasks.length > 0 && (

@@ -42,6 +42,7 @@ export async function createClient(formData: FormData) {
   const data = {
     name: formData.get("name") as string,
     industry: formData.get("industry") as string,
+    description: (formData.get("description") as string) || "",
     email: formData.get("email") as string,
     phone: (formData.get("phone") as string) || "",
     totalSpend: 0,
@@ -67,8 +68,10 @@ export async function updateClient(id: string, formData: FormData) {
   const data = {
     name: formData.get("name") as string,
     industry: formData.get("industry") as string,
+    description: (formData.get("description") as string) || "",
     email: formData.get("email") as string,
     phone: (formData.get("phone") as string) || "",
+    satisfaction: formData.get("satisfaction") ? parseInt(formData.get("satisfaction") as string, 10) : 0,
     lastUpdatedBy: user.name,
   }
 
@@ -128,13 +131,17 @@ export async function createProject(formData: FormData) {
   const { databases } = await createAdminClient()
 
   const services = formData.getAll("services") as string[]
+  const teamMemberIds = formData.getAll("teamMemberIds") as string[]
 
   const data = {
     name: formData.get("name") as string,
     clientId: formData.get("clientId") as string,
-    services: JSON.stringify(services),
+    description: formData.get("description") as string,
+    services: services,
+    teamMemberIds: teamMemberIds,
     budget: Number.parseFloat(formData.get("budget") as string) || 0,
     spent: 0,
+    priority: formData.get("priority") as string || "medium",
     status: "todo",
     deadline: formData.get("deadline") as string,
     progress: 0,
@@ -160,10 +167,20 @@ export async function updateProject(id: string, formData: FormData) {
   }
 
   if (formData.has("name")) data.name = formData.get("name")
+  if (formData.has("description")) data.description = formData.get("description")
+  if (formData.has("priority")) data.priority = formData.get("priority")
   if (formData.has("status")) data.status = formData.get("status")
   if (formData.has("progress")) data.progress = Number.parseInt(formData.get("progress") as string)
   if (formData.has("spent")) data.spent = Number.parseFloat(formData.get("spent") as string)
   if (formData.has("deadline")) data.deadline = formData.get("deadline")
+  if (formData.has("services")) {
+    const services = formData.getAll("services") as string[]
+    data.services = services
+  }
+  if (formData.has("teamMemberIds")) {
+    const teamMemberIds = formData.getAll("teamMemberIds") as string[]
+    data.teamMemberIds = teamMemberIds
+  }
 
   await databases.updateDocument(appwriteConfig.databaseId, appwriteConfig.collections.projects, id, data)
 
@@ -341,7 +358,6 @@ export async function updateTeamMember(id: string, formData: FormData) {
 
   if (formData.has("name")) data.name = formData.get("name")
   if (formData.has("role")) data.role = formData.get("role")
-  if (formData.has("hourlyRate")) data.hourlyRate = Number.parseFloat(formData.get("hourlyRate") as string)
 
   await databases.updateDocument(appwriteConfig.databaseId, appwriteConfig.collections.team, id, data)
 
@@ -581,4 +597,170 @@ export async function getDashboardStats() {
       projectsByStatus: { todo: 0, "in-progress": 0, review: 0, done: 0 },
     }
   }
+}
+
+// Invoice functions
+export async function createInvoice(formData: FormData) {
+  const user = await getLoggedInUser()
+  if (!user) throw new Error("Unauthorized")
+
+  const { databases } = await createAdminClient()
+
+  const items = formData.getAll("items") as string[]
+  const parsedItems = items.map((item) => JSON.parse(item))
+  const expenseIds = formData.getAll("relatedExpenses") as string[]
+  const quoteIds = formData.getAll("relatedQuotes") as string[]
+
+  const data = {
+    clientId: formData.get("clientId") as string,
+    projectId: formData.get("projectId") as string,
+    invoiceNumber: formData.get("invoiceNumber") as string,
+    items: JSON.stringify(parsedItems),
+    subtotal: Number.parseFloat(formData.get("subtotal") as string) || 0,
+    tax: Number.parseFloat(formData.get("tax") as string) || 0,
+    total: Number.parseFloat(formData.get("total") as string) || 0,
+    status: "draft",
+    issueDate: formData.get("issueDate") as string,
+    dueDate: formData.get("dueDate") as string,
+    paymentMethod: formData.get("paymentMethod") as string || "",
+    notes: formData.get("notes") as string || "",
+    relatedExpenses: expenseIds,
+    relatedQuotes: quoteIds,
+    createdBy: user.name,
+  }
+
+  await databases.createDocument(appwriteConfig.databaseId, appwriteConfig.collections.invoices, ID.unique(), data)
+
+  await logActivity("created", data.invoiceNumber, "invoice", `New invoice created`)
+
+  revalidatePath("/invoices")
+}
+
+export async function getInvoices() {
+  const { databases } = await createAdminClient()
+
+  try {
+    const response = await databases.listDocuments(appwriteConfig.databaseId, appwriteConfig.collections.invoices)
+    return (response.documents as any[]).map((doc) => ({
+      ...doc,
+      items: typeof doc.items === "string" ? JSON.parse(doc.items) : doc.items,
+    }))
+  } catch {
+    return []
+  }
+}
+
+export async function updateInvoiceStatus(id: string, status: string) {
+  const user = await getLoggedInUser()
+  if (!user) throw new Error("Unauthorized")
+
+  const { databases } = await createAdminClient()
+
+  const data: Record<string, any> = {
+    status,
+  }
+
+  if (status === "paid") {
+    data.paidDate = new Date().toISOString()
+  }
+
+  await databases.updateDocument(appwriteConfig.databaseId, appwriteConfig.collections.invoices, id, data)
+
+  await logActivity("updated", `Invoice status to ${status}`, "invoice", `Status changed`)
+
+  revalidatePath("/invoices")
+}
+
+export async function deleteInvoice(id: string) {
+  const user = await getLoggedInUser()
+  if (!user) throw new Error("Unauthorized")
+
+  const { databases } = await createAdminClient()
+
+  await databases.deleteDocument(appwriteConfig.databaseId, appwriteConfig.collections.invoices, id)
+
+  await logActivity("deleted", "Invoice", "invoice", `Invoice deleted`)
+
+  revalidatePath("/invoices")
+}
+
+export async function updateInvoiceExpenses(invoiceId: string, expenseIds: string[]) {
+  const { databases } = await createAdminClient()
+
+  await databases.updateDocument(appwriteConfig.databaseId, appwriteConfig.collections.invoices, invoiceId, {
+    relatedExpenses: expenseIds,
+  })
+
+  revalidatePath("/invoices")
+}
+
+export async function updateInvoiceQuotes(invoiceId: string, quoteIds: string[]) {
+  const { databases } = await createAdminClient()
+
+  await databases.updateDocument(appwriteConfig.databaseId, appwriteConfig.collections.invoices, invoiceId, {
+    relatedQuotes: quoteIds,
+  })
+
+  revalidatePath("/invoices")
+}
+
+export async function getInvoicesByProject(projectId: string) {
+  const { databases } = await createAdminClient()
+
+  try {
+    const response = await databases.listDocuments(appwriteConfig.databaseId, appwriteConfig.collections.invoices, [
+      Query.equal("projectId", projectId),
+    ])
+    return (response.documents as any[]).map((doc) => ({
+      ...doc,
+      items: typeof doc.items === "string" ? JSON.parse(doc.items) : doc.items,
+    }))
+  } catch {
+    return []
+  }
+}
+
+export async function getInvoicesByClient(clientId: string) {
+  const { databases } = await createAdminClient()
+
+  try {
+    const response = await databases.listDocuments(appwriteConfig.databaseId, appwriteConfig.collections.invoices, [
+      Query.equal("clientId", clientId),
+    ])
+    return (response.documents as any[]).map((doc) => ({
+      ...doc,
+      items: typeof doc.items === "string" ? JSON.parse(doc.items) : doc.items,
+    }))
+  } catch {
+    return []
+  }
+}
+
+export async function updateInvoice(id: string, formData: FormData) {
+  const user = await getLoggedInUser()
+  if (!user) throw new Error("Unauthorized")
+
+  const { databases } = await createAdminClient()
+
+  const items = formData.getAll("items") as string[]
+  const parsedItems = items.map((item) => JSON.parse(item))
+
+  const data = {
+    clientId: formData.get("clientId") as string,
+    projectId: formData.get("projectId") as string,
+    items: JSON.stringify(parsedItems),
+    subtotal: Number.parseFloat(formData.get("subtotal") as string) || 0,
+    tax: Number.parseFloat(formData.get("tax") as string) || 0,
+    total: Number.parseFloat(formData.get("total") as string) || 0,
+    issueDate: formData.get("issueDate") as string,
+    dueDate: formData.get("dueDate") as string,
+    paymentMethod: formData.get("paymentMethod") as string || "",
+    notes: formData.get("notes") as string || "",
+  }
+
+  await databases.updateDocument(appwriteConfig.databaseId, appwriteConfig.collections.invoices, id, data)
+
+  await logActivity("updated", `Invoice ${formData.get("invoiceNumber")}`, "invoice", `Invoice updated`)
+
+  revalidatePath("/invoices")
 }

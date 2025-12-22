@@ -40,6 +40,7 @@ NEXT_PUBLIC_APPWRITE_PROJECTS_COLLECTION_ID=projects
 NEXT_PUBLIC_APPWRITE_TASKS_COLLECTION_ID=tasks
 NEXT_PUBLIC_APPWRITE_TEAM_COLLECTION_ID=team
 NEXT_PUBLIC_APPWRITE_QUOTES_COLLECTION_ID=quotes
+NEXT_PUBLIC_APPWRITE_INVOICES_COLLECTION_ID=invoices
 NEXT_PUBLIC_APPWRITE_EXPENSES_COLLECTION_ID=expenses
 NEXT_PUBLIC_APPWRITE_ACTIVITIES_COLLECTION_ID=activities
 
@@ -91,10 +92,13 @@ For each collection below, click **Create Collection** in your database:
 **Attributes:**
 - `name` (String, 255, required)
 - `clientId` (String, 36, required)
-- `services` (String, 1000, required) - JSON array stored as string
+- `description` (String, 1000, required: no)
+- `services` (String Array, required: no) - stores array of service names
+- `teamMemberIds` (String Array, required: no) - stores array of team member IDs
 - `budget` (Float, required)
 - `spent` (Float, required: no)
-- `status` (String, 20, required) - values: "planning", "active", "review", "completed"
+- `priority` (String, 20, required: no) - values: "low", "medium", "high"
+- `status` (String, 20, required) - values: "todo", "in-progress", "review", "done"
 - `deadline` (DateTime, required)
 - `progress` (Integer, 0-100, required: no)
 - `lastUpdatedBy` (String, 255, required: no)
@@ -123,7 +127,6 @@ For each collection below, click **Create Collection** in your database:
 - `role` (String, 100, required)
 - `email` (Email, required)
 - `avatarId` (String, 36, required: no)
-- `hourlyRate` (Float, required: no)
 - `userId` (String, 36, required: no)
 
 ### Collection: quotes
@@ -148,6 +151,28 @@ For each collection below, click **Create Collection** in your database:
 - `amount` (Float, required)
 - `receiptId` (String, 36, required: no)
 - `addedBy` (String, 255, required)
+
+### Collection: invoices
+- Collection ID: `invoices`
+- Permissions: Users (all)
+
+**Attributes:**
+- `clientId` (String, 36, required)
+- `projectId` (String, 36, required)
+- `invoiceNumber` (String, 50, required)
+- `items` (String, 5000, required) - JSON array of line items
+- `subtotal` (Float, required)
+- `tax` (Float, required)
+- `total` (Float, required)
+- `status` (String, 20, required) - values: "draft", "sent", "paid", "overdue"
+- `issueDate` (DateTime, required)
+- `dueDate` (DateTime, required)
+- `paidDate` (DateTime, required: no)
+- `paymentMethod` (String, 100, required: no)
+- `notes` (String, 1000, required: no)
+- `relatedExpenses` (String Array, required: no) - stores array of expense IDs
+- `relatedQuotes` (String Array, required: no) - stores array of quote IDs
+- `createdBy` (String, 255, required)
 
 ### Collection: activities
 - Collection ID: `activities`
@@ -198,7 +223,46 @@ Go to **Storage** and create these buckets:
 3. Login and verify the dashboard loads
 4. Try creating a client or project to ensure collections are working
 
+## Updating Projects Collection (Add New Fields)
+
+If you're getting "Unknown attribute" errors when creating projects, you need to add the new attributes to your Appwrite projects collection:
+
+### Steps to Add New Attributes:
+
+1. Go to **Databases** → **zocav_db** → **projects collection**
+2. Click **Attributes** tab
+3. Add these attributes if they don't exist:
+
+**Add `description` attribute:**
+- Name: `description`
+- Type: String
+- Size: 1000
+- Required: No
+- Encrypted: No
+
+**Add `teamMemberIds` attribute:**
+- Name: `teamMemberIds`
+- Type: String (Array)
+- Size: 255
+- Required: No
+- Encrypted: No
+
+**Add `priority` attribute:**
+- Name: `priority`
+- Type: String
+- Size: 20
+- Required: No
+- Encrypted: No
+- Default Value: "medium"
+
+4. Save and verify all attributes appear in the collection
+
 ## Troubleshooting
+
+**"Unknown attribute: teamMemberIds" or "Unknown attribute: description"**
+- Follow the "Updating Projects Collection" section above to add the missing attributes
+- Make sure you're adding them to the **projects** collection, not another collection
+- Verify the attribute names match exactly (case-sensitive)
 
 **"Project with the requested ID could not be found"**
 - Verify `NEXT_PUBLIC_APPWRITE_PROJECT` matches your Project ID exactly

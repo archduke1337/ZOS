@@ -24,7 +24,62 @@ import { createExpense, deleteExpense } from "@/lib/appwrite/data-actions"
 import { Plus, Upload, DollarSign, TrendingUp, TrendingDown, Receipt, Filter, Loader2, Trash2 } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
 
-const categories = ["Design", "Development", "Software", "Testing", "Advertising", "Equipment", "Other"]
+const categories = [
+  // Development & Design
+  "Development",
+  "Design",
+  "UI/UX",
+  "Frontend",
+  "Backend",
+  
+  // Infrastructure & Software
+  "Hosting/Server",
+  "Software Licenses",
+  "Cloud Services",
+  "Tools & Plugins",
+  "Database",
+  
+  // Operational
+  "Testing",
+  "QA",
+  "Infrastructure",
+  "Maintenance",
+  
+  // Marketing & Advertising
+  "Advertising",
+  "Social Media Ads",
+  "SEO",
+  "Content Marketing",
+  "Email Marketing",
+  
+  // Human Resources
+  "Freelancers",
+  "Contractors",
+  "Training",
+  "Team Salaries",
+  
+  // Equipment & Assets
+  "Equipment",
+  "Hardware",
+  "Software",
+  "Licenses",
+  
+  // Office & Overhead
+  "Office Rent",
+  "Utilities",
+  "Internet",
+  "Phone",
+  
+  // Travel & Meetings
+  "Travel",
+  "Accommodation",
+  "Meals",
+  "Meetings",
+  
+  // Other
+  "Miscellaneous",
+  "Other",
+]
 
 export function ExpensesPage() {
   const { expenses, isLoading, mutate } = useExpenses()
