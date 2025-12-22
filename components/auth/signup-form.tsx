@@ -22,7 +22,7 @@ export function SignupForm() {
     const result = await signUp(formData)
 
     if (result.success) {
-      router.push("/")
+      router.push("/dashboard")
       router.refresh()
     } else {
       setError(result.error || "Failed to create account")

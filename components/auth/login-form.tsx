@@ -32,7 +32,7 @@ export function LoginForm() {
     const result = await signIn(formData)
 
     if (result.success) {
-      router.push("/")
+      router.push("/dashboard")
       router.refresh()
     } else {
       setError(result.error || "Failed to sign in")
@@ -58,8 +58,11 @@ export function LoginForm() {
                 <p className="font-medium text-yellow-500">Configuration Required</p>
                 <p className="text-muted-foreground mt-1">{configError}</p>
                 <p className="text-muted-foreground mt-2 text-xs">
-                  Current values: Endpoint: {appwriteConfig.endpoint || "empty"}, Project:{" "}
-                  {appwriteConfig.projectId || "empty"}
+                  Go to{" "}
+                  <Link href="/setup" className="text-primary underline">
+                    Setup Page
+                  </Link>{" "}
+                  to configure Appwrite
                 </p>
               </div>
             </div>

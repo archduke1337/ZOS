@@ -31,24 +31,29 @@ export async function signUp(formData: FormData): Promise<AuthResult> {
   }
 
   try {
-    const { account, databases } = await createAdminClient()
+    const { account } = await createAdminClient()
 
     // Create user account
     const user = await account.create(ID.unique(), email, password, name)
 
-    // Create team member record
-    await databases.createDocument(appwriteConfig.databaseId, appwriteConfig.collections.team, ID.unique(), {
-      name,
-      role: "Team Member",
-      email,
-      avatarId: "",
-      hourlyRate: 50,
-      userId: user.$id,
-    })
-
     // Create session
     const session = await account.createEmailPasswordSession(email, password)
     await setSessionCookie(session.secret)
+
+    try {
+      const { databases } = await createAdminClient()
+      await databases.createDocument(appwriteConfig.databaseId, appwriteConfig.collections.team, ID.unique(), {
+        name,
+        role: "Team Member",
+        email,
+        avatarId: "",
+        hourlyRate: 50,
+        userId: user.$id,
+      })
+    } catch (teamError) {
+      console.log("[v0] Team member creation skipped (collection may not exist yet):", teamError)
+      // Continue anyway - user account and session are created
+    }
 
     return { success: true }
   } catch (error: unknown) {

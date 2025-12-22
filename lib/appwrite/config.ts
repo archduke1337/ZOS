@@ -3,14 +3,6 @@ const endpoint = process.env.NEXT_PUBLIC_APPWRITE_ENDPOINT || ""
 const projectId = process.env.NEXT_PUBLIC_APPWRITE_PROJECT || ""
 const databaseId = process.env.NEXT_PUBLIC_APPWRITE_DATABASE_ID || ""
 
-if (typeof window !== "undefined") {
-  console.log("[v0] Appwrite Config Debug:", {
-    endpoint: endpoint || "MISSING",
-    projectId: projectId || "MISSING",
-    databaseId: databaseId || "MISSING",
-  })
-}
-
 export const appwriteConfig = {
   endpoint,
   projectId,

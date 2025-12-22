@@ -22,10 +22,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const refresh = async () => {
     try {
+      const controller = new AbortController()
+      const timeoutId = setTimeout(() => controller.abort(), 5000)
+
       const account = getAccount()
       const currentUser = await account.get()
+
+      clearTimeout(timeoutId)
       setUser(currentUser)
-    } catch {
+    } catch (error: any) {
+      // These are normal when users aren't logged in on public pages
+      const is401Error = error?.code === 401 || error?.status === 401
+      const isUnauthorized = error?.type === "general_unauthorized_scope"
+      const isAborted = error?.message?.includes("aborted") || error?.name === "AbortError"
+      const isFetchError = error?.message?.includes("Failed to fetch")
+
+      // Only log truly unexpected errors
+      if (!is401Error && !isUnauthorized && !isAborted && !isFetchError) {
+        console.error("[v0] Unexpected auth error:", error)
+      }
+
       setUser(null)
     } finally {
       setLoading(false)

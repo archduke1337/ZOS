@@ -13,27 +13,28 @@
    - `databases.read`, `databases.write`
    - `collections.read`, `collections.write`
    - `documents.read`, `documents.write`
-   - `attributes.read`, `attributes.write`
-   - `buckets.read`, `buckets.write`
-   - `files.read`, `files.write`
    - `users.read`, `users.write`
    - `sessions.write`
+   - `buckets.read`, `buckets.write`
+   - `files.read`, `files.write`
 3. Copy the API key secret
 
 ## 3. Environment Variables
 
-Add these to your Vercel project (or `.env.local` for local development):
+Add these to your Vercel project "Vars" section:
 
-\`\`\`env
+```env
 # Appwrite Configuration
 NEXT_PUBLIC_APPWRITE_ENDPOINT=https://cloud.appwrite.io/v1
-NEXT_PUBLIC_APPWRITE_PROJECT=your-project-id
-APPWRITE_API_KEY=your-api-key
+NEXT_PUBLIC_APPWRITE_PROJECT=your-project-id-here
+APPWRITE_PROJECT_ID=your-project-id-here
+APPWRITE_ENDPOINT=https://cloud.appwrite.io/v1
+APPWRITE_API_KEY=your-api-key-here
 
-# Database
+# Database (create this in step 5)
 NEXT_PUBLIC_APPWRITE_DATABASE_ID=zocav_db
 
-# Collections
+# Collections (create these in step 6)
 NEXT_PUBLIC_APPWRITE_CLIENTS_COLLECTION_ID=clients
 NEXT_PUBLIC_APPWRITE_PROJECTS_COLLECTION_ID=projects
 NEXT_PUBLIC_APPWRITE_TASKS_COLLECTION_ID=tasks
@@ -42,117 +43,175 @@ NEXT_PUBLIC_APPWRITE_QUOTES_COLLECTION_ID=quotes
 NEXT_PUBLIC_APPWRITE_EXPENSES_COLLECTION_ID=expenses
 NEXT_PUBLIC_APPWRITE_ACTIVITIES_COLLECTION_ID=activities
 
-# Storage Buckets
+# Storage Buckets (create these in step 7)
 NEXT_PUBLIC_APPWRITE_AVATARS_BUCKET_ID=avatars
 NEXT_PUBLIC_APPWRITE_RECEIPTS_BUCKET_ID=receipts
 NEXT_PUBLIC_APPWRITE_FILES_BUCKET_ID=files
-\`\`\`
+```
 
-## 4. Run Setup Scripts
-
-Run the schema setup script to create database and collections:
-
-\`\`\`bash
-# Set environment variables first
-export APPWRITE_ENDPOINT=https://cloud.appwrite.io/v1
-export APPWRITE_PROJECT_ID=your-project-id
-export APPWRITE_API_KEY=your-api-key
-
-# Run schema setup
-npx ts-node scripts/setup-appwrite-schema.ts
-
-# Run storage setup
-npx ts-node scripts/setup-appwrite-storage.ts
-\`\`\`
-
-## 5. Enable Email/Password Auth
+## 4. Enable Email/Password Auth
 
 1. Go to **Auth** → **Settings**
 2. Enable **Email/Password** authentication
-3. Configure email templates if desired
+3. Optionally configure email templates
 
-## 6. Platform Configuration
+## 5. Create Database
+
+1. Go to **Databases** in the Appwrite Console
+2. Click **Create Database**
+3. Set Database ID to: `zocav_db`
+4. Name it "Zocav Agency"
+
+## 6. Create Collections
+
+For each collection below, click **Create Collection** in your database:
+
+### Collection: clients
+- Collection ID: `clients`
+- Permissions: 
+  - Create: Users
+  - Read: Users
+  - Update: Users
+  - Delete: Users
+
+**Attributes:**
+- `name` (String, size: 255, required)
+- `industry` (String, size: 100, required)
+- `totalSpend` (Float, required: no)
+- `lastContact` (DateTime, required: no)
+- `satisfaction` (Integer, min: 0, max: 100, required: no)
+- `email` (Email, required)
+- `phone` (String, size: 50, required: no)
+- `lastUpdatedBy` (String, size: 255, required: no)
+
+### Collection: projects
+- Collection ID: `projects`
+- Permissions: Users (all)
+
+**Attributes:**
+- `name` (String, 255, required)
+- `clientId` (String, 36, required)
+- `services` (String, 1000, required) - JSON array stored as string
+- `budget` (Float, required)
+- `spent` (Float, required: no)
+- `status` (String, 20, required) - values: "planning", "active", "review", "completed"
+- `deadline` (DateTime, required)
+- `progress` (Integer, 0-100, required: no)
+- `lastUpdatedBy` (String, 255, required: no)
+
+### Collection: tasks
+- Collection ID: `tasks`
+- Permissions: Users (all)
+
+**Attributes:**
+- `projectId` (String, 36, required)
+- `name` (String, 255, required)
+- `assigneeId` (String, 36, required: no)
+- `dueDate` (DateTime, required: no)
+- `priority` (String, 10, required) - values: "low", "medium", "high"
+- `status` (String, 20, required) - values: "todo", "in_progress", "review", "done"
+- `checklist` (String, 5000, required: no) - JSON stored as string
+- `timeLogged` (Float, required: no)
+- `comments` (Integer, required: no)
+
+### Collection: team
+- Collection ID: `team`
+- Permissions: Users (all)
+
+**Attributes:**
+- `name` (String, 255, required)
+- `role` (String, 100, required)
+- `email` (Email, required)
+- `avatarId` (String, 36, required: no)
+- `hourlyRate` (Float, required: no)
+- `userId` (String, 36, required: no)
+
+### Collection: quotes
+- Collection ID: `quotes`
+- Permissions: Users (all)
+
+**Attributes:**
+- `clientId` (String, 36, required)
+- `services` (String, 5000, required) - JSON stored as string
+- `total` (Float, required)
+- `status` (String, 20, required) - values: "draft", "sent", "accepted", "rejected"
+- `createdBy` (String, 255, required)
+- `expiresAt` (DateTime, required)
+
+### Collection: expenses
+- Collection ID: `expenses`
+- Permissions: Users (all)
+
+**Attributes:**
+- `projectId` (String, 36, required)
+- `category` (String, 100, required)
+- `amount` (Float, required)
+- `receiptId` (String, 36, required: no)
+- `addedBy` (String, 255, required)
+
+### Collection: activities
+- Collection ID: `activities`
+- Permissions: Users (all)
+
+**Attributes:**
+- `userId` (String, 36, required)
+- `userName` (String, 255, required)
+- `action` (String, 50, required)
+- `target` (String, 255, required)
+- `targetType` (String, 50, required)
+- `details` (String, 1000, required: no)
+
+## 7. Create Storage Buckets
+
+Go to **Storage** and create these buckets:
+
+### Bucket: avatars
+- Bucket ID: `avatars`
+- Permissions: Users (read, create, update, delete)
+- Max file size: 5MB
+- Allowed file extensions: jpg, jpeg, png, gif, webp
+
+### Bucket: receipts
+- Bucket ID: `receipts`
+- Permissions: Users (read, create, update, delete)
+- Max file size: 10MB
+- Allowed file extensions: jpg, jpeg, png, pdf
+
+### Bucket: files
+- Bucket ID: `files`
+- Permissions: Users (read, create, update, delete)
+- Max file size: 50MB
+- Allowed file extensions: * (all)
+
+## 8. Platform Configuration
 
 1. Go to **Overview** → **Integrations** → **Platforms**
-2. Add a **Web** platform with your domain:
-   - For local development: `localhost`
-   - For production: `your-domain.vercel.app`
+2. Add a **Web** platform:
+   - Name: "Zocav Web"
+   - Hostname: `localhost` (for development)
+3. For production, add another platform with your Vercel domain
 
-## Collections Schema Reference
+## 9. Test Your Setup
 
-### Clients
-| Field | Type | Required |
-|-------|------|----------|
-| name | string(255) | Yes |
-| industry | string(100) | Yes |
-| totalSpend | float | No |
-| lastContact | datetime | No |
-| satisfaction | integer(0-100) | No |
-| email | email | Yes |
-| phone | string(50) | No |
-| lastUpdatedBy | string(255) | No |
+1. Go to your app at `/signup`
+2. Create a test account
+3. Login and verify the dashboard loads
+4. Try creating a client or project to ensure collections are working
 
-### Projects
-| Field | Type | Required |
-|-------|------|----------|
-| name | string(255) | Yes |
-| clientId | string(36) | Yes |
-| services | string[] | Yes |
-| budget | float | Yes |
-| spent | float | No |
-| status | string(20) | Yes |
-| deadline | datetime | Yes |
-| progress | integer(0-100) | No |
-| lastUpdatedBy | string(255) | No |
+## Troubleshooting
 
-### Tasks
-| Field | Type | Required |
-|-------|------|----------|
-| projectId | string(36) | Yes |
-| name | string(255) | Yes |
-| assigneeId | string(36) | No |
-| dueDate | datetime | No |
-| priority | string(10) | Yes |
-| status | string(20) | Yes |
-| checklist | string(5000) | No |
-| timeLogged | float | No |
-| comments | integer | No |
+**"Project with the requested ID could not be found"**
+- Verify `NEXT_PUBLIC_APPWRITE_PROJECT` matches your Project ID exactly
+- Check that the endpoint URL is correct
 
-### Team
-| Field | Type | Required |
-|-------|------|----------|
-| name | string(255) | Yes |
-| role | string(100) | Yes |
-| email | email | Yes |
-| avatarId | string(36) | No |
-| hourlyRate | float | No |
-| userId | string(36) | No |
+**"Collection with the requested ID could not be found"**
+- Ensure all collections are created with the exact IDs specified above
+- Verify collection environment variables are set correctly
 
-### Quotes
-| Field | Type | Required |
-|-------|------|----------|
-| clientId | string(36) | Yes |
-| services | string(5000) | Yes |
-| total | float | Yes |
-| status | string(20) | Yes |
-| createdBy | string(255) | Yes |
-| expiresAt | datetime | Yes |
+**"Bucket with the requested ID could not be found"**
+- Create the storage buckets with the exact IDs specified
+- Verify bucket environment variables are set
 
-### Expenses
-| Field | Type | Required |
-|-------|------|----------|
-| projectId | string(36) | Yes |
-| category | string(100) | Yes |
-| amount | float | Yes |
-| receiptId | string(36) | No |
-| addedBy | string(255) | Yes |
-
-### Activities
-| Field | Type | Required |
-|-------|------|----------|
-| userId | string(36) | Yes |
-| userName | string(255) | Yes |
-| action | string(50) | Yes |
-| target | string(255) | Yes |
-| targetType | string(50) | Yes |
-| details | string(1000) | No |
+**Authentication fails**
+- Make sure Email/Password auth is enabled in Auth settings
+- Check that your domain is added in Platform settings

@@ -7,19 +7,10 @@ let client: Client | null = null
 export function getClient(): Client {
   if (!client) {
     if (!appwriteConfig.endpoint || !appwriteConfig.projectId) {
-      console.error("[v0] Appwrite client error: Missing endpoint or projectId", {
-        endpoint: appwriteConfig.endpoint,
-        projectId: appwriteConfig.projectId,
-      })
       throw new Error(
-        `Appwrite configuration missing. Endpoint: ${appwriteConfig.endpoint || "MISSING"}, Project: ${appwriteConfig.projectId || "MISSING"}`,
+        `Appwrite configuration missing. Check environment variables: NEXT_PUBLIC_APPWRITE_ENDPOINT and NEXT_PUBLIC_APPWRITE_PROJECT`,
       )
     }
-
-    console.log("[v0] Creating Appwrite client with:", {
-      endpoint: appwriteConfig.endpoint,
-      projectId: appwriteConfig.projectId,
-    })
 
     client = new Client().setEndpoint(appwriteConfig.endpoint).setProject(appwriteConfig.projectId)
   }
