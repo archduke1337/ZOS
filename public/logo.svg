@@ -1,0 +1,6 @@
+<svg width="180" height="180" viewBox="0 0 180 180" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <!-- ZO lettermark from original logo, extracted and cleaned -->
+  <path d="M45 60H90L45 105H90V120H30V105L75 60H30V45H45V60Z" fill="white"/>
+  <path d="M105 75C105 66.7157 111.716 60 120 60C128.284 60 135 66.7157 135 75V105C135 113.284 128.284 120 120 120C111.716 120 105 113.284 105 105V75Z" fill="white"/>
+  <circle cx="145" cy="90" r="15" fill="white"/>
+</svg>
