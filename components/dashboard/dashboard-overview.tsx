@@ -19,16 +19,7 @@ import {
   DollarSign,
 } from "lucide-react"
 import Link from "next/link"
-
-const upcomingDeadlines = [
-  { date: "Jan 21", day: "Sun", projects: 1, isToday: false },
-  { date: "Jan 22", day: "Mon", projects: 2, isToday: true },
-  { date: "Jan 23", day: "Tue", projects: 0, isToday: false },
-  { date: "Jan 24", day: "Wed", projects: 1, isToday: false },
-  { date: "Jan 25", day: "Thu", projects: 3, isToday: false },
-  { date: "Jan 26", day: "Fri", projects: 1, isToday: false },
-  { date: "Jan 27", day: "Sat", projects: 0, isToday: false },
-]
+import { useMemo } from "react"
 
 export function DashboardOverview() {
   const { projects, isLoading: projectsLoading } = useProjects()
@@ -39,44 +30,74 @@ export function DashboardOverview() {
 
   const loading = projectsLoading || tasksLoading || teamLoading || clientsLoading || expensesLoading
 
-  const activeProjects = projects.filter((p) => p.status === "in-progress").length
-  const overdueTasks = tasks.filter((t) => new Date(t.dueDate) < new Date() && t.status !== "done").length
-  const totalRevenue = clients.reduce((acc, c) => acc + (c.totalSpend || 0), 0)
-  const totalExpenses = expenses.reduce((acc, e) => acc + e.amount, 0)
-  const profit = totalRevenue - totalExpenses
+  const stats = useMemo(() => {
+    const activeProjects = projects.filter((p) => p.status === "in-progress").length
+    const overdueTasks = tasks.filter(
+      (t) => t.dueDate && new Date(t.dueDate) < new Date() && t.status !== "done",
+    ).length
+    const totalRevenue = clients.reduce((acc, c) => acc + (c.totalSpend || 0), 0)
+    const totalExpenses = expenses.reduce((acc, e) => acc + e.amount, 0)
+    const profit = totalRevenue - totalExpenses
 
-  const kpiData = [
-    {
-      title: "Active Projects",
-      value: activeProjects,
-      change: "+2",
-      trend: "up" as const,
-      icon: FolderKanban,
-    },
-    {
-      title: "Overdue Tasks",
-      value: overdueTasks,
-      change: overdueTasks > 0 ? `${overdueTasks}` : "0",
-      trend: overdueTasks > 0 ? ("up" as const) : ("down" as const),
-      icon: AlertTriangle,
-    },
-    {
-      title: "Total Clients",
-      value: clients.length,
-      change: "+3",
-      trend: "up" as const,
-      icon: Users,
-    },
-    {
-      title: "Net Profit",
-      value: `₹${(profit / 1000).toFixed(1)}k`,
-      change: "+12%",
-      trend: "up" as const,
-      icon: DollarSign,
-    },
-  ]
+    return { activeProjects, overdueTasks, totalRevenue, totalExpenses, profit }
+  }, [projects, tasks, clients, expenses])
 
-  const recentProjects = projects.slice(0, 5)
+  const upcomingDeadlines = useMemo(() => {
+    const today = new Date()
+    const next7Days = Array.from({ length: 7 }, (_, i) => {
+      const date = new Date(today)
+      date.setDate(date.getDate() + i)
+      return date
+    })
+
+    return next7Days.map((date, index) => {
+      const dateStr = date.toISOString().split("T")[0]
+      const projectCount = projects.filter((p) => p.deadline && p.deadline.startsWith(dateStr)).length
+
+      return {
+        date: date.toLocaleDateString("en-US", { month: "short", day: "numeric" }),
+        day: date.toLocaleDateString("en-US", { weekday: "short" }),
+        projects: projectCount,
+        isToday: index === 0,
+      }
+    })
+  }, [projects])
+
+  const kpiData = useMemo(
+    () => [
+      {
+        title: "Active Projects",
+        value: stats.activeProjects,
+        change: "+2",
+        trend: "up" as const,
+        icon: FolderKanban,
+      },
+      {
+        title: "Overdue Tasks",
+        value: stats.overdueTasks,
+        change: stats.overdueTasks > 0 ? `${stats.overdueTasks}` : "0",
+        trend: stats.overdueTasks > 0 ? ("up" as const) : ("down" as const),
+        icon: AlertTriangle,
+      },
+      {
+        title: "Total Clients",
+        value: clients.length,
+        change: "+3",
+        trend: "up" as const,
+        icon: Users,
+      },
+      {
+        title: "Net Profit",
+        value: `₹${(stats.profit / 1000).toFixed(1)}k`,
+        change: "+12%",
+        trend: "up" as const,
+        icon: DollarSign,
+      },
+    ],
+    [stats, clients.length],
+  )
+
+  const recentProjects = useMemo(() => projects.slice(0, 5), [projects])
 
   const getStatusColor = (status: string) => {
     switch (status) {
@@ -337,7 +358,6 @@ export function DashboardOverview() {
           <CardContent className="space-y-4">
             {team.length > 0 ? (
               team.slice(0, 4).map((member) => {
-                // Calculate load from assigned tasks
                 const memberTasks = tasks.filter((t) => t.assigneeId === member.$id)
                 const load = Math.min(100, memberTasks.length * 15 + 20)
 

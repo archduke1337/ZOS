@@ -1,6 +1,6 @@
 "use client"
 
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react"
+import { createContext, useContext, useEffect, useState, useCallback, type ReactNode } from "react"
 import { usePathname } from "next/navigation"
 import { getAccount } from "@/lib/appwrite/client"
 import type { Models } from "appwrite"
@@ -24,7 +24,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true)
   const pathname = usePathname()
 
-  const refresh = async () => {
+  const refresh = useCallback(async () => {
     const isPublicRoute = publicRoutes.some((route) => pathname === route || pathname.startsWith(route))
 
     if (isPublicRoute) {
@@ -50,11 +50,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } finally {
       setLoading(false)
     }
-  }
+  }, [pathname])
 
   useEffect(() => {
     refresh()
-  }, [pathname])
+  }, [refresh])
 
   return <AuthContext.Provider value={{ user, loading, refresh }}>{children}</AuthContext.Provider>
 }

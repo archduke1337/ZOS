@@ -21,6 +21,7 @@ import { KanbanSkeleton } from "@/components/dashboard/loading-skeleton"
 import { useQuotes, useClients } from "@/hooks/use-data"
 import { createQuote, updateQuoteStatus, deleteQuote } from "@/lib/appwrite/data-actions"
 import type { QuoteService } from "@/lib/appwrite/types"
+import { useToast } from "@/hooks/use-toast"
 import {
   Plus,
   MoreHorizontal,
@@ -58,6 +59,7 @@ const statusColumns: { id: QuoteStatus; title: string; color: string }[] = [
 export function QuotesPage() {
   const { quotes, isLoading, mutate } = useQuotes()
   const { clients } = useClients()
+  const { toast } = useToast()
 
   const [builderOpen, setBuilderOpen] = useState(false)
   const [selectedClientId, setSelectedClientId] = useState<string>("")
@@ -127,26 +129,62 @@ export function QuotesPage() {
     formData.set("services", JSON.stringify(selectedServices))
 
     startTransition(async () => {
-      await createQuote(formData)
-      mutate()
-      setBuilderOpen(false)
-      setSelectedClientId("")
-      setServices(services.map((s) => ({ ...s, selected: false })))
-      setCustomLines([])
+      try {
+        await createQuote(formData)
+        await mutate()
+        setBuilderOpen(false)
+        setSelectedClientId("")
+        setServices(services.map((s) => ({ ...s, selected: false })))
+        setCustomLines([])
+        toast({
+          title: "Success",
+          description: "Quote created successfully",
+        })
+      } catch (error) {
+        toast({
+          title: "Error",
+          description: error instanceof Error ? error.message : "Failed to create quote",
+          variant: "destructive",
+        })
+      }
     })
   }
 
   const handleStatusChange = async (quoteId: string, status: string) => {
     startTransition(async () => {
-      await updateQuoteStatus(quoteId, status)
-      mutate()
+      try {
+        await updateQuoteStatus(quoteId, status)
+        await mutate()
+        toast({
+          title: "Success",
+          description: `Quote marked as ${status}`,
+        })
+      } catch (error) {
+        toast({
+          title: "Error",
+          description: error instanceof Error ? error.message : "Failed to update quote status",
+          variant: "destructive",
+        })
+      }
     })
   }
 
   const handleDeleteQuote = async (quoteId: string) => {
     startTransition(async () => {
-      await deleteQuote(quoteId)
-      mutate()
+      try {
+        await deleteQuote(quoteId)
+        await mutate()
+        toast({
+          title: "Success",
+          description: "Quote deleted successfully",
+        })
+      } catch (error) {
+        toast({
+          title: "Error",
+          description: error instanceof Error ? error.message : "Failed to delete quote",
+          variant: "destructive",
+        })
+      }
     })
   }
 

@@ -3,6 +3,7 @@
 import { useEffect } from "react"
 import Link from "next/link"
 import { Button } from "@/components/ui/button"
+import { ThemeSwitcher } from "@/components/theme-switcher"
 import {
   ArrowRight,
   BarChart3,
@@ -64,6 +65,7 @@ export default function HomePage() {
             </a>
           </div>
           <div className="flex items-center gap-3">
+            <ThemeSwitcher />
             <Link href="/login">
               <Button variant="ghost" size="sm">
                 Sign In

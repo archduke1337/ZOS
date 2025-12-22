@@ -81,6 +81,9 @@ export async function updateClient(id: string, formData: FormData) {
 }
 
 export async function deleteClient(id: string) {
+  const user = await getLoggedInUser()
+  if (!user) throw new Error("Unauthorized")
+
   const { databases } = await createSessionClient()
 
   const client = await databases.getDocument(appwriteConfig.databaseId, appwriteConfig.collections.clients, id)
@@ -184,6 +187,9 @@ export async function updateProjectStatus(id: string, status: string) {
 }
 
 export async function deleteProject(id: string) {
+  const user = await getLoggedInUser()
+  if (!user) throw new Error("Unauthorized")
+
   const { databases } = await createSessionClient()
 
   const project = await databases.getDocument(appwriteConfig.databaseId, appwriteConfig.collections.projects, id)
@@ -288,6 +294,9 @@ export async function updateTaskStatus(id: string, status: string) {
 }
 
 export async function deleteTask(id: string) {
+  const user = await getLoggedInUser()
+  if (!user) throw new Error("Unauthorized")
+
   const { databases } = await createSessionClient()
 
   const task = await databases.getDocument(appwriteConfig.databaseId, appwriteConfig.collections.tasks, id)
@@ -409,6 +418,9 @@ export async function updateQuoteStatus(id: string, status: string) {
 }
 
 export async function deleteQuote(id: string) {
+  const user = await getLoggedInUser()
+  if (!user) throw new Error("Unauthorized")
+
   const { databases } = await createSessionClient()
   await databases.deleteDocument(appwriteConfig.databaseId, appwriteConfig.collections.quotes, id)
   revalidatePath("/quotes")
@@ -478,6 +490,9 @@ export async function createExpense(formData: FormData) {
 }
 
 export async function deleteExpense(id: string) {
+  const user = await getLoggedInUser()
+  if (!user) throw new Error("Unauthorized")
+
   const { databases } = await createSessionClient()
 
   const expense = await databases.getDocument(appwriteConfig.databaseId, appwriteConfig.collections.expenses, id)

@@ -31,6 +31,7 @@ import { KanbanSkeleton } from "@/components/dashboard/loading-skeleton"
 import { useProjects, useClients, useTasks } from "@/hooks/use-data"
 import { createProject, updateProjectStatus, deleteProject } from "@/lib/appwrite/data-actions"
 import type { Task } from "@/lib/appwrite/types"
+import { useToast } from "@/hooks/use-toast"
 import {
   Search,
   Filter,
@@ -53,9 +54,10 @@ const statusColumns: { id: ProjectStatus; title: string; color: string }[] = [
 ]
 
 export function ProjectsPage() {
-  const { projects, isLoading, mutate: mutateProjects } = useProjects()
+  const { projects, isLoading: projectsLoading, mutate: mutateProjects } = useProjects()
+  const { tasks, mutate: mutateTasks } = useTasks()
   const { clients } = useClients()
-  const { tasks } = useTasks()
+  const { toast } = useToast()
 
   const [searchQuery, setSearchQuery] = useState("")
   const [filterClient, setFilterClient] = useState<string[]>([])
@@ -94,8 +96,20 @@ export function ProjectsPage() {
     e.preventDefault()
     if (draggedProject) {
       startTransition(async () => {
-        await updateProjectStatus(draggedProject, newStatus)
-        mutateProjects()
+        try {
+          await updateProjectStatus(draggedProject, newStatus)
+          await mutateProjects()
+          toast({
+            title: "Success",
+            description: "Project status updated",
+          })
+        } catch (error) {
+          toast({
+            title: "Error",
+            description: error instanceof Error ? error.message : "Failed to update project",
+            variant: "destructive",
+          })
+        }
       })
       setDraggedProject(null)
     }
@@ -116,22 +130,46 @@ export function ProjectsPage() {
     formData.set("clientId", selectedClientId)
 
     startTransition(async () => {
-      await createProject(formData)
-      mutateProjects()
-      setAddDialogOpen(false)
-      setSelectedServices([])
-      setSelectedClientId("")
+      try {
+        await createProject(formData)
+        await mutateProjects()
+        setAddDialogOpen(false)
+        setSelectedServices([])
+        setSelectedClientId("")
+        toast({
+          title: "Success",
+          description: "Project created successfully",
+        })
+      } catch (error) {
+        toast({
+          title: "Error",
+          description: error instanceof Error ? error.message : "Failed to create project",
+          variant: "destructive",
+        })
+      }
     })
   }
 
   const handleDeleteProject = async (id: string) => {
     startTransition(async () => {
-      await deleteProject(id)
-      mutateProjects()
+      try {
+        await deleteProject(id)
+        await mutateProjects()
+        toast({
+          title: "Success",
+          description: "Project deleted successfully",
+        })
+      } catch (error) {
+        toast({
+          title: "Error",
+          description: error instanceof Error ? error.message : "Failed to delete project",
+          variant: "destructive",
+        })
+      }
     })
   }
 
-  if (isLoading) {
+  if (projectsLoading) {
     return (
       <div className="space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">

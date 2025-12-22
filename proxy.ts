@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server"
 import type { NextRequest } from "next/server"
 
-const publicRoutes = ["/", "/login", "/signup", "/setup"]
+const publicRoutes = ["/", "/login", "/signup"]
 
 export function proxy(request: NextRequest) {
   const session = request.cookies.get("zocav-session")

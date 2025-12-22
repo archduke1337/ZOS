@@ -22,7 +22,7 @@ export function useClients() {
   const { data, error, isLoading, mutate } = useSWR<Client[]>(
     ["clients"],
     () => fetcher<Client>(appwriteConfig.collections.clients, [Query.orderDesc("$createdAt"), Query.limit(100)]),
-    { revalidateOnFocus: false },
+    { revalidateOnFocus: true, revalidateOnReconnect: true },
   )
 
   return {
@@ -38,7 +38,7 @@ export function useProjects() {
   const { data, error, isLoading, mutate } = useSWR<Project[]>(
     ["projects"],
     () => fetcher<Project>(appwriteConfig.collections.projects, [Query.orderDesc("$createdAt"), Query.limit(100)]),
-    { revalidateOnFocus: false },
+    { revalidateOnFocus: true, revalidateOnReconnect: true },
   )
 
   return {
@@ -58,7 +58,7 @@ export function useTasks(projectId?: string) {
   const { data, error, isLoading, mutate } = useSWR<Task[]>(
     ["tasks", projectId],
     () => fetcher<Task>(appwriteConfig.collections.tasks, queries),
-    { revalidateOnFocus: false },
+    { revalidateOnFocus: true, revalidateOnReconnect: true },
   )
 
   return {
@@ -74,7 +74,7 @@ export function useTeam() {
   const { data, error, isLoading, mutate } = useSWR<TeamMember[]>(
     ["team"],
     () => fetcher<TeamMember>(appwriteConfig.collections.team, [Query.orderAsc("name"), Query.limit(50)]),
-    { revalidateOnFocus: false },
+    { revalidateOnFocus: true, revalidateOnReconnect: true },
   )
 
   return {
@@ -90,7 +90,7 @@ export function useQuotes() {
   const { data, error, isLoading, mutate } = useSWR<Quote[]>(
     ["quotes"],
     () => fetcher<Quote>(appwriteConfig.collections.quotes, [Query.orderDesc("$createdAt"), Query.limit(100)]),
-    { revalidateOnFocus: false },
+    { revalidateOnFocus: true, revalidateOnReconnect: true },
   )
 
   return {
@@ -110,7 +110,7 @@ export function useExpenses(projectId?: string) {
   const { data, error, isLoading, mutate } = useSWR<Expense[]>(
     ["expenses", projectId],
     () => fetcher<Expense>(appwriteConfig.collections.expenses, queries),
-    { revalidateOnFocus: false },
+    { revalidateOnFocus: true, revalidateOnReconnect: true },
   )
 
   return {
@@ -126,7 +126,7 @@ export function useActivities(limit = 50) {
   const { data, error, isLoading, mutate } = useSWR<Activity[]>(
     ["activities", limit],
     () => fetcher<Activity>(appwriteConfig.collections.activities, [Query.orderDesc("$createdAt"), Query.limit(limit)]),
-    { revalidateOnFocus: false },
+    { revalidateOnFocus: true, revalidateOnReconnect: true },
   )
 
   return {

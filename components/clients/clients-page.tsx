@@ -31,16 +31,17 @@ import {
   Building2,
   DollarSign,
   Star,
-  Calendar,
   FolderKanban,
   TrendingUp,
   TrendingDown,
   Loader2,
 } from "lucide-react"
+import { useToast } from "@/hooks/use-toast"
 
 export function ClientsPage() {
   const { clients, isLoading, mutate } = useClients()
   const { projects } = useProjects()
+  const { toast } = useToast()
 
   const [searchQuery, setSearchQuery] = useState("")
   const [selectedClient, setSelectedClient] = useState<Client | null>(null)
@@ -103,16 +104,40 @@ export function ClientsPage() {
 
   const handleAddClient = async (formData: FormData) => {
     startTransition(async () => {
-      await createClient(formData)
-      mutate()
-      setAddDialogOpen(false)
+      try {
+        await createClient(formData)
+        await mutate()
+        setAddDialogOpen(false)
+        toast({
+          title: "Success",
+          description: "Client added successfully",
+        })
+      } catch (error) {
+        toast({
+          title: "Error",
+          description: error instanceof Error ? error.message : "Failed to add client",
+          variant: "destructive",
+        })
+      }
     })
   }
 
   const handleDeleteClient = async (id: string) => {
     startTransition(async () => {
-      await deleteClient(id)
-      mutate()
+      try {
+        await deleteClient(id)
+        await mutate()
+        toast({
+          title: "Success",
+          description: "Client deleted successfully",
+        })
+      } catch (error) {
+        toast({
+          title: "Error",
+          description: error instanceof Error ? error.message : "Failed to delete client",
+          variant: "destructive",
+        })
+      }
     })
   }
 
@@ -377,7 +402,7 @@ export function ClientsPage() {
                   <div className="flex items-start justify-between mb-3">
                     <div className="flex items-center gap-3">
                       <Avatar className="h-10 w-10">
-                        <AvatarFallback className="bg-primary/10 text-primary">
+                        <AvatarFallback className="bg-primary/10 text-primary text-lg">
                           {client.name
                             .split(" ")
                             .map((n) => n[0])
@@ -401,12 +426,28 @@ export function ClientsPage() {
                   </div>
                   <div className="grid grid-cols-2 gap-2 text-sm">
                     <div className="flex items-center gap-2 text-muted-foreground">
+                      <Mail className="h-4 w-4" />
+                      <span>{client.email}</span>
+                    </div>
+                    <div className="flex items-center gap-2 text-muted-foreground">
+                      <Phone className="h-4 w-4" />
+                      <span>{client.phone || "Not provided"}</span>
+                    </div>
+                    <div className="flex items-center gap-2 text-muted-foreground">
                       <DollarSign className="h-4 w-4" />
                       <span>{formatCurrency(client.totalSpend || 0)}</span>
                     </div>
                     <div className="flex items-center gap-2 text-muted-foreground">
-                      <Calendar className="h-4 w-4" />
-                      <span>{formatDate(client.lastContact)}</span>
+                      <Star className="h-4 w-4" />
+                      <div className="flex items-center gap-2">
+                        <Progress
+                          value={client.satisfaction || 0}
+                          className={`h-2 w-16 [&>div]:${getSatisfactionBg(client.satisfaction || 0)}`}
+                        />
+                        <span className={`text-sm font-medium ${getSatisfactionColor(client.satisfaction || 0)}`}>
+                          {client.satisfaction || 0}%
+                        </span>
+                      </div>
                     </div>
                   </div>
                   <div className="mt-3 pt-3 border-t border-border/50 flex items-center justify-between text-xs">

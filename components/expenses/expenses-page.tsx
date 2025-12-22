@@ -22,12 +22,14 @@ import { TableSkeleton, ChartSkeleton } from "@/components/dashboard/loading-ske
 import { useExpenses, useProjects } from "@/hooks/use-data"
 import { createExpense, deleteExpense } from "@/lib/appwrite/data-actions"
 import { Plus, Upload, DollarSign, TrendingUp, TrendingDown, Receipt, Filter, Loader2, Trash2 } from "lucide-react"
+import { useToast } from "@/hooks/use-toast"
 
 const categories = ["Design", "Development", "Software", "Testing", "Advertising", "Equipment", "Other"]
 
 export function ExpensesPage() {
   const { expenses, isLoading, mutate } = useExpenses()
   const { projects } = useProjects()
+  const { toast } = useToast()
 
   const [selectedProject, setSelectedProject] = useState<string>("all")
   const [addExpenseOpen, setAddExpenseOpen] = useState(false)
@@ -76,18 +78,42 @@ export function ExpensesPage() {
     formData.set("category", newExpenseCategory)
 
     startTransition(async () => {
-      await createExpense(formData)
-      mutate()
-      setAddExpenseOpen(false)
-      setNewExpenseProject("")
-      setNewExpenseCategory("")
+      try {
+        await createExpense(formData)
+        await mutate()
+        setAddExpenseOpen(false)
+        setNewExpenseProject("")
+        setNewExpenseCategory("")
+        toast({
+          title: "Success",
+          description: "Expense added successfully",
+        })
+      } catch (error) {
+        toast({
+          title: "Error",
+          description: error instanceof Error ? error.message : "Failed to add expense",
+          variant: "destructive",
+        })
+      }
     })
   }
 
   const handleDeleteExpense = async (id: string) => {
     startTransition(async () => {
-      await deleteExpense(id)
-      mutate()
+      try {
+        await deleteExpense(id)
+        await mutate()
+        toast({
+          title: "Success",
+          description: "Expense deleted successfully",
+        })
+      } catch (error) {
+        toast({
+          title: "Error",
+          description: error instanceof Error ? error.message : "Failed to delete expense",
+          variant: "destructive",
+        })
+      }
     })
   }
 
