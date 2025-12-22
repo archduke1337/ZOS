@@ -6,18 +6,8 @@ import { appwriteConfig } from "./config"
 
 const SESSION_COOKIE = "zocav-session"
 
-function logServerConfig() {
-  console.log("[v0] Server Appwrite Config:", {
-    endpoint: appwriteConfig.endpoint || "MISSING",
-    projectId: appwriteConfig.projectId || "MISSING",
-    hasApiKey: !!process.env.APPWRITE_API_KEY,
-  })
-}
-
 // Create admin client with API key
 export async function createAdminClient() {
-  logServerConfig()
-
   if (!appwriteConfig.endpoint || !appwriteConfig.projectId) {
     throw new Error(
       `Appwrite configuration missing. Please check your environment variables: NEXT_PUBLIC_APPWRITE_ENDPOINT and NEXT_PUBLIC_APPWRITE_PROJECT`,
