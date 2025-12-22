@@ -1,13 +1,13 @@
 "use client"
 
-import { useState, useTransition } from "react"
+import { useState, useTransition, useEffect } from "react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Badge } from "@/components/ui/badge"
 import { Label } from "@/components/ui/label"
 import { Checkbox } from "@/components/ui/checkbox"
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuSeparator } from "@/components/ui/dropdown-menu"
 import {
   Dialog,
   DialogContent,
@@ -20,6 +20,7 @@ import {
 import { KanbanSkeleton } from "@/components/dashboard/loading-skeleton"
 import { useQuotes, useClients } from "@/hooks/use-data"
 import { createQuote, updateQuoteStatus, deleteQuote } from "@/lib/appwrite/data-actions"
+import { generateQuotePDF } from "@/lib/pdf-generator"
 import type { QuoteService } from "@/lib/appwrite/types"
 import { useToast } from "@/hooks/use-toast"
 import {
@@ -38,10 +39,17 @@ import {
 
 type QuoteStatus = "signed" | "pending" | "expired"
 
-const SERVICE_RATES = {
+const DEFAULT_SERVICE_RATES = {
   "Web Dev": 5000,
   "App Dev": 10000,
-  Marketing: 3000,
+  "Mobile Dev": 8000,
+  "UI/UX Design": 4000,
+  "Content Production": 3500,
+  "Social Media Management": 3000,
+  SEO: 4500,
+  "Email Marketing": 2500,
+  Analytics: 3000,
+  "Brand Strategy": 5000,
 }
 
 interface ServiceItem {
@@ -61,13 +69,20 @@ export function QuotesPage() {
   const { clients } = useClients()
   const { toast } = useToast()
 
+  useEffect(() => {
+    console.log("Quotes loaded:", quotes, "isLoading:", isLoading)
+  }, [quotes, isLoading])
+
   const [builderOpen, setBuilderOpen] = useState(false)
+  const [previewQuoteId, setPreviewQuoteId] = useState<string | null>(null)
   const [selectedClientId, setSelectedClientId] = useState<string>("")
-  const [services, setServices] = useState<ServiceItem[]>([
-    { name: "Web Dev", price: SERVICE_RATES["Web Dev"], selected: false },
-    { name: "App Dev", price: SERVICE_RATES["App Dev"], selected: false },
-    { name: "Marketing", price: SERVICE_RATES.Marketing, selected: false },
-  ])
+  const [services, setServices] = useState<ServiceItem[]>(
+    Object.entries(DEFAULT_SERVICE_RATES).map(([name, price]) => ({
+      name,
+      price,
+      selected: false,
+    }))
+  )
   const [customLines, setCustomLines] = useState<{ description: string; price: number }[]>([])
   const [isPending, startTransition] = useTransition()
 
@@ -79,6 +94,10 @@ export function QuotesPage() {
 
   const toggleService = (serviceName: string) => {
     setServices((prev) => prev.map((s) => (s.name === serviceName ? { ...s, selected: !s.selected } : s)))
+  }
+
+  const updateServicePrice = (serviceName: string, newPrice: number) => {
+    setServices((prev) => prev.map((s) => (s.name === serviceName ? { ...s, price: newPrice } : s)))
   }
 
   const addCustomLine = () => {
@@ -188,6 +207,35 @@ export function QuotesPage() {
     })
   }
 
+  const handleDownloadPDF = async (quoteId: string) => {
+    try {
+      const quote = quotes.find((q) => q.$id === quoteId)
+      if (!quote) {
+        toast({
+          title: "Error",
+          description: "Quote not found",
+          variant: "destructive",
+        })
+        return
+      }
+
+      const client = clients.find((c) => c.$id === quote.clientId)
+
+      await generateQuotePDF(quote as any, client)
+
+      toast({
+        title: "Success",
+        description: "Quote PDF downloaded successfully",
+      })
+    } catch (error) {
+      toast({
+        title: "Error",
+        description: "Failed to generate PDF",
+        variant: "destructive",
+      })
+    }
+  }
+
   if (isLoading) {
     return (
       <div className="space-y-6">
@@ -257,7 +305,13 @@ export function QuotesPage() {
                       <Checkbox checked={service.selected} onCheckedChange={() => toggleService(service.name)} />
                       <span className="font-medium">{service.name}</span>
                     </label>
-                    <span className="text-sm text-muted-foreground">{formatCurrency(service.price)}</span>
+                    <Input
+                      type="number"
+                      value={service.price}
+                      onChange={(e) => updateServicePrice(service.name, Number(e.target.value))}
+                      className="w-24 h-8 text-right text-sm"
+                      placeholder="Price"
+                    />
                   </div>
                 ))}
               </div>
@@ -390,18 +444,34 @@ export function QuotesPage() {
                                   </Button>
                                 </DropdownMenuTrigger>
                                 <DropdownMenuContent align="end">
-                                  <DropdownMenuItem>View Details</DropdownMenuItem>
-                                  <DropdownMenuItem>Download PDF</DropdownMenuItem>
+                                  <DropdownMenuItem onClick={() => setPreviewQuoteId(quote.$id)}>
+                                    View Details
+                                  </DropdownMenuItem>
+                                  <DropdownMenuItem onClick={() => handleDownloadPDF(quote.$id)}>
+                                    Download PDF
+                                  </DropdownMenuItem>
+                                  <DropdownMenuSeparator />
                                   {quote.status === "pending" && (
-                                    <DropdownMenuItem onClick={() => handleStatusChange(quote.$id, "signed")}>
-                                      Mark as Signed
-                                    </DropdownMenuItem>
+                                    <>
+                                      <DropdownMenuItem onClick={() => handleStatusChange(quote.$id, "signed")}>
+                                        Mark as Signed
+                                      </DropdownMenuItem>
+                                      <DropdownMenuSeparator />
+                                    </>
+                                  )}
+                                  {quote.status === "signed" && (
+                                    <>
+                                      <DropdownMenuItem onClick={() => handleStatusChange(quote.$id, "pending")}>
+                                        Mark as Pending
+                                      </DropdownMenuItem>
+                                      <DropdownMenuSeparator />
+                                    </>
                                   )}
                                   <DropdownMenuItem
                                     className="text-destructive"
                                     onClick={() => handleDeleteQuote(quote.$id)}
                                   >
-                                    Delete
+                                    Delete Quote
                                   </DropdownMenuItem>
                                 </DropdownMenuContent>
                               </DropdownMenu>
@@ -442,6 +512,51 @@ export function QuotesPage() {
                                 <User className="h-3 w-3" />
                                 <span>Created by {quote.createdBy}</span>
                               </div>
+                            </div>
+
+                            {/* Quick Action Buttons */}
+                            <div className="grid grid-cols-3 gap-2 mt-3 pt-2 border-t border-border/50">
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="h-7 text-xs"
+                                onClick={() => handleDownloadPDF(quote.$id)}
+                                disabled={isPending}
+                                title="Download as PDF"
+                              >
+                                PDF
+                              </Button>
+                              {quote.status === "pending" && (
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  className="h-7 text-xs"
+                                  onClick={() => handleStatusChange(quote.$id, "signed")}
+                                  disabled={isPending}
+                                >
+                                  Sign
+                                </Button>
+                              )}
+                              {quote.status === "signed" && (
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  className="h-7 text-xs"
+                                  onClick={() => handleStatusChange(quote.$id, "pending")}
+                                  disabled={isPending}
+                                >
+                                  Revert
+                                </Button>
+                              )}
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                className="h-7 text-xs text-destructive hover:text-destructive"
+                                onClick={() => handleDeleteQuote(quote.$id)}
+                                disabled={isPending}
+                              >
+                                Delete
+                              </Button>
                             </div>
                           </CardContent>
                         </Card>

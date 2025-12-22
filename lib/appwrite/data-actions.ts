@@ -23,7 +23,7 @@ export async function getClients(): Promise<Client[]> {
 
 export async function getClient(id: string): Promise<Client | null> {
   try {
-    const { databases } = await createSessionClient()
+    const { databases } = await createAdminClient()
     const doc = await databases.getDocument(appwriteConfig.databaseId, appwriteConfig.collections.clients, id)
     return doc as Client
   } catch {
@@ -100,7 +100,7 @@ export async function deleteClient(id: string) {
 
 export async function getProjects(): Promise<Project[]> {
   try {
-    const { databases } = await createSessionClient()
+    const { databases } = await createAdminClient()
     const response = await databases.listDocuments(appwriteConfig.databaseId, appwriteConfig.collections.projects, [
       Query.orderDesc("$createdAt"),
       Query.limit(100),
@@ -113,7 +113,7 @@ export async function getProjects(): Promise<Project[]> {
 
 export async function getProject(id: string): Promise<Project | null> {
   try {
-    const { databases } = await createSessionClient()
+    const { databases } = await createAdminClient()
     const doc = await databases.getDocument(appwriteConfig.databaseId, appwriteConfig.collections.projects, id)
     return doc as Project
   } catch {
@@ -206,7 +206,7 @@ export async function deleteProject(id: string) {
 
 export async function getTasks(): Promise<Task[]> {
   try {
-    const { databases } = await createSessionClient()
+    const { databases } = await createAdminClient()
     const response = await databases.listDocuments(appwriteConfig.databaseId, appwriteConfig.collections.tasks, [
       Query.orderDesc("$createdAt"),
       Query.limit(200),
@@ -219,7 +219,7 @@ export async function getTasks(): Promise<Task[]> {
 
 export async function getTasksByProject(projectId: string): Promise<Task[]> {
   try {
-    const { databases } = await createSessionClient()
+    const { databases } = await createAdminClient()
     const response = await databases.listDocuments(appwriteConfig.databaseId, appwriteConfig.collections.tasks, [
       Query.equal("projectId", projectId),
       Query.orderDesc("$createdAt"),
@@ -313,7 +313,7 @@ export async function deleteTask(id: string) {
 
 export async function getTeam(): Promise<TeamMember[]> {
   try {
-    const { databases } = await createSessionClient()
+    const { databases } = await createAdminClient()
     const response = await databases.listDocuments(appwriteConfig.databaseId, appwriteConfig.collections.team, [
       Query.orderAsc("name"),
       Query.limit(50),
@@ -326,7 +326,7 @@ export async function getTeam(): Promise<TeamMember[]> {
 
 export async function getTeamMember(id: string): Promise<TeamMember | null> {
   try {
-    const { databases } = await createSessionClient()
+    const { databases } = await createAdminClient()
     const doc = await databases.getDocument(appwriteConfig.databaseId, appwriteConfig.collections.team, id)
     return doc as TeamMember
   } catch {
@@ -352,7 +352,7 @@ export async function updateTeamMember(id: string, formData: FormData) {
 
 export async function getQuotes(): Promise<Quote[]> {
   try {
-    const { databases } = await createSessionClient()
+    const { databases } = await createAdminClient()
     const response = await databases.listDocuments(appwriteConfig.databaseId, appwriteConfig.collections.quotes, [
       Query.orderDesc("$createdAt"),
       Query.limit(100),
@@ -430,7 +430,7 @@ export async function deleteQuote(id: string) {
 
 export async function getExpenses(): Promise<Expense[]> {
   try {
-    const { databases } = await createSessionClient()
+    const { databases } = await createAdminClient()
     const response = await databases.listDocuments(appwriteConfig.databaseId, appwriteConfig.collections.expenses, [
       Query.orderDesc("$createdAt"),
       Query.limit(200),
@@ -443,7 +443,7 @@ export async function getExpenses(): Promise<Expense[]> {
 
 export async function getExpensesByProject(projectId: string): Promise<Expense[]> {
   try {
-    const { databases } = await createSessionClient()
+    const { databases } = await createAdminClient()
     const response = await databases.listDocuments(appwriteConfig.databaseId, appwriteConfig.collections.expenses, [
       Query.equal("projectId", projectId),
       Query.orderDesc("$createdAt"),
@@ -517,7 +517,7 @@ export async function deleteExpense(id: string) {
 
 export async function getActivities(limit = 50) {
   try {
-    const { databases } = await createSessionClient()
+    const { databases } = await createAdminClient()
     const response = await databases.listDocuments(appwriteConfig.databaseId, appwriteConfig.collections.activities, [
       Query.orderDesc("$createdAt"),
       Query.limit(limit),

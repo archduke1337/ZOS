@@ -1,27 +1,22 @@
 "use client"
 
 import useSWR from "swr"
-import { getDatabases } from "@/lib/appwrite/client"
-import { appwriteConfig } from "@/lib/appwrite/config"
-import { Query } from "appwrite"
+import {
+  getClients,
+  getProjects,
+  getTasks,
+  getTeam,
+  getQuotes,
+  getExpenses,
+  getActivities,
+} from "@/lib/appwrite/data-actions"
 import type { Client, Project, Task, TeamMember, Quote, Expense, Activity } from "@/lib/appwrite/types"
-
-// Generic fetcher for Appwrite collections
-async function fetcher<T>(collectionId: string, queries: string[] = []): Promise<T[]> {
-  try {
-    const databases = getDatabases()
-    const response = await databases.listDocuments(appwriteConfig.databaseId, collectionId, queries)
-    return response.documents as T[]
-  } catch {
-    return []
-  }
-}
 
 // Clients hook
 export function useClients() {
   const { data, error, isLoading, mutate } = useSWR<Client[]>(
     ["clients"],
-    () => fetcher<Client>(appwriteConfig.collections.clients, [Query.orderDesc("$createdAt"), Query.limit(100)]),
+    () => getClients(),
     { revalidateOnFocus: true, revalidateOnReconnect: true },
   )
 
@@ -38,7 +33,7 @@ export function useProjects() {
   const { data, error, isLoading, mutate } = useSWR<Project[]>(
     ["projects"],
     async () => {
-      const projects = await fetcher<Project>(appwriteConfig.collections.projects, [Query.orderDesc("$createdAt"), Query.limit(100)])
+      const projects = await getProjects()
       // Parse JSON fields
       return projects.map((project) => ({
         ...project,
@@ -58,16 +53,14 @@ export function useProjects() {
 
 // Tasks hook
 export function useTasks(projectId?: string) {
-  const queries = projectId
-    ? [Query.equal("projectId", projectId), Query.orderDesc("$createdAt")]
-    : [Query.orderDesc("$createdAt"), Query.limit(200)]
-
   const { data, error, isLoading, mutate } = useSWR<Task[]>(
     ["tasks", projectId],
     async () => {
-      const tasks = await fetcher<Task>(appwriteConfig.collections.tasks, queries)
+      const tasks = projectId ? await getTasks() : await getTasks()
+      // Filter by projectId if provided
+      const filtered = projectId ? tasks.filter((t) => t.projectId === projectId) : tasks
       // Parse JSON fields
-      return tasks.map((task) => ({
+      return filtered.map((task) => ({
         ...task,
         checklist: typeof task.checklist === "string" ? JSON.parse(task.checklist) : task.checklist,
       }))
@@ -87,7 +80,7 @@ export function useTasks(projectId?: string) {
 export function useTeam() {
   const { data, error, isLoading, mutate } = useSWR<TeamMember[]>(
     ["team"],
-    () => fetcher<TeamMember>(appwriteConfig.collections.team, [Query.orderAsc("name"), Query.limit(50)]),
+    () => getTeam(),
     { revalidateOnFocus: true, revalidateOnReconnect: true },
   )
 
@@ -104,12 +97,22 @@ export function useQuotes() {
   const { data, error, isLoading, mutate } = useSWR<Quote[]>(
     ["quotes"],
     async () => {
-      const quotes = await fetcher<Quote>(appwriteConfig.collections.quotes, [Query.orderDesc("$createdAt"), Query.limit(100)])
+      const quotes = await getQuotes()
       // Parse JSON fields
-      return quotes.map((quote) => ({
-        ...quote,
-        services: typeof quote.services === "string" ? JSON.parse(quote.services) : quote.services,
-      }))
+      return quotes.map((quote) => {
+        try {
+          return {
+            ...quote,
+            services: typeof quote.services === "string" ? JSON.parse(quote.services) : quote.services,
+          }
+        } catch (e) {
+          console.error("Error parsing quote services:", e, "quote:", quote)
+          return {
+            ...quote,
+            services: [],
+          }
+        }
+      })
     },
     { revalidateOnFocus: true, revalidateOnReconnect: true },
   )
@@ -124,13 +127,13 @@ export function useQuotes() {
 
 // Expenses hook
 export function useExpenses(projectId?: string) {
-  const queries = projectId
-    ? [Query.equal("projectId", projectId), Query.orderDesc("$createdAt")]
-    : [Query.orderDesc("$createdAt"), Query.limit(200)]
-
   const { data, error, isLoading, mutate } = useSWR<Expense[]>(
     ["expenses", projectId],
-    () => fetcher<Expense>(appwriteConfig.collections.expenses, queries),
+    async () => {
+      const expenses = await getExpenses()
+      // Filter by projectId if provided
+      return projectId ? expenses.filter((e) => e.projectId === projectId) : expenses
+    },
     { revalidateOnFocus: true, revalidateOnReconnect: true },
   )
 
@@ -146,7 +149,7 @@ export function useExpenses(projectId?: string) {
 export function useActivities(limit = 50) {
   const { data, error, isLoading, mutate } = useSWR<Activity[]>(
     ["activities", limit],
-    () => fetcher<Activity>(appwriteConfig.collections.activities, [Query.orderDesc("$createdAt"), Query.limit(limit)]),
+    () => getActivities(limit),
     { revalidateOnFocus: true, revalidateOnReconnect: true },
   )
 
