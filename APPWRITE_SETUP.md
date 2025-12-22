@@ -24,7 +24,7 @@
 
 Add these to your Vercel project (or `.env.local` for local development):
 
-```env
+\`\`\`env
 # Appwrite Configuration
 NEXT_PUBLIC_APPWRITE_ENDPOINT=https://cloud.appwrite.io/v1
 NEXT_PUBLIC_APPWRITE_PROJECT=your-project-id
@@ -46,13 +46,13 @@ NEXT_PUBLIC_APPWRITE_ACTIVITIES_COLLECTION_ID=activities
 NEXT_PUBLIC_APPWRITE_AVATARS_BUCKET_ID=avatars
 NEXT_PUBLIC_APPWRITE_RECEIPTS_BUCKET_ID=receipts
 NEXT_PUBLIC_APPWRITE_FILES_BUCKET_ID=files
-```
+\`\`\`
 
 ## 4. Run Setup Scripts
 
 Run the schema setup script to create database and collections:
 
-```bash
+\`\`\`bash
 # Set environment variables first
 export APPWRITE_ENDPOINT=https://cloud.appwrite.io/v1
 export APPWRITE_PROJECT_ID=your-project-id
@@ -63,7 +63,7 @@ npx ts-node scripts/setup-appwrite-schema.ts
 
 # Run storage setup
 npx ts-node scripts/setup-appwrite-storage.ts
-```
+\`\`\`
 
 ## 5. Enable Email/Password Auth
 
