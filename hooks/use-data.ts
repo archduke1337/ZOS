@@ -37,7 +37,14 @@ export function useClients() {
 export function useProjects() {
   const { data, error, isLoading, mutate } = useSWR<Project[]>(
     ["projects"],
-    () => fetcher<Project>(appwriteConfig.collections.projects, [Query.orderDesc("$createdAt"), Query.limit(100)]),
+    async () => {
+      const projects = await fetcher<Project>(appwriteConfig.collections.projects, [Query.orderDesc("$createdAt"), Query.limit(100)])
+      // Parse JSON fields
+      return projects.map((project) => ({
+        ...project,
+        services: typeof project.services === "string" ? JSON.parse(project.services) : project.services,
+      }))
+    },
     { revalidateOnFocus: true, revalidateOnReconnect: true },
   )
 
@@ -57,7 +64,14 @@ export function useTasks(projectId?: string) {
 
   const { data, error, isLoading, mutate } = useSWR<Task[]>(
     ["tasks", projectId],
-    () => fetcher<Task>(appwriteConfig.collections.tasks, queries),
+    async () => {
+      const tasks = await fetcher<Task>(appwriteConfig.collections.tasks, queries)
+      // Parse JSON fields
+      return tasks.map((task) => ({
+        ...task,
+        checklist: typeof task.checklist === "string" ? JSON.parse(task.checklist) : task.checklist,
+      }))
+    },
     { revalidateOnFocus: true, revalidateOnReconnect: true },
   )
 
@@ -89,7 +103,14 @@ export function useTeam() {
 export function useQuotes() {
   const { data, error, isLoading, mutate } = useSWR<Quote[]>(
     ["quotes"],
-    () => fetcher<Quote>(appwriteConfig.collections.quotes, [Query.orderDesc("$createdAt"), Query.limit(100)]),
+    async () => {
+      const quotes = await fetcher<Quote>(appwriteConfig.collections.quotes, [Query.orderDesc("$createdAt"), Query.limit(100)])
+      // Parse JSON fields
+      return quotes.map((quote) => ({
+        ...quote,
+        services: typeof quote.services === "string" ? JSON.parse(quote.services) : quote.services,
+      }))
+    },
     { revalidateOnFocus: true, revalidateOnReconnect: true },
   )
 

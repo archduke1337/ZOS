@@ -33,7 +33,7 @@ export interface Task extends Models.Document {
   dueDate: string
   priority: "low" | "medium" | "high"
   status: "todo" | "in-progress" | "review" | "done"
-  checklist: string // JSON string
+  checklist: TaskChecklist[] // Parsed from JSON string
   timeLogged: number
   comments: number
 }
@@ -56,7 +56,7 @@ export interface TeamMember extends Models.Document {
 // Quote type
 export interface Quote extends Models.Document {
   clientId: string
-  services: string // JSON string
+  services: QuoteService[] // Parsed from JSON string
   total: number
   status: "pending" | "signed" | "expired"
   createdBy: string

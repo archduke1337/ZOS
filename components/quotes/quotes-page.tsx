@@ -368,7 +368,7 @@ export function QuotesPage() {
                     {columnQuotes.map((quote) => {
                       const daysLeft = getDaysUntilExpiry(quote.expiresAt)
                       const expiringSoon = isExpiringSoon(quote.expiresAt)
-                      const parsedServices: QuoteService[] = quote.services ? JSON.parse(quote.services) : []
+                      const parsedServices: QuoteService[] = quote.services
 
                       return (
                         <Card
