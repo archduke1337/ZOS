@@ -43,6 +43,9 @@ export async function generateQuotePDF(quote: QuoteWithClient, clientData?: Clie
     <body>
       <div class="container">
         <div class="header">
+          <div style="margin-bottom: 20px;">
+            <img src="/logo.svg" alt="Logo" style="max-height: 60px; margin: 0 auto; display: block;">
+          </div>
           <h1>QUOTE</h1>
           <p>Quote ID: ${quote.$id.substring(0, 8)}</p>
         </div>
