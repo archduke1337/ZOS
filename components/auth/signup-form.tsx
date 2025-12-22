@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Loader2, Zap } from "lucide-react"
+import { Loader2 } from "lucide-react"
 
 export function SignupForm() {
   const [error, setError] = useState<string | null>(null)
@@ -33,8 +33,8 @@ export function SignupForm() {
   return (
     <Card className="w-full max-w-md border-border/50 bg-card/50 backdrop-blur">
       <CardHeader className="space-y-1 text-center">
-        <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-primary">
-          <Zap className="h-6 w-6 text-primary-foreground" />
+        <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center">
+          <img src="/logo.png" alt="Zocav" className="h-12 w-12" />
         </div>
         <CardTitle className="text-2xl font-bold">Create an account</CardTitle>
         <CardDescription>Get started with Zocav</CardDescription>

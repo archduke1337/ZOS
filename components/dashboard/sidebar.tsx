@@ -18,7 +18,6 @@ import {
   Activity,
   Menu,
   ChevronLeft,
-  Zap,
 } from "lucide-react"
 
 const navItems = [
@@ -50,17 +49,11 @@ export function Sidebar({ collapsed, onToggle }: SidebarProps) {
       <div className="flex h-16 items-center justify-between px-4 border-b border-sidebar-border">
         {!collapsed && (
           <Link href="/" className="flex items-center gap-2">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary">
-              <Zap className="h-5 w-5 text-primary-foreground" />
-            </div>
+            <img src="/logo.png" alt="Zocav" className="h-8 w-8" />
             <span className="text-xl font-bold text-sidebar-foreground">Zocav</span>
           </Link>
         )}
-        {collapsed && (
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary mx-auto">
-            <Zap className="h-5 w-5 text-primary-foreground" />
-          </div>
-        )}
+        {collapsed && <img src="/logo.png" alt="Zocav" className="h-8 w-8 mx-auto" />}
         <Button variant="ghost" size="icon" onClick={onToggle} className={cn("h-8 w-8", collapsed && "hidden")}>
           <ChevronLeft className="h-4 w-4" />
         </Button>
@@ -116,9 +109,7 @@ export function MobileSidebar() {
       <SheetContent side="left" className="w-64 p-0 bg-sidebar">
         <div className="flex h-16 items-center px-4 border-b border-sidebar-border">
           <Link href="/" className="flex items-center gap-2" onClick={() => setOpen(false)}>
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary">
-              <Zap className="h-5 w-5 text-primary-foreground" />
-            </div>
+            <img src="/logo.png" alt="Zocav" className="h-8 w-8" />
             <span className="text-xl font-bold text-sidebar-foreground">Zocav</span>
           </Link>
         </div>

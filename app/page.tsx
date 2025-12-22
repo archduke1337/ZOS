@@ -21,9 +21,7 @@ export default function HomePage() {
       <nav className="fixed top-0 left-0 right-0 z-50 border-b bg-background/80 backdrop-blur-md">
         <div className="container mx-auto flex h-16 items-center justify-between px-4">
           <div className="flex items-center gap-2">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary">
-              <span className="text-sm font-bold text-primary-foreground">Z</span>
-            </div>
+            <img src="/logo.png" alt="Zocav" className="h-8 w-8" />
             <span className="text-xl font-bold">Zocav</span>
           </div>
           <div className="hidden md:flex items-center gap-8">
@@ -285,9 +283,7 @@ export default function HomePage() {
         <div className="container mx-auto px-4">
           <div className="flex flex-col md:flex-row items-center justify-between gap-4">
             <div className="flex items-center gap-2">
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary">
-                <span className="text-sm font-bold text-primary-foreground">Z</span>
-              </div>
+              <img src="/logo.png" alt="Zocav" className="h-8 w-8" />
               <span className="text-xl font-bold">Zocav</span>
             </div>
             <p className="text-sm text-muted-foreground">© 2025 Zocav. All rights reserved.</p>
