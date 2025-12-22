@@ -46,6 +46,8 @@ export async function createSessionClient() {
   const cookieStore = await cookies()
   const session = cookieStore.get(SESSION_COOKIE)
 
+  console.log("[v0] createSessionClient: Session cookie exists:", !!session?.value)
+
   if (!session || !session.value) {
     throw new Error("No session")
   }
@@ -69,8 +71,11 @@ export async function createSessionClient() {
 export async function getLoggedInUser() {
   try {
     const { account } = await createSessionClient()
-    return await account.get()
-  } catch {
+    const user = await account.get()
+    console.log("[v0] getLoggedInUser: User found:", user.name)
+    return user
+  } catch (error) {
+    console.error("[v0] getLoggedInUser: Error getting user:", error)
     return null
   }
 }

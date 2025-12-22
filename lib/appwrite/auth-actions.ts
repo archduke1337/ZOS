@@ -33,15 +33,15 @@ export async function signUp(formData: FormData): Promise<AuthResult> {
   try {
     const { account } = await createAdminClient()
 
-    // Create user account
-    const user = await account.create(ID.unique(), email, password, name)
+    await account.create(ID.unique(), email, password, name)
 
-    // Create session
     const session = await account.createEmailPasswordSession(email, password)
     await setSessionCookie(session.secret)
 
     try {
       const { databases } = await createAdminClient()
+      const user = await account.get()
+
       await databases.createDocument(appwriteConfig.databaseId, appwriteConfig.collections.team, ID.unique(), {
         name,
         role: "Team Member",
@@ -52,7 +52,6 @@ export async function signUp(formData: FormData): Promise<AuthResult> {
       })
     } catch (teamError) {
       console.log("[v0] Team member creation skipped (collection may not exist yet):", teamError)
-      // Continue anyway - user account and session are created
     }
 
     return { success: true }
@@ -76,6 +75,20 @@ export async function signIn(formData: FormData): Promise<AuthResult> {
 
   try {
     const { account } = await createAdminClient()
+
+    try {
+      const existingSessions = await account.listSessions()
+      for (const session of existingSessions.sessions) {
+        try {
+          await account.deleteSession(session.$id)
+        } catch {
+          // Ignore errors when deleting old sessions
+        }
+      }
+    } catch {
+      // No existing sessions or account not accessible
+    }
+
     const session = await account.createEmailPasswordSession(email, password)
     await setSessionCookie(session.secret)
 

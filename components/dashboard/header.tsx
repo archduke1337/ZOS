@@ -59,10 +59,13 @@ export function Header() {
     : "U"
 
   return (
-    <header className="sticky top-0 z-50 flex h-16 items-center gap-4 border-b border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 px-4 md:px-6">
+    <header
+      suppressHydrationWarning
+      className="sticky top-0 z-50 flex h-16 items-center gap-4 border-b border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 px-4 md:px-6"
+    >
       <MobileSidebar />
 
-      <div className="relative flex-1 max-w-md">
+      <div className="relative flex-1 max-w-md" suppressHydrationWarning>
         <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
         <Input
           placeholder="Search projects, clients, tasks..."
@@ -72,7 +75,7 @@ export function Header() {
         />
       </div>
 
-      <div className="flex items-center gap-2 ml-auto">
+      <div className="flex items-center gap-2 ml-auto" suppressHydrationWarning>
         {!isOnline && (
           <Badge variant="destructive" className="gap-1">
             <WifiOff className="h-3 w-3" />
