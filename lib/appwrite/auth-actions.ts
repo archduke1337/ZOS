@@ -16,7 +16,6 @@ export interface AuthResult {
   error?: string
 }
 
-// Sign up new user
 export async function signUp(formData: FormData): Promise<AuthResult> {
   const email = formData.get("email") as string
   const password = formData.get("password") as string
@@ -37,18 +36,28 @@ export async function signUp(formData: FormData): Promise<AuthResult> {
     const session = await account.createEmailPasswordSession(email, password)
     await setSessionCookie(session.secret)
 
+    // Automatically add user to team collection
     try {
       const { databases } = await createAdminClient()
 
-      await databases.createDocument(appwriteConfig.databaseId, appwriteConfig.collections.team, ID.unique(), {
+      const teamMemberData = {
         name,
         role: "Team Member",
         email,
         avatarId: "",
-        userId: user.$id,
-      })
+        userId: user.$id, // Link to user profile
+      }
+
+      await databases.createDocument(
+        appwriteConfig.databaseId,
+        appwriteConfig.collections.team,
+        ID.unique(),
+        teamMemberData
+      )
     } catch (teamError) {
-      // Team collection might not exist yet
+      // Log team creation error but don't fail signup
+      console.error("Failed to create team member record:", teamError)
+      // Still return success as the account was created successfully
     }
 
     return { success: true }
@@ -130,8 +139,40 @@ export async function updateProfile(formData: FormData): Promise<AuthResult> {
   const name = formData.get("name") as string
 
   try {
+    const user = await getLoggedInUser()
+    if (!user) {
+      return { success: false, error: "User not authenticated" }
+    }
+
+    // Update user account name
     const { account } = await createSessionClient()
     await account.updateName(name)
+
+    // Sync to team member record
+    try {
+      const { databases } = await createAdminClient()
+      const teamMembers = await databases.listDocuments(
+        appwriteConfig.databaseId,
+        appwriteConfig.collections.team,
+        []
+      )
+
+      // Find team member with matching userId
+      const teamMember = teamMembers.documents.find((member: any) => member.userId === user.$id)
+      
+      if (teamMember) {
+        await databases.updateDocument(
+          appwriteConfig.databaseId,
+          appwriteConfig.collections.team,
+          teamMember.$id,
+          { name }
+        )
+      }
+    } catch (teamError) {
+      // Team sync is not critical, log but don't fail
+      console.error("Failed to sync team member name:", teamError)
+    }
+
     return { success: true }
   } catch (error: unknown) {
     const err = error as { message?: string }

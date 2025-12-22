@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Progress } from "@/components/ui/progress"
 import { ChartSkeleton, TableSkeleton } from "@/components/dashboard/loading-skeleton"
-import { useProjects, useClients, useTeamMembers, useExpenses } from "@/hooks/use-data"
+import { useProjects, useClients, useTeam, useExpenses } from "@/hooks/use-data"
 import { Download, TrendingUp, Clock, RefreshCw, AlertTriangle, Users, DollarSign, BarChart3 } from "lucide-react"
 import {
   BarChart,
@@ -25,7 +25,7 @@ import {
 export function ReportsPage() {
   const { projects, isLoading: projectsLoading } = useProjects()
   const { clients, isLoading: clientsLoading } = useClients()
-  const { teamMembers, isLoading: teamLoading } = useTeamMembers()
+  const { team, isLoading: teamLoading } = useTeam()
   const { expenses, isLoading: expensesLoading } = useExpenses()
 
   const isLoading = projectsLoading || clientsLoading || teamLoading || expensesLoading
@@ -38,9 +38,10 @@ export function ReportsPage() {
 
   // Calculate metrics from real data
   const calculateMetrics = () => {
-    const webDevProjects = projects.filter((p) => p.serviceType === "Web Development")
-    const appDevProjects = projects.filter((p) => p.serviceType === "App Development")
-    const marketingProjects = projects.filter((p) => p.serviceType === "Marketing")
+    // Group projects by priority instead of service type (since that field doesn't exist)
+    const highPriorityProjects = projects.filter((p) => p.priority === "high")
+    const mediumPriorityProjects = projects.filter((p) => p.priority === "medium")
+    const lowPriorityProjects = projects.filter((p) => p.priority === "low")
 
     const calculateProfit = (projectList: typeof projects) => {
       const totalBudget = projectList.reduce((sum, p) => sum + p.budget, 0)
@@ -49,20 +50,20 @@ export function ReportsPage() {
     }
 
     return {
-      webDev: {
-        profitMargin: calculateProfit(webDevProjects),
-        cycleTime: 21,
-        repeatRate: 65,
+      highPriority: {
+        profitMargin: calculateProfit(highPriorityProjects),
+        count: highPriorityProjects.length,
+        avgProgress: Math.round(highPriorityProjects.reduce((sum, p) => sum + (p.progress || 0), 0) / Math.max(highPriorityProjects.length, 1)),
       },
-      appDev: {
-        profitMargin: calculateProfit(appDevProjects),
-        cycleTime: 45,
-        repeatRate: 40,
+      mediumPriority: {
+        profitMargin: calculateProfit(mediumPriorityProjects),
+        count: mediumPriorityProjects.length,
+        avgProgress: Math.round(mediumPriorityProjects.reduce((sum, p) => sum + (p.progress || 0), 0) / Math.max(mediumPriorityProjects.length, 1)),
       },
-      marketing: {
-        profitMargin: calculateProfit(marketingProjects),
-        cycleTime: 14,
-        repeatRate: 75,
+      lowPriority: {
+        profitMargin: calculateProfit(lowPriorityProjects),
+        count: lowPriorityProjects.length,
+        avgProgress: Math.round(lowPriorityProjects.reduce((sum, p) => sum + (p.progress || 0), 0) / Math.max(lowPriorityProjects.length, 1)),
       },
     }
   }
@@ -70,21 +71,21 @@ export function ReportsPage() {
   const reportMetrics = calculateMetrics()
 
   const profitData = [
-    { name: "Web Dev", profit: reportMetrics.webDev.profitMargin, color: "#8B5CF6" },
-    { name: "App Dev", profit: reportMetrics.appDev.profitMargin, color: "#A78BFA" },
-    { name: "Marketing", profit: reportMetrics.marketing.profitMargin, color: "#C4B5FD" },
+    { name: "High Priority", profit: reportMetrics.highPriority.profitMargin, color: "#EF4444" },
+    { name: "Medium Priority", profit: reportMetrics.mediumPriority.profitMargin, color: "#FBBF24" },
+    { name: "Low Priority", profit: reportMetrics.lowPriority.profitMargin, color: "#22C55E" },
   ]
 
-  const cycleTimeData = [
-    { name: "Web Dev", days: reportMetrics.webDev.cycleTime },
-    { name: "App Dev", days: reportMetrics.appDev.cycleTime },
-    { name: "Marketing", days: reportMetrics.marketing.cycleTime },
+  const projectProgressData = [
+    { name: "High Priority", progress: reportMetrics.highPriority.avgProgress, count: reportMetrics.highPriority.count },
+    { name: "Medium Priority", progress: reportMetrics.mediumPriority.avgProgress, count: reportMetrics.mediumPriority.count },
+    { name: "Low Priority", progress: reportMetrics.lowPriority.avgProgress, count: reportMetrics.lowPriority.count },
   ]
 
-  const repeatRateData = [
-    { name: "Web Dev", rate: reportMetrics.webDev.repeatRate },
-    { name: "App Dev", rate: reportMetrics.appDev.repeatRate },
-    { name: "Marketing", rate: reportMetrics.marketing.repeatRate },
+  const priorityCountData = [
+    { name: "High", value: reportMetrics.highPriority.count, fill: "#EF4444" },
+    { name: "Medium", value: reportMetrics.mediumPriority.count, fill: "#FBBF24" },
+    { name: "Low", value: reportMetrics.lowPriority.count, fill: "#22C55E" },
   ]
 
   // Calculate monthly revenue from projects
@@ -96,10 +97,10 @@ export function ReportsPage() {
     }))
   })()
 
-  const teamPerformance = teamMembers.map((member) => ({
+  const teamPerformance = team.map((member) => ({
     name: member.name.split(" ")[0],
-    utilization: member.load || 0,
-    tasks: member.tasksCount || 0,
+    role: member.role,
+    email: member.email,
   }))
 
   const retentionRisks = clients
@@ -150,7 +151,7 @@ export function ReportsPage() {
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <BarChart3 className="h-5 w-5 text-primary" />
-            Service Performance Metrics
+            Project Performance by Priority
           </CardTitle>
         </CardHeader>
         <CardContent>
@@ -158,63 +159,48 @@ export function ReportsPage() {
             <table className="w-full">
               <thead>
                 <tr className="border-b border-border">
-                  <th className="text-left py-3 px-4 text-sm font-medium text-muted-foreground">Metric</th>
-                  <th className="text-center py-3 px-4 text-sm font-medium text-muted-foreground">Web Dev</th>
-                  <th className="text-center py-3 px-4 text-sm font-medium text-muted-foreground">App Dev</th>
-                  <th className="text-center py-3 px-4 text-sm font-medium text-muted-foreground">Marketing</th>
+                  <th className="text-left py-3 px-4 text-sm font-medium text-muted-foreground">Priority Level</th>
+                  <th className="text-center py-3 px-4 text-sm font-medium text-muted-foreground">Project Count</th>
+                  <th className="text-center py-3 px-4 text-sm font-medium text-muted-foreground">Profit Margin</th>
+                  <th className="text-center py-3 px-4 text-sm font-medium text-muted-foreground">Avg Progress</th>
                 </tr>
               </thead>
               <tbody>
                 <tr className="border-b border-border/50">
                   <td className="py-4 px-4">
-                    <div className="flex items-center gap-2">
-                      <TrendingUp className="h-4 w-4 text-green-500" />
-                      <span className="font-medium">Profit Margin</span>
-                    </div>
+                    <Badge className="bg-red-500/10 text-red-500 border-red-500/20">High Priority</Badge>
                   </td>
+                  <td className="py-4 px-4 text-center font-medium">{reportMetrics.highPriority.count}</td>
                   <td className="py-4 px-4 text-center">
                     <Badge className="bg-green-500/10 text-green-500 border-green-500/20">
-                      {reportMetrics.webDev.profitMargin}%
+                      {reportMetrics.highPriority.profitMargin}%
                     </Badge>
                   </td>
-                  <td className="py-4 px-4 text-center">
-                    <Badge className="bg-yellow-500/10 text-yellow-500 border-yellow-500/20">
-                      {reportMetrics.appDev.profitMargin}%
-                    </Badge>
-                  </td>
-                  <td className="py-4 px-4 text-center">
-                    <Badge className="bg-yellow-500/10 text-yellow-500 border-yellow-500/20">
-                      {reportMetrics.marketing.profitMargin}%
-                    </Badge>
-                  </td>
+                  <td className="py-4 px-4 text-center font-medium">{reportMetrics.highPriority.avgProgress}%</td>
                 </tr>
                 <tr className="border-b border-border/50">
                   <td className="py-4 px-4">
-                    <div className="flex items-center gap-2">
-                      <Clock className="h-4 w-4 text-primary" />
-                      <span className="font-medium">Avg. Cycle Time</span>
-                    </div>
+                    <Badge className="bg-yellow-500/10 text-yellow-500 border-yellow-500/20">Medium Priority</Badge>
                   </td>
-                  <td className="py-4 px-4 text-center font-medium">{reportMetrics.webDev.cycleTime}d</td>
-                  <td className="py-4 px-4 text-center font-medium">{reportMetrics.appDev.cycleTime}d</td>
-                  <td className="py-4 px-4 text-center font-medium">{reportMetrics.marketing.cycleTime}d</td>
+                  <td className="py-4 px-4 text-center font-medium">{reportMetrics.mediumPriority.count}</td>
+                  <td className="py-4 px-4 text-center">
+                    <Badge className="bg-yellow-500/10 text-yellow-500 border-yellow-500/20">
+                      {reportMetrics.mediumPriority.profitMargin}%
+                    </Badge>
+                  </td>
+                  <td className="py-4 px-4 text-center font-medium">{reportMetrics.mediumPriority.avgProgress}%</td>
                 </tr>
                 <tr>
                   <td className="py-4 px-4">
-                    <div className="flex items-center gap-2">
-                      <RefreshCw className="h-4 w-4 text-primary" />
-                      <span className="font-medium">Repeat Rate</span>
-                    </div>
+                    <Badge className="bg-green-500/10 text-green-500 border-green-500/20">Low Priority</Badge>
                   </td>
+                  <td className="py-4 px-4 text-center font-medium">{reportMetrics.lowPriority.count}</td>
                   <td className="py-4 px-4 text-center">
-                    <Badge variant="outline">{reportMetrics.webDev.repeatRate}%</Badge>
+                    <Badge className="bg-green-500/10 text-green-500 border-green-500/20">
+                      {reportMetrics.lowPriority.profitMargin}%
+                    </Badge>
                   </td>
-                  <td className="py-4 px-4 text-center">
-                    <Badge variant="outline">{reportMetrics.appDev.repeatRate}%</Badge>
-                  </td>
-                  <td className="py-4 px-4 text-center">
-                    <Badge variant="outline">{reportMetrics.marketing.repeatRate}%</Badge>
-                  </td>
+                  <td className="py-4 px-4 text-center font-medium">{reportMetrics.lowPriority.avgProgress}%</td>
                 </tr>
               </tbody>
             </table>
@@ -227,7 +213,7 @@ export function ReportsPage() {
         {/* Profit Margin Chart */}
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">Profit Margin by Service</CardTitle>
+            <CardTitle className="text-base">Profit Margin by Priority</CardTitle>
           </CardHeader>
           <CardContent>
             <ResponsiveContainer width="100%" height={200}>
@@ -248,22 +234,17 @@ export function ReportsPage() {
           </CardContent>
         </Card>
 
-        {/* Cycle Time Chart */}
+        {/* Project Progress Chart */}
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">Average Cycle Time (Days)</CardTitle>
+            <CardTitle className="text-base">Average Project Progress</CardTitle>
           </CardHeader>
           <CardContent>
             <ResponsiveContainer width="100%" height={200}>
-              <BarChart data={cycleTimeData} layout="vertical">
+              <BarChart data={projectProgressData}>
                 <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
-                <XAxis type="number" tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 12 }} />
-                <YAxis
-                  dataKey="name"
-                  type="category"
-                  tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 12 }}
-                  width={80}
-                />
+                <XAxis dataKey="name" tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 12 }} />
+                <YAxis tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 12 }} />
                 <Tooltip
                   contentStyle={{
                     backgroundColor: "hsl(var(--card))",
@@ -271,32 +252,32 @@ export function ReportsPage() {
                     borderRadius: "8px",
                   }}
                 />
-                <Bar dataKey="days" fill="#A78BFA" radius={[0, 4, 4, 0]} />
+                <Bar dataKey="progress" fill="#A78BFA" radius={[4, 4, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </CardContent>
         </Card>
 
-        {/* Repeat Rate Pie */}
+        {/* Priority Distribution */}
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">Client Repeat Rate</CardTitle>
+            <CardTitle className="text-base">Priority Distribution</CardTitle>
           </CardHeader>
           <CardContent>
             <ResponsiveContainer width="100%" height={200}>
               <PieChart>
                 <Pie
-                  data={repeatRateData}
-                  dataKey="rate"
+                  data={priorityCountData}
+                  dataKey="count"
                   nameKey="name"
                   cx="50%"
                   cy="50%"
                   outerRadius={80}
-                  label={({ name, rate }) => `${name}: ${rate}%`}
+                  label={({ name, count }) => `${name}: ${count}`}
                 >
-                  {repeatRateData.map((entry, index) => (
-                    <Cell key={entry.name} fill={profitData[index]?.color || "#8B5CF6"} />
-                  ))}
+                  <Cell fill="#EF4444" />
+                  <Cell fill="#EAB308" />
+                  <Cell fill="#22C55E" />
                 </Pie>
                 <Tooltip
                   contentStyle={{
@@ -392,26 +373,21 @@ export function ReportsPage() {
               <Users className="h-5 w-5 text-primary" />
               Team Performance
             </CardTitle>
-            <CardDescription>Utilization and task completion</CardDescription>
+            <CardDescription>Team members and roles</CardDescription>
           </CardHeader>
           <CardContent>
             {teamPerformance.length > 0 ? (
-              <ResponsiveContainer width="100%" height={250}>
-                <BarChart data={teamPerformance}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
-                  <XAxis dataKey="name" tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 12 }} />
-                  <YAxis tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 12 }} />
-                  <Tooltip
-                    contentStyle={{
-                      backgroundColor: "hsl(var(--card))",
-                      border: "1px solid hsl(var(--border))",
-                      borderRadius: "8px",
-                    }}
-                  />
-                  <Bar dataKey="utilization" name="Utilization %" fill="#8B5CF6" radius={[4, 4, 0, 0]} />
-                  <Bar dataKey="tasks" name="Active Tasks" fill="#C4B5FD" radius={[4, 4, 0, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
+              <div className="space-y-3">
+                {teamPerformance.map((member) => (
+                  <div key={member.name} className="flex items-center justify-between p-3 rounded-lg bg-muted/50">
+                    <div>
+                      <p className="font-medium">{member.name}</p>
+                      <p className="text-xs text-muted-foreground">{member.role}</p>
+                    </div>
+                    <Badge variant="outline">{member.email}</Badge>
+                  </div>
+                ))}
+              </div>
             ) : (
               <p className="text-center text-muted-foreground py-12">No team data available</p>
             )}

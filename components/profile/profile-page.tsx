@@ -1,7 +1,8 @@
 "use client"
 
-import { useTransition } from "react"
+import { useTransition, useMemo, useEffect } from "react"
 import { useAuth } from "@/components/auth/auth-provider"
+import { useTeam } from "@/hooks/use-data"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { z } from "zod"
@@ -14,7 +15,7 @@ import { Badge } from "@/components/ui/badge"
 import { Separator } from "@/components/ui/separator"
 import { useToast } from "@/components/ui/use-toast"
 import { updateProfile, updatePassword } from "@/lib/appwrite/auth-actions"
-import { User, Mail, Lock, Loader2, CheckCircle2 } from "lucide-react"
+import { User, Mail, Lock, Loader2, CheckCircle2, Users } from "lucide-react"
 
 const profileSchema = z.object({
   name: z.string().min(2, "Name must be at least 2 characters"),
@@ -33,9 +34,15 @@ const passwordSchema = z
 
 export function ProfilePage() {
   const { user, refresh } = useAuth()
+  const { team } = useTeam()
   const { toast } = useToast()
   const [isPendingProfile, startProfileTransition] = useTransition()
   const [isPendingPassword, startPasswordTransition] = useTransition()
+
+  // Find current user's team member record
+  const currentTeamMember = useMemo(() => {
+    return team.find((member) => member.userId === user?.$id)
+  }, [team, user?.$id])
 
   const profileForm = useForm<z.infer<typeof profileSchema>>({
     resolver: zodResolver(profileSchema),
@@ -43,6 +50,13 @@ export function ProfilePage() {
       name: user?.name || "",
     },
   })
+
+  // Update form when user data changes
+  useEffect(() => {
+    if (user?.name) {
+      profileForm.reset({ name: user.name })
+    }
+  }, [user?.name, profileForm])
 
   const passwordForm = useForm<z.infer<typeof passwordSchema>>({
     resolver: zodResolver(passwordSchema),
@@ -110,6 +124,24 @@ export function ProfilePage() {
         .toUpperCase()
     : "U"
 
+  // Show loading state if user data isn't available yet
+  if (!user) {
+    return (
+      <div className="flex flex-col gap-6 p-6">
+        <div>
+          <h1 className="text-3xl font-bold tracking-tight">Profile</h1>
+          <p className="text-muted-foreground">Manage your account settings and preferences</p>
+        </div>
+        <Card>
+          <CardContent className="p-8 text-center">
+            <Loader2 className="h-8 w-8 animate-spin mx-auto text-muted-foreground" />
+            <p className="text-muted-foreground mt-4">Loading your profile...</p>
+          </CardContent>
+        </Card>
+      </div>
+    )
+  }
+
   return (
     <div className="flex flex-col gap-6 p-6">
       <div>
@@ -130,8 +162,8 @@ export function ProfilePage() {
               </AvatarFallback>
             </Avatar>
             <div className="text-center">
-              <h3 className="font-semibold text-lg">{user?.name || "User"}</h3>
-              <p className="text-sm text-muted-foreground">{user?.email || ""}</p>
+              <h3 className="font-semibold text-lg">{user?.name || "Loading..."}</h3>
+              <p className="text-sm text-muted-foreground">{user?.email || "Loading email..."}</p>
             </div>
             <Separator />
             <div className="w-full space-y-2">
@@ -148,6 +180,21 @@ export function ProfilePage() {
                   Active
                 </Badge>
               </div>
+              {currentTeamMember && (
+                <>
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm text-muted-foreground">Role</span>
+                    <Badge variant="outline">{currentTeamMember.role}</Badge>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm text-muted-foreground">Team Member</span>
+                    <Badge variant="secondary" className="gap-1">
+                      <Users className="h-3 w-3" />
+                      Linked
+                    </Badge>
+                  </div>
+                </>
+              )}
             </div>
           </CardContent>
         </Card>
@@ -155,11 +202,21 @@ export function ProfilePage() {
         <div className="md:col-span-2 space-y-6">
           <Card>
             <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <User className="h-5 w-5" />
-                Profile Information
-              </CardTitle>
-              <CardDescription>Update your personal information</CardDescription>
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <CardTitle className="flex items-center gap-2">
+                    <User className="h-5 w-5" />
+                    Profile Information
+                  </CardTitle>
+                  {currentTeamMember && (
+                    <Badge variant="outline" className="gap-1 bg-green-500/10 text-green-700 border-green-500/20">
+                      <CheckCircle2 className="h-3 w-3" />
+                      Synced
+                    </Badge>
+                  )}
+                </div>
+              </div>
+              <CardDescription>Update your personal information - changes sync automatically to your team profile</CardDescription>
             </CardHeader>
             <CardContent>
               <form onSubmit={profileForm.handleSubmit(onProfileSubmit)} className="space-y-4">

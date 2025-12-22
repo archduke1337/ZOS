@@ -6,7 +6,23 @@ import { appwriteConfig } from "./config"
 import { revalidatePath } from "next/cache"
 import type { Client, Project, Task, TeamMember, Quote, Expense, QuoteService, TaskChecklist } from "./types"
 
-// ============ CLIENTS ============
+/**
+ * DATA ACTIONS SERVER FUNCTIONS
+ * 
+ * This file contains all server-side data manipulation functions for the Zocav CRM.
+ * Functions are organized by data type: Clients, Projects, Tasks, Team, Quotes, Expenses, Invoices, and Activities.
+ * 
+ * All functions:
+ * - Use createSessionClient() for user-specific queries
+ * - Use createAdminClient() for admin operations
+ * - Check user authentication with getLoggedInUser()
+ * - Log activities for audit trail
+ * - Revalidate paths to update UI cache
+ */
+
+// ============================================================================
+// CLIENTS - Client management functions
+// ============================================================================
 
 export async function getClients(): Promise<Client[]> {
   try {
@@ -99,7 +115,9 @@ export async function deleteClient(id: string) {
   revalidatePath("/")
 }
 
-// ============ PROJECTS ============
+// ============================================================================
+// PROJECTS - Project management functions
+// ============================================================================
 
 export async function getProjects(): Promise<Project[]> {
   try {
@@ -219,7 +237,9 @@ export async function deleteProject(id: string) {
   revalidatePath("/")
 }
 
-// ============ TASKS ============
+// ============================================================================
+// TASKS - Task management functions
+// ============================================================================
 
 export async function getTasks(): Promise<Task[]> {
   try {
@@ -326,7 +346,9 @@ export async function deleteTask(id: string) {
   revalidatePath("/team")
 }
 
-// ============ TEAM ============
+// ============================================================================
+// TEAM - Team member management functions
+// ============================================================================
 
 export async function getTeam(): Promise<TeamMember[]> {
   try {
@@ -364,7 +386,9 @@ export async function updateTeamMember(id: string, formData: FormData) {
   revalidatePath("/team")
 }
 
-// ============ QUOTES ============
+// ============================================================================
+// QUOTES - Quote and proposal management functions
+// ============================================================================
 
 export async function getQuotes(): Promise<Quote[]> {
   try {
@@ -442,7 +466,9 @@ export async function deleteQuote(id: string) {
   revalidatePath("/quotes")
 }
 
-// ============ EXPENSES ============
+// ============================================================================
+// EXPENSES - Expense tracking functions
+// ============================================================================
 
 export async function getExpenses(): Promise<Expense[]> {
   try {
@@ -529,7 +555,9 @@ export async function deleteExpense(id: string) {
   revalidatePath("/projects")
 }
 
-// ============ ACTIVITIES ============
+// ============================================================================
+// ACTIVITIES - Activity logging and audit trail functions
+// ============================================================================
 
 export async function getActivities(limit = 50) {
   try {
@@ -599,7 +627,10 @@ export async function getDashboardStats() {
   }
 }
 
-// Invoice functions
+// ============================================================================
+// INVOICES - Invoice and billing management functions
+// ============================================================================
+
 export async function createInvoice(formData: FormData) {
   const user = await getLoggedInUser()
   if (!user) throw new Error("Unauthorized")

@@ -16,11 +16,13 @@ import { MobileSidebar } from "./sidebar"
 import { useAuth } from "@/components/auth/auth-provider"
 import { signOut } from "@/lib/appwrite/auth-actions"
 import { ThemeSwitcher } from "@/components/theme-switcher"
-import { Search, Bell, Wifi, WifiOff, Loader2, LogOut, UserIcon } from "lucide-react"
+import { useActivities } from "@/hooks/use-data"
+import { Search, Bell, Wifi, WifiOff, Loader2, LogOut, UserIcon, RefreshCw, CheckCircle2 } from "lucide-react"
 import { useState, useEffect } from "react"
 
 export function Header() {
   const { user } = useAuth()
+  const { activities } = useActivities(5)
   const [isOnline, setIsOnline] = useState(true)
   const [searchQuery, setSearchQuery] = useState("")
   const [isPending, startTransition] = useTransition()
@@ -89,27 +91,36 @@ export function Header() {
           <DropdownMenuTrigger asChild>
             <Button variant="ghost" size="icon" className="relative">
               <Bell className="h-5 w-5" />
-              <span className="absolute -top-1 -right-1 h-4 w-4 rounded-full bg-primary text-[10px] font-medium text-primary-foreground flex items-center justify-center">
-                3
-              </span>
+              {activities.length > 0 && (
+                <span className="absolute -top-1 -right-1 h-4 w-4 rounded-full bg-primary text-[10px] font-medium text-primary-foreground flex items-center justify-center">
+                  {Math.min(activities.length, 9)}
+                </span>
+              )}
               <span className="sr-only">Notifications</span>
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-80">
-            <DropdownMenuLabel>Notifications</DropdownMenuLabel>
+            <DropdownMenuLabel>Recent Activity</DropdownMenuLabel>
             <DropdownMenuSeparator />
-            <DropdownMenuItem className="flex flex-col items-start gap-1 py-3">
-              <p className="text-sm font-medium">New task assigned</p>
-              <p className="text-xs text-muted-foreground">Project: Brand Redesign - Due tomorrow</p>
-            </DropdownMenuItem>
-            <DropdownMenuItem className="flex flex-col items-start gap-1 py-3">
-              <p className="text-sm font-medium">Quote signed</p>
-              <p className="text-xs text-muted-foreground">Acme Corp approved the ₹15k proposal</p>
-            </DropdownMenuItem>
-            <DropdownMenuItem className="flex flex-col items-start gap-1 py-3">
-              <p className="text-sm font-medium">Overdue task warning</p>
-              <p className="text-xs text-muted-foreground">3 tasks are past their due date</p>
-            </DropdownMenuItem>
+            {activities.length > 0 ? (
+              activities.slice(0, 5).map((activity) => (
+                <DropdownMenuItem key={activity.$id} className="flex flex-col items-start gap-1 py-3 cursor-default">
+                  <div className="flex items-center gap-2">
+                    {activity.action === "updated" && <RefreshCw className="h-3 w-3 text-blue-500" />}
+                    {activity.action === "completed" && <CheckCircle2 className="h-3 w-3 text-green-500" />}
+                    <p className="text-sm font-medium">{activity.action === "updated" ? "Updated" : "Completed"}: {activity.target}</p>
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    by {activity.userName} • {new Date(activity.$createdAt).toLocaleDateString()}
+                  </p>
+                  {activity.details && <p className="text-xs text-muted-foreground">{activity.details}</p>}
+                </DropdownMenuItem>
+              ))
+            ) : (
+              <DropdownMenuItem disabled className="text-center py-3">
+                <p className="text-sm text-muted-foreground">No recent activity</p>
+              </DropdownMenuItem>
+            )}
           </DropdownMenuContent>
         </DropdownMenu>
 
@@ -140,7 +151,6 @@ export function Header() {
                 Profile
               </a>
             </DropdownMenuItem>
-            <DropdownMenuItem>Settings</DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem onClick={handleSignOut} disabled={isPending} className="text-destructive">
               {isPending ? (
