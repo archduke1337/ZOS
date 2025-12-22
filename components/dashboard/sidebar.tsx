@@ -18,10 +18,11 @@ import {
   Activity,
   Menu,
   ChevronLeft,
+  User,
 } from "lucide-react"
 
 const navItems = [
-  { name: "Dashboard", href: "/", icon: LayoutDashboard },
+  { name: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
   { name: "Projects", href: "/projects", icon: FolderKanban },
   { name: "Clients", href: "/clients", icon: Users },
   { name: "Team", href: "/team", icon: UsersRound },
@@ -29,6 +30,7 @@ const navItems = [
   { name: "Expenses", href: "/expenses", icon: Receipt },
   { name: "Reports", href: "/reports", icon: BarChart3 },
   { name: "Activity Log", href: "/activity", icon: Activity },
+  { name: "Profile", href: "/profile", icon: User },
 ]
 
 interface SidebarProps {

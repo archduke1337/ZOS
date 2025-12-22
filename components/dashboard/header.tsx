@@ -16,7 +16,7 @@ import { MobileSidebar } from "./sidebar"
 import { useAuth } from "@/components/auth/auth-provider"
 import { signOut } from "@/lib/appwrite/auth-actions"
 import { ThemeSwitcher } from "@/components/theme-switcher"
-import { Search, Bell, Wifi, WifiOff, Loader2, LogOut } from "lucide-react"
+import { Search, Bell, Wifi, WifiOff, Loader2, LogOut, UserIcon } from "lucide-react"
 import { useState, useEffect } from "react"
 
 export function Header() {
@@ -134,7 +134,12 @@ export function Header() {
               </div>
             </DropdownMenuLabel>
             <DropdownMenuSeparator />
-            <DropdownMenuItem>Profile</DropdownMenuItem>
+            <DropdownMenuItem asChild>
+              <a href="/profile" className="flex items-center cursor-pointer">
+                <UserIcon className="mr-2 h-4 w-4" />
+                Profile
+              </a>
+            </DropdownMenuItem>
             <DropdownMenuItem>Settings</DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem onClick={handleSignOut} disabled={isPending} className="text-destructive">
