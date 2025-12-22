@@ -1,7 +1,7 @@
 "use server"
 
 import { ID, Query } from "node-appwrite"
-import { createSessionClient, getLoggedInUser } from "./server"
+import { createSessionClient, createAdminClient, getLoggedInUser } from "./server"
 import { appwriteConfig } from "./config"
 import { revalidatePath } from "next/cache"
 import type { Client, Project, Task, TeamMember, Quote, Expense, QuoteService, TaskChecklist } from "./types"
@@ -37,7 +37,7 @@ export async function createClient(formData: FormData) {
     throw new Error("Unauthorized")
   }
 
-  const { databases } = await createSessionClient()
+  const { databases } = await createAdminClient()
 
   const data = {
     name: formData.get("name") as string,
@@ -62,7 +62,7 @@ export async function updateClient(id: string, formData: FormData) {
   const user = await getLoggedInUser()
   if (!user) throw new Error("Unauthorized")
 
-  const { databases } = await createSessionClient()
+  const { databases } = await createAdminClient()
 
   const data = {
     name: formData.get("name") as string,
@@ -84,7 +84,7 @@ export async function deleteClient(id: string) {
   const user = await getLoggedInUser()
   if (!user) throw new Error("Unauthorized")
 
-  const { databases } = await createSessionClient()
+  const { databases } = await createAdminClient()
 
   const client = await databases.getDocument(appwriteConfig.databaseId, appwriteConfig.collections.clients, id)
 
@@ -125,14 +125,14 @@ export async function createProject(formData: FormData) {
   const user = await getLoggedInUser()
   if (!user) throw new Error("Unauthorized")
 
-  const { databases } = await createSessionClient()
+  const { databases } = await createAdminClient()
 
   const services = formData.getAll("services") as string[]
 
   const data = {
     name: formData.get("name") as string,
     clientId: formData.get("clientId") as string,
-    services,
+    services: JSON.stringify(services),
     budget: Number.parseFloat(formData.get("budget") as string) || 0,
     spent: 0,
     status: "todo",
@@ -153,7 +153,7 @@ export async function updateProject(id: string, formData: FormData) {
   const user = await getLoggedInUser()
   if (!user) throw new Error("Unauthorized")
 
-  const { databases } = await createSessionClient()
+  const { databases } = await createAdminClient()
 
   const data: Record<string, unknown> = {
     lastUpdatedBy: user.name,
@@ -190,7 +190,7 @@ export async function deleteProject(id: string) {
   const user = await getLoggedInUser()
   if (!user) throw new Error("Unauthorized")
 
-  const { databases } = await createSessionClient()
+  const { databases } = await createAdminClient()
 
   const project = await databases.getDocument(appwriteConfig.databaseId, appwriteConfig.collections.projects, id)
 
@@ -234,7 +234,7 @@ export async function createTask(formData: FormData) {
   const user = await getLoggedInUser()
   if (!user) throw new Error("Unauthorized")
 
-  const { databases } = await createSessionClient()
+  const { databases } = await createAdminClient()
 
   const checklist: TaskChecklist[] = []
   const checklistItems = formData.getAll("checklistItem") as string[]
@@ -265,7 +265,7 @@ export async function createTask(formData: FormData) {
 }
 
 export async function updateTask(id: string, formData: FormData) {
-  const { databases } = await createSessionClient()
+  const { databases } = await createAdminClient()
 
   const data: Record<string, unknown> = {}
 
@@ -297,7 +297,7 @@ export async function deleteTask(id: string) {
   const user = await getLoggedInUser()
   if (!user) throw new Error("Unauthorized")
 
-  const { databases } = await createSessionClient()
+  const { databases } = await createAdminClient()
 
   const task = await databases.getDocument(appwriteConfig.databaseId, appwriteConfig.collections.tasks, id)
 
@@ -335,7 +335,7 @@ export async function getTeamMember(id: string): Promise<TeamMember | null> {
 }
 
 export async function updateTeamMember(id: string, formData: FormData) {
-  const { databases } = await createSessionClient()
+  const { databases } = await createAdminClient()
 
   const data: Record<string, unknown> = {}
 
@@ -367,7 +367,7 @@ export async function createQuote(formData: FormData) {
   const user = await getLoggedInUser()
   if (!user) throw new Error("Unauthorized")
 
-  const { databases } = await createSessionClient()
+  const { databases } = await createAdminClient()
 
   const servicesJson = formData.get("services") as string
   const services: QuoteService[] = JSON.parse(servicesJson)
@@ -401,7 +401,7 @@ export async function createQuote(formData: FormData) {
 }
 
 export async function updateQuoteStatus(id: string, status: string) {
-  const { databases } = await createSessionClient()
+  const { databases } = await createAdminClient()
 
   await databases.updateDocument(appwriteConfig.databaseId, appwriteConfig.collections.quotes, id, { status })
 
@@ -421,7 +421,7 @@ export async function deleteQuote(id: string) {
   const user = await getLoggedInUser()
   if (!user) throw new Error("Unauthorized")
 
-  const { databases } = await createSessionClient()
+  const { databases } = await createAdminClient()
   await databases.deleteDocument(appwriteConfig.databaseId, appwriteConfig.collections.quotes, id)
   revalidatePath("/quotes")
 }
@@ -458,7 +458,7 @@ export async function createExpense(formData: FormData) {
   const user = await getLoggedInUser()
   if (!user) throw new Error("Unauthorized")
 
-  const { databases } = await createSessionClient()
+  const { databases } = await createAdminClient()
 
   const amount = Number.parseFloat(formData.get("amount") as string)
 
@@ -493,7 +493,7 @@ export async function deleteExpense(id: string) {
   const user = await getLoggedInUser()
   if (!user) throw new Error("Unauthorized")
 
-  const { databases } = await createSessionClient()
+  const { databases } = await createAdminClient()
 
   const expense = await databases.getDocument(appwriteConfig.databaseId, appwriteConfig.collections.expenses, id)
 
@@ -533,7 +533,7 @@ export async function logActivity(action: string, target: string, targetType: st
     const user = await getLoggedInUser()
     if (!user) return
 
-    const { databases } = await createSessionClient()
+    const { databases } = await createAdminClient()
 
     await databases.createDocument(appwriteConfig.databaseId, appwriteConfig.collections.activities, ID.unique(), {
       userId: user.$id,
