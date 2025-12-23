@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useMemo } from "react"
+import { useState, useMemo, useEffect } from "react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -27,6 +27,9 @@ import {
   Plus,
   BarChart3,
   Wallet,
+  RefreshCw,
+  Loader2,
+  Activity,
 } from "lucide-react"
 import Link from "next/link"
 import {
@@ -42,15 +45,31 @@ import {
 } from "recharts"
 
 export function DashboardOverview() {
-  const { projects, isLoading: projectsLoading } = useProjects()
-  const { tasks, isLoading: tasksLoading } = useTasks()
-  const { team, isLoading: teamLoading } = useTeam()
-  const { clients, isLoading: clientsLoading } = useClients()
-  const { expenses, isLoading: expensesLoading } = useExpenses()
-  const { invoices, isLoading: invoicesLoading } = useInvoices()
-  const { quotes, isLoading: quotesLoading } = useQuotes()
+  const { projects, isLoading: projectsLoading, isValidating: projectsValidating, refresh: refreshProjects } = useProjects()
+  const { tasks, isLoading: tasksLoading, isValidating: tasksValidating, refresh: refreshTasks } = useTasks()
+  const { team, isLoading: teamLoading, isValidating: teamValidating } = useTeam()
+  const { clients, isLoading: clientsLoading, isValidating: clientsValidating } = useClients()
+  const { expenses, isLoading: expensesLoading, isValidating: expensesValidating } = useExpenses()
+  const { invoices, isLoading: invoicesLoading, isValidating: invoicesValidating, refresh: refreshInvoices } = useInvoices()
+  const { quotes, isLoading: quotesLoading, isValidating: quotesValidating } = useQuotes()
 
   const loading = projectsLoading || tasksLoading || teamLoading || clientsLoading || expensesLoading || invoicesLoading || quotesLoading
+  const isValidating = projectsValidating || tasksValidating || teamValidating || clientsValidating || expensesValidating || invoicesValidating || quotesValidating
+
+  const [lastUpdated, setLastUpdated] = useState<Date>(new Date())
+
+  // Update lastUpdated when data changes
+  useEffect(() => {
+    if (!isValidating && !loading) {
+      setLastUpdated(new Date())
+    }
+  }, [projects.length, tasks.length, invoices.length, expenses.length, isValidating, loading])
+
+  const handleRefresh = () => {
+    refreshProjects()
+    refreshTasks()
+    refreshInvoices()
+  }
 
   const formatCurrency = (amount: number) => {
     if (amount >= 10000000) return `₹${(amount / 10000000).toFixed(1)}Cr`
@@ -142,7 +161,15 @@ export function DashboardOverview() {
 
   // Recent activity simulation
   const recentActivity = useMemo(() => {
-    const activities = []
+    const activities: Array<{
+      id: string
+      type: string
+      action: string
+      title: string
+      time: string
+      icon: typeof CheckCircle2
+      color: string
+    }> = []
 
     // Recent tasks completed
     tasks.filter(t => t.status === "done").slice(0, 2).forEach(task => {
@@ -279,9 +306,29 @@ export function DashboardOverview() {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-foreground">Dashboard</h1>
-          <p className="text-muted-foreground">Welcome back! Here&apos;s your agency overview.</p>
+          <div className="flex items-center gap-2 text-muted-foreground">
+            <span>Welcome back! Here&apos;s your agency overview.</span>
+            {isValidating && (
+              <span className="flex items-center gap-1 text-xs text-primary">
+                <Loader2 className="h-3 w-3 animate-spin" />
+                Syncing...
+              </span>
+            )}
+          </div>
         </div>
         <div className="flex items-center gap-2">
+          <span className="text-xs text-muted-foreground hidden sm:inline">
+            Last updated: {lastUpdated.toLocaleTimeString()}
+          </span>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleRefresh}
+            disabled={isValidating}
+          >
+            <RefreshCw className={`h-4 w-4 mr-2 ${isValidating ? 'animate-spin' : ''}`} />
+            Refresh
+          </Button>
           <Button variant="outline" size="sm" asChild>
             <Link href="/reports">
               <BarChart3 className="h-4 w-4 mr-2" />
@@ -657,8 +704,8 @@ export function DashboardOverview() {
                     <Badge
                       variant="outline"
                       className={`ml-2 ${project.daysLeft <= 2 ? "bg-red-500/10 text-red-500 border-red-500/20" :
-                          project.daysLeft <= 7 ? "bg-yellow-500/10 text-yellow-500 border-yellow-500/20" :
-                            "bg-green-500/10 text-green-500 border-green-500/20"
+                        project.daysLeft <= 7 ? "bg-yellow-500/10 text-yellow-500 border-yellow-500/20" :
+                          "bg-green-500/10 text-green-500 border-green-500/20"
                         }`}
                     >
                       {project.daysLeft === 0 ? "Today" : project.daysLeft === 1 ? "Tomorrow" : `${project.daysLeft}d`}

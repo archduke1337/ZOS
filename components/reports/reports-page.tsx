@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useMemo } from "react"
+import { useState, useMemo, useEffect } from "react"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
@@ -25,6 +25,8 @@ import {
   PieChartIcon,
   ArrowUpRight,
   ArrowDownRight,
+  RefreshCw,
+  Loader2,
 } from "lucide-react"
 import {
   BarChart,
@@ -49,15 +51,31 @@ type DateRange = "7d" | "30d" | "90d" | "365d" | "all"
 export function ReportsPage() {
   const [dateRange, setDateRange] = useState<DateRange>("30d")
 
-  const { projects, isLoading: projectsLoading } = useProjects()
-  const { clients, isLoading: clientsLoading } = useClients()
-  const { team, isLoading: teamLoading } = useTeam()
-  const { expenses, isLoading: expensesLoading } = useExpenses()
-  const { quotes, isLoading: quotesLoading } = useQuotes()
-  const { invoices, isLoading: invoicesLoading } = useInvoices()
-  const { tasks, isLoading: tasksLoading } = useTasks()
+  const { projects, isLoading: projectsLoading, isValidating: projectsValidating, refresh: refreshProjects } = useProjects()
+  const { clients, isLoading: clientsLoading, isValidating: clientsValidating } = useClients()
+  const { team, isLoading: teamLoading, isValidating: teamValidating } = useTeam()
+  const { expenses, isLoading: expensesLoading, isValidating: expensesValidating, refresh: refreshExpenses } = useExpenses()
+  const { quotes, isLoading: quotesLoading, isValidating: quotesValidating } = useQuotes()
+  const { invoices, isLoading: invoicesLoading, isValidating: invoicesValidating, refresh: refreshInvoices } = useInvoices()
+  const { tasks, isLoading: tasksLoading, isValidating: tasksValidating } = useTasks()
 
   const isLoading = projectsLoading || clientsLoading || teamLoading || expensesLoading || quotesLoading || invoicesLoading || tasksLoading
+  const isValidating = projectsValidating || clientsValidating || teamValidating || expensesValidating || quotesValidating || invoicesValidating || tasksValidating
+
+  const [lastUpdated, setLastUpdated] = useState<Date>(new Date())
+
+  // Update lastUpdated when data changes
+  useEffect(() => {
+    if (!isValidating && !isLoading) {
+      setLastUpdated(new Date())
+    }
+  }, [projects.length, invoices.length, expenses.length, isValidating, isLoading])
+
+  const handleRefresh = () => {
+    refreshProjects()
+    refreshExpenses()
+    refreshInvoices()
+  }
 
   const formatCurrency = (amount: number) => {
     return new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(amount)
@@ -318,9 +336,29 @@ export function ReportsPage() {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-foreground">Reports & Analytics</h1>
-          <p className="text-muted-foreground">Comprehensive business intelligence dashboard</p>
+          <div className="flex items-center gap-2 text-muted-foreground">
+            <span>Comprehensive business intelligence dashboard</span>
+            {isValidating && (
+              <span className="flex items-center gap-1 text-xs text-primary">
+                <Loader2 className="h-3 w-3 animate-spin" />
+                Syncing...
+              </span>
+            )}
+          </div>
         </div>
         <div className="flex items-center gap-3">
+          <span className="text-xs text-muted-foreground hidden sm:inline">
+            Last updated: {lastUpdated.toLocaleTimeString()}
+          </span>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleRefresh}
+            disabled={isValidating}
+          >
+            <RefreshCw className={`h-4 w-4 mr-2 ${isValidating ? 'animate-spin' : ''}`} />
+            Refresh
+          </Button>
           <Select value={dateRange} onValueChange={(v) => setDateRange(v as DateRange)}>
             <SelectTrigger className="w-[140px]">
               <Calendar className="h-4 w-4 mr-2" />
