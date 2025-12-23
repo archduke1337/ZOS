@@ -64,7 +64,6 @@ export interface Quote extends Models.Document {
   status: "pending" | "signed" | "expired"
   createdBy: string
   expiresAt: string
-  receiptIds?: string[] // Array of receipt file IDs
 }
 
 export interface QuoteService {
@@ -77,7 +76,6 @@ export interface Expense extends Models.Document {
   projectId: string
   category: string
   amount: number
-  receiptId: string
   addedBy: string
 }
 
@@ -106,7 +104,6 @@ export interface Invoice extends Models.Document {
   notes?: string
   relatedExpenses: string[]
   relatedQuotes: string[]
-  receiptIds?: string[] // Array of receipt file IDs
   createdBy: string
 }
 
@@ -120,17 +117,6 @@ export interface Activity extends Models.Document {
   details: string
 }
 
-// Receipt type
-export interface Receipt extends Models.Document {
-  fileId: string
-  fileName: string
-  fileSize: number
-  mimeType: string
-  documentType: "expense" | "invoice" | "quote"
-  documentId: string
-  uploadedBy: string
-  uploadedAt: string
-}
 
 // User with team data
 export interface UserWithTeam {

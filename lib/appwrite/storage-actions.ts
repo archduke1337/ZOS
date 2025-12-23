@@ -33,35 +33,6 @@ export async function getAvatarUrl(fileId: string): Promise<string | null> {
   }
 }
 
-// Upload receipt
-export async function uploadReceipt(formData: FormData): Promise<string | null> {
-  try {
-    const file = formData.get("file") as File
-    if (!file) return null
-
-    const { storage } = await createSessionClient()
-
-    const result = await storage.createFile(appwriteConfig.buckets.receipts, ID.unique(), file)
-
-    return result.$id
-  } catch {
-    return null
-  }
-}
-
-// Get receipt URL
-export async function getReceiptUrl(fileId: string): Promise<string | null> {
-  if (!fileId) return null
-
-  try {
-    const { storage } = await createSessionClient()
-    const result = storage.getFileView(appwriteConfig.buckets.receipts, fileId)
-    return result.href
-  } catch {
-    return null
-  }
-}
-
 // Upload general file
 export async function uploadFile(formData: FormData): Promise<string | null> {
   try {

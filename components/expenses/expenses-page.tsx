@@ -21,10 +21,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { TableSkeleton, ChartSkeleton } from "@/components/dashboard/loading-skeleton"
 import { useExpenses, useProjects } from "@/hooks/use-data"
 import { createExpense, deleteExpense } from "@/lib/appwrite/data-actions"
-import { Plus, Upload, DollarSign, TrendingUp, TrendingDown, Receipt, Filter, Loader2, Trash2 } from "lucide-react"
+import { Plus, DollarSign, TrendingUp, TrendingDown, Wallet, Filter, Loader2, Trash2 } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
-import { ReceiptUpload } from "@/components/receipts/receipt-upload"
-import { ReceiptList } from "@/components/receipts/receipt-list"
 
 const categories = [
   // Development & Design
@@ -33,51 +31,51 @@ const categories = [
   "UI/UX",
   "Frontend",
   "Backend",
-  
+
   // Infrastructure & Software
   "Hosting/Server",
   "Software Licenses",
   "Cloud Services",
   "Tools & Plugins",
   "Database",
-  
+
   // Operational
   "Testing",
   "QA",
   "Infrastructure",
   "Maintenance",
-  
+
   // Marketing & Advertising
   "Advertising",
   "Social Media Ads",
   "SEO",
   "Content Marketing",
   "Email Marketing",
-  
+
   // Human Resources
   "Freelancers",
   "Contractors",
   "Training",
   "Team Salaries",
-  
+
   // Equipment & Assets
   "Equipment",
   "Hardware",
   "Software",
   "Licenses",
-  
+
   // Office & Overhead
   "Office Rent",
   "Utilities",
   "Internet",
   "Phone",
-  
+
   // Travel & Meetings
   "Travel",
   "Accommodation",
   "Meals",
   "Meetings",
-  
+
   // Other
   "Miscellaneous",
   "Other",
@@ -92,7 +90,6 @@ export function ExpensesPage() {
   const [addExpenseOpen, setAddExpenseOpen] = useState(false)
   const [newExpenseProject, setNewExpenseProject] = useState("")
   const [newExpenseCategory, setNewExpenseCategory] = useState("")
-  const [receiptFile, setReceiptFile] = useState<File | null>(null)
   const [isPending, startTransition] = useTransition()
 
   const filteredExpenses =
@@ -137,42 +134,15 @@ export function ExpensesPage() {
 
     startTransition(async () => {
       try {
-        const result = await createExpense(formData)
-        
-        // Upload receipt if provided
-        if (receiptFile && result?.expenseId) {
-          try {
-            const { uploadReceipt } = await import("@/lib/appwrite/storage-actions")
-            const { createReceipt, linkReceiptToExpense } = await import("@/lib/appwrite/data-actions")
-            
-            const receiptFormData = new FormData()
-            receiptFormData.append("file", receiptFile)
-            const fileId = await uploadReceipt(receiptFormData)
-            
-            if (fileId) {
-              const receipt = await createReceipt(
-                fileId,
-                receiptFile.name,
-                receiptFile.size,
-                receiptFile.type,
-                "expense",
-                result.expenseId
-              )
-              await linkReceiptToExpense(receipt.$id, result.expenseId)
-            }
-          } catch (err) {
-            console.error("Error uploading receipt:", err)
-          }
-        }
-        
+        await createExpense(formData)
+
         await mutate()
         setAddExpenseOpen(false)
         setNewExpenseProject("")
         setNewExpenseCategory("")
-        setReceiptFile(null)
         toast({
           title: "Success",
-          description: receiptFile ? "Expense and receipt added successfully" : "Expense added successfully",
+          description: "Expense added successfully",
         })
       } catch (error) {
         toast({
@@ -283,33 +253,6 @@ export function ExpensesPage() {
                     </Select>
                   </div>
                 </div>
-                <div className="grid gap-2">
-                  <Label>Receipt Upload (Optional)</Label>
-                  <div className="border-2 border-dashed border-border rounded-lg p-6 text-center cursor-pointer hover:border-primary/50 transition-colors relative overflow-hidden">
-                    <input
-                      type="file"
-                      accept=".pdf,.jpg,.jpeg,.png,.gif"
-                      onChange={(e) => {
-                        const file = e.target.files?.[0]
-                        if (file) {
-                          setReceiptFile(file)
-                        }
-                      }}
-                      className="absolute inset-0 opacity-0 cursor-pointer"
-                    />
-                    {receiptFile ? (
-                      <>
-                        <p className="text-sm font-medium text-green-600">✓ {receiptFile.name}</p>
-                        <p className="text-xs text-muted-foreground">{(receiptFile.size / 1024).toFixed(2)} KB</p>
-                      </>
-                    ) : (
-                      <>
-                        <Upload className="h-6 w-6 mx-auto mb-2 text-muted-foreground" />
-                        <p className="text-sm text-muted-foreground">Click or drag to upload receipt</p>
-                      </>
-                    )}
-                  </div>
-                </div>
               </div>
               <DialogFooter>
                 <Button
@@ -409,19 +352,6 @@ export function ExpensesPage() {
             </div>
           </CardContent>
         </Card>
-        <Card>
-          <CardContent className="p-4 flex items-center gap-4">
-            <div className="h-12 w-12 rounded-lg bg-yellow-500/10 flex items-center justify-center">
-              <Receipt className="h-6 w-6 text-yellow-500" />
-            </div>
-            <div>
-              <p className="text-sm text-muted-foreground">Receipts Uploaded</p>
-              <p className="text-2xl font-bold">
-                {expenses.filter((e) => e.receiptId).length}/{expenses.length}
-              </p>
-            </div>
-          </CardContent>
-        </Card>
       </div>
 
       {/* Filter */}
@@ -449,7 +379,7 @@ export function ExpensesPage() {
         <CardContent className="p-0">
           {filteredExpenses.length === 0 ? (
             <div className="p-12 text-center">
-              <Receipt className="h-12 w-12 mx-auto mb-4 text-muted-foreground" />
+              <Wallet className="h-12 w-12 mx-auto mb-4 text-muted-foreground" />
               <h3 className="text-lg font-medium mb-2">No expenses recorded</h3>
               <p className="text-sm text-muted-foreground mb-4">Start tracking your project expenses</p>
               <Button onClick={() => setAddExpenseOpen(true)} className="bg-primary hover:bg-primary/90">
@@ -468,7 +398,6 @@ export function ExpensesPage() {
                       <TableHead>Category</TableHead>
                       <TableHead>Amount</TableHead>
                       <TableHead>Date</TableHead>
-                      <TableHead>Receipt</TableHead>
                       <TableHead className="w-[50px]"></TableHead>
                     </TableRow>
                   </TableHeader>
@@ -484,25 +413,15 @@ export function ExpensesPage() {
                           {new Date(expense.$createdAt).toLocaleDateString()}
                         </TableCell>
                         <TableCell>
-                          {expense.receiptId ? (
-                            <span className="text-green-500 text-xs">Uploaded</span>
-                          ) : (
-                            <span className="text-muted-foreground text-xs">None</span>
-                          )}
-                        </TableCell>
-                        <TableCell>
-                          <div className="flex items-center gap-2">
-                            <ReceiptUpload documentType="expense" documentId={expense.$id} buttonSize="sm" onUploadSuccess={() => mutate()} />
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              className="h-8 w-8 text-destructive hover:text-destructive"
-                              onClick={() => handleDeleteExpense(expense.$id)}
-                              disabled={isPending}
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </Button>
-                          </div>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-8 w-8 text-destructive hover:text-destructive"
+                            onClick={() => handleDeleteExpense(expense.$id)}
+                            disabled={isPending}
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </Button>
                         </TableCell>
                       </TableRow>
                     ))}

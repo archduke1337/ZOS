@@ -25,7 +25,6 @@ import { createInvoice, updateInvoiceStatus, deleteInvoice, updateInvoice } from
 import { useToast } from "@/hooks/use-toast"
 import { InvoiceEditor } from "./invoice-editor"
 import { InvoicePDF } from "./invoice-pdf"
-import { ReceiptUpload } from "@/components/receipts/receipt-upload"
 import { Plus, MoreHorizontal, Send, DollarSign, Trash2, FileText, Filter, TrendingUp, Clock, CheckCircle2, AlertTriangle, Eye } from "lucide-react"
 
 interface InvoiceFormState {
@@ -71,7 +70,7 @@ export function InvoicesPage() {
 
   const getClientName = (clientId: string) => clients.find((c) => c.$id === clientId)?.name || "Unknown"
   const getProjectName = (projectId: string) => projects.find((p) => p.$id === projectId)?.name || "No Project"
-  
+
   const calculateTotal = () => {
     const subtotal = formState.items.reduce((sum, item) => sum + item.quantity * item.rate, 0)
     const tax = subtotal * 0.18
@@ -95,7 +94,7 @@ export function InvoicesPage() {
 
     invoices.forEach((invoice) => {
       stats.totalInvoiced += invoice.total
-      
+
       if (invoice.status === "paid") {
         stats.totalPaid += invoice.total
         stats.paidCount += 1
@@ -581,7 +580,6 @@ export function InvoicesPage() {
                 default Upi="gauravramyadav@oksbi"
               />
               <div className="flex gap-2 justify-end pt-4">
-                <ReceiptUpload documentType="invoice" documentId={viewingInvoice.$id} buttonSize="default" onUploadSuccess={() => mutate()} />
                 <Button variant="outline" onClick={() => setViewModalOpen(false)}>Close</Button>
               </div>
             </div>

@@ -17,14 +17,12 @@ export const appwriteConfig = {
     quotes: process.env.NEXT_PUBLIC_APPWRITE_QUOTES_COLLECTION_ID || "quotes",
     invoices: process.env.NEXT_PUBLIC_APPWRITE_INVOICES_COLLECTION_ID || "invoices",
     expenses: process.env.NEXT_PUBLIC_APPWRITE_EXPENSES_COLLECTION_ID || "expenses",
-    receipts: process.env.NEXT_PUBLIC_APPWRITE_RECEIPTS_COLLECTION_ID || "receipts",
     activities: process.env.NEXT_PUBLIC_APPWRITE_ACTIVITIES_COLLECTION_ID || "activities",
   },
 
   // Storage bucket IDs
   buckets: {
     avatars: process.env.NEXT_PUBLIC_APPWRITE_AVATARS_BUCKET_ID || "avatars",
-    receipts: process.env.NEXT_PUBLIC_APPWRITE_RECEIPTS_BUCKET_ID || "receipts",
     files: process.env.NEXT_PUBLIC_APPWRITE_FILES_BUCKET_ID || "files",
   },
 }
@@ -85,7 +83,6 @@ export const collectionSchemas = {
     projectId: "string",
     category: "string",
     amount: "float",
-    receiptId: "string",
     addedBy: "string",
   },
   invoices: {
