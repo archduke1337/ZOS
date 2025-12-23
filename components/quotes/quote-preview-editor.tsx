@@ -8,7 +8,6 @@ import { ScrollArea } from "@/components/ui/scroll-area"
 import { generateQuotePDF } from "@/lib/pdf-generator"
 import { Download, X, RotateCcw, Loader2, AlertCircle } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
-import { ReceiptUpload } from "@/components/receipts/receipt-upload"
 import type { Quote, Client, QuoteService } from "@/lib/appwrite/types"
 
 interface QuotePreviewEditorProps {
@@ -16,17 +15,16 @@ interface QuotePreviewEditorProps {
   client: Client | undefined
   open: boolean
   onOpenChange: (open: boolean) => void
-  onReceiptUploaded?: () => void
 }
 
-export function QuotePreviewEditor({ quote, client, open, onOpenChange, onReceiptUploaded }: QuotePreviewEditorProps) {
+export function QuotePreviewEditor({ quote, client, open, onOpenChange }: QuotePreviewEditorProps) {
   const { toast } = useToast()
   const services = (quote.services as QuoteService[]) || []
   const initialServices = services
   const initialClientName = client?.name || "Client Name"
   const initialClientEmail = client?.email || ""
   const initialClientPhone = client?.phone || ""
-  
+
   const [editedServices, setEditedServices] = useState<QuoteService[]>(services)
   const [editedClientName, setEditedClientName] = useState(initialClientName)
   const [editedClientEmail, setEditedClientEmail] = useState(initialClientEmail)
@@ -131,7 +129,7 @@ export function QuotePreviewEditor({ quote, client, open, onOpenChange, onReceip
         name: agencyName,
         email: agencyEmail,
       })
-      
+
       toast({
         title: "Success",
         description: "Quote PDF generated and downloaded successfully",
@@ -152,7 +150,7 @@ export function QuotePreviewEditor({ quote, client, open, onOpenChange, onReceip
   return (
     <>
       {open && (
-        <div 
+        <div
           className="fixed inset-0 z-40 bg-black/50"
           onClick={() => {
             if (hasUnsavedChanges()) {
@@ -165,9 +163,9 @@ export function QuotePreviewEditor({ quote, client, open, onOpenChange, onReceip
           }}
         />
       )}
-      
+
       {open && (
-        <div 
+        <div
           className="fixed inset-0 z-50 flex items-center justify-center p-4"
           onClick={(e) => {
             if (e.target === e.currentTarget) {
@@ -181,7 +179,7 @@ export function QuotePreviewEditor({ quote, client, open, onOpenChange, onReceip
             }
           }}
         >
-          <div 
+          <div
             className="w-full max-w-7xl max-h-[90vh] bg-background rounded-lg border shadow-2xl flex flex-col overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
           >
@@ -471,7 +469,6 @@ export function QuotePreviewEditor({ quote, client, open, onOpenChange, onReceip
                 >
                   Close
                 </Button>
-                <ReceiptUpload documentType="quote" documentId={quote.$id} buttonSize="sm" onUploadSuccess={onReceiptUploaded} />
                 <Button
                   onClick={handleDownload}
                   disabled={isDownloading}
