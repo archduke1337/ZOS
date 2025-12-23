@@ -53,34 +53,140 @@ import {
 type ProjectStatus = "todo" | "in-progress" | "review" | "done"
 
 const AVAILABLE_SERVICES = [
-  // Web Development Services
+  // Web Development
   "Web Development",
+  "Website Design",
+  "Landing Page",
+  "E-commerce Website",
+  "Web Application",
+  "WordPress Development",
+  "Shopify Development",
+  "Webflow Development",
+  "Custom CMS",
+  "Website Redesign",
+  "Website Maintenance",
+  "Performance Optimization",
+  "Web Security",
+
+  // Frontend & UI/UX
   "UI/UX Design",
   "Frontend Development",
+  "React Development",
+  "Next.js Development",
+  "Vue.js Development",
+  "Angular Development",
+  "Wireframing",
+  "Prototyping",
+  "User Research",
+  "Usability Testing",
+
+  // Backend & API
   "Backend Development",
   "Full Stack Development",
-  "E-commerce Development",
   "API Development",
-  "Website Maintenance",
-  "Web Security",
-  // App Development Services
+  "Database Design",
+  "Server Setup",
+  "Cloud Architecture",
+  "DevOps",
+  "Microservices",
+
+  // Mobile Development
   "Mobile App Development",
   "iOS Development",
   "Android Development",
+  "React Native App",
+  "Flutter App",
   "Cross-platform App",
+  "App UI/UX Design",
   "App Maintenance",
-  // Marketing Services
-  "Digital Marketing",
-  "SEO/SEM",
-  "Social Media Marketing",
-  "Content Marketing",
-  "Email Marketing",
-  "PPC Advertising",
-  "Branding & Identity",
-  "Graphic Design",
+  "App Store Optimization",
+
+  // Video & Motion
   "Video Production",
-  "Analytics & Reporting",
+  "Video Editing",
+  "Motion Graphics",
+  "Animation",
+  "Explainer Videos",
+  "Promotional Videos",
+  "Social Media Videos",
+  "YouTube Content",
+  "Reels & Shorts",
+  "Podcast Production",
+  "Audio Editing",
+
+  // Graphic Design
+  "Graphic Design",
+  "Logo Design",
+  "Brand Identity",
+  "Brand Guidelines",
+  "Print Design",
+  "Packaging Design",
+  "Illustration",
+  "Infographics",
+  "Presentation Design",
+  "Social Media Graphics",
+
+  // Content & Copywriting
+  "Content Writing",
+  "Copywriting",
+  "Blog Writing",
+  "Technical Writing",
+  "SEO Content",
+  "Email Copywriting",
+  "Script Writing",
+  "Content Strategy",
+
+  // Digital Marketing
+  "Digital Marketing",
+  "SEO",
+  "SEM/PPC",
+  "Google Ads",
+  "Facebook Ads",
+  "Instagram Marketing",
+  "LinkedIn Marketing",
+  "TikTok Marketing",
+  "Social Media Management",
+  "Email Marketing",
+  "Marketing Automation",
+  "Influencer Marketing",
+  "Affiliate Marketing",
+  "Content Marketing",
   "Marketing Strategy",
+  "Analytics & Reporting",
+  "Conversion Optimization",
+  "A/B Testing",
+
+  // Photography
+  "Product Photography",
+  "Commercial Photography",
+  "Event Photography",
+  "Portrait Photography",
+  "Photo Editing",
+  "Photo Retouching",
+
+  // 3D & AR/VR
+  "3D Modeling",
+  "3D Animation",
+  "AR Development",
+  "VR Development",
+  "Product Visualization",
+
+  // Consulting & Strategy
+  "Digital Strategy",
+  "Business Consulting",
+  "Technology Consulting",
+  "UX Consulting",
+  "Marketing Consulting",
+  "Growth Strategy",
+  "Competitive Analysis",
+  "Market Research",
+
+  // Other Services
+  "Project Management",
+  "Quality Assurance",
+  "Training & Workshops",
+  "Technical Support",
+  "Maintenance & Support",
 ]
 
 const statusColumns: { id: ProjectStatus; title: string; color: string }[] = [
