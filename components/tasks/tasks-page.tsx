@@ -22,10 +22,11 @@ import {
   DialogHeader,
   DialogTitle,
   DialogTrigger,
+  DialogFooter,
 } from "@/components/ui/dialog"
 import { KanbanSkeleton } from "@/components/dashboard/loading-skeleton"
 import { useTasks, useTeam, useProjects } from "@/hooks/use-data"
-import { createTask, updateTaskStatus, deleteTask } from "@/lib/appwrite/data-actions"
+import { createTask, updateTaskStatus, updateTask, deleteTask } from "@/lib/appwrite/data-actions"
 import type { Task } from "@/lib/appwrite/types"
 import { useToast } from "@/hooks/use-toast"
 import {
@@ -38,6 +39,10 @@ import {
   CheckCircle2,
   Loader2,
   Filter,
+  Eye,
+  Pencil,
+  Clock,
+  FolderKanban,
 } from "lucide-react"
 import {
   DropdownMenu,
@@ -81,6 +86,19 @@ export function TasksPage() {
     assigneeId: "",
     dueDate: "",
     priority: "medium" as const,
+  })
+
+  // View & Edit Task States
+  const [viewingTask, setViewingTask] = useState<Task | null>(null)
+  const [viewModalOpen, setViewModalOpen] = useState(false)
+  const [editingTask, setEditingTask] = useState<Task | null>(null)
+  const [editModalOpen, setEditModalOpen] = useState(false)
+  const [editFormData, setEditFormData] = useState({
+    projectId: "",
+    name: "",
+    assigneeId: "",
+    dueDate: "",
+    priority: "medium" as "low" | "medium" | "high",
   })
 
   const filteredTasks = tasks.filter((task) => {
@@ -201,6 +219,53 @@ export function TasksPage() {
   const isOverdue = (dueDate: string) => {
     if (!dueDate) return false
     return new Date(dueDate) < new Date()
+  }
+
+  const handleViewTask = (task: Task) => {
+    setViewingTask(task)
+    setViewModalOpen(true)
+  }
+
+  const handleEditTask = (task: Task) => {
+    setEditingTask(task)
+    setEditFormData({
+      projectId: task.projectId,
+      name: task.name,
+      assigneeId: task.assigneeId || "",
+      dueDate: task.dueDate ? new Date(task.dueDate).toISOString().split("T")[0] : "",
+      priority: task.priority,
+    })
+    setEditModalOpen(true)
+  }
+
+  const handleSaveEdit = async () => {
+    if (!editingTask) return
+
+    startTransition(async () => {
+      try {
+        const fd = new FormData()
+        fd.append("name", editFormData.name)
+        fd.append("projectId", editFormData.projectId)
+        fd.append("assigneeId", editFormData.assigneeId)
+        fd.append("dueDate", editFormData.dueDate)
+        fd.append("priority", editFormData.priority)
+
+        await updateTask(editingTask.$id, fd)
+        await mutate()
+        setEditModalOpen(false)
+        setEditingTask(null)
+        toast({
+          title: "Success",
+          description: "Task updated successfully",
+        })
+      } catch (error) {
+        toast({
+          title: "Error",
+          description: error instanceof Error ? error.message : "Failed to update task",
+          variant: "destructive",
+        })
+      }
+    })
   }
 
   if (isLoading) {
@@ -412,9 +477,8 @@ export function TasksPage() {
                       key={task.$id}
                       draggable
                       onDragStart={(e) => handleDragStart(e, task)}
-                      className={`cursor-grab active:cursor-grabbing transition-all hover:shadow-md border-border ${
-                        draggedTask?.$id === task.$id ? "opacity-50 scale-95" : ""
-                      } ${isOverdue(task.dueDate) && task.status !== "done" ? "border-destructive/50 bg-destructive/5" : ""}`}
+                      className={`cursor-grab active:cursor-grabbing transition-all hover:shadow-md border-border ${draggedTask?.$id === task.$id ? "opacity-50 scale-95" : ""
+                        } ${isOverdue(task.dueDate) && task.status !== "done" ? "border-destructive/50 bg-destructive/5" : ""}`}
                     >
                       <CardContent className="p-3 space-y-2">
                         <div className="flex items-start justify-between gap-2">
@@ -431,6 +495,15 @@ export function TasksPage() {
                               </Button>
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="end">
+                              <DropdownMenuItem onClick={() => handleViewTask(task)}>
+                                <Eye className="h-3 w-3 mr-2" />
+                                View Details
+                              </DropdownMenuItem>
+                              <DropdownMenuItem onClick={() => handleEditTask(task)}>
+                                <Pencil className="h-3 w-3 mr-2" />
+                                Edit Task
+                              </DropdownMenuItem>
+                              <DropdownMenuSeparator />
                               <DropdownMenuItem
                                 className="text-destructive"
                                 onClick={() => handleDeleteTask(task.$id)}
@@ -487,6 +560,248 @@ export function TasksPage() {
           )
         })}
       </div>
+
+      {/* View Task Modal */}
+      <Dialog open={viewModalOpen} onOpenChange={setViewModalOpen}>
+        <DialogContent className="sm:max-w-[500px]">
+          {viewingTask && (
+            <>
+              <DialogHeader>
+                <DialogTitle className="flex items-center gap-2">
+                  <CheckCircle2 className="h-5 w-5 text-primary" />
+                  {viewingTask.name}
+                </DialogTitle>
+                <DialogDescription>Task Details</DialogDescription>
+              </DialogHeader>
+              <div className="py-4 space-y-4">
+                {/* Status and Priority */}
+                <div className="flex items-center gap-2">
+                  <Badge
+                    variant={
+                      viewingTask.status === "done"
+                        ? "default"
+                        : viewingTask.status === "in-progress"
+                          ? "secondary"
+                          : "outline"
+                    }
+                    className={
+                      viewingTask.status === "done"
+                        ? "bg-green-500"
+                        : viewingTask.status === "in-progress"
+                          ? "bg-blue-500"
+                          : viewingTask.status === "review"
+                            ? "bg-yellow-500"
+                            : ""
+                    }
+                  >
+                    {viewingTask.status === "in-progress" ? "In Progress" : viewingTask.status?.charAt(0).toUpperCase() + viewingTask.status?.slice(1)}
+                  </Badge>
+                  <Badge
+                    variant="outline"
+                    className={
+                      viewingTask.priority === "high"
+                        ? "border-destructive text-destructive"
+                        : viewingTask.priority === "medium"
+                          ? "border-yellow-500 text-yellow-600"
+                          : "border-green-500 text-green-600"
+                    }
+                  >
+                    {viewingTask.priority?.toUpperCase()} Priority
+                  </Badge>
+                </div>
+
+                {/* Project */}
+                <div>
+                  <Label className="text-sm text-muted-foreground">Project</Label>
+                  <p className="mt-1 font-medium flex items-center gap-2">
+                    <FolderKanban className="h-4 w-4 text-primary" />
+                    {getProjectName(viewingTask.projectId)}
+                  </p>
+                </div>
+
+                {/* Assignee */}
+                <div>
+                  <Label className="text-sm text-muted-foreground">Assigned To</Label>
+                  <div className="flex items-center gap-2 mt-1">
+                    <Avatar className="h-6 w-6">
+                      <AvatarImage src="/placeholder.svg" />
+                      <AvatarFallback className="text-xs bg-primary/10 text-primary">
+                        {getAssigneeName(viewingTask.assigneeId)
+                          .split(" ")
+                          .map((n) => n[0])
+                          .join("")}
+                      </AvatarFallback>
+                    </Avatar>
+                    <span className="font-medium">{getAssigneeName(viewingTask.assigneeId)}</span>
+                  </div>
+                </div>
+
+                {/* Due Date */}
+                {viewingTask.dueDate && (
+                  <div>
+                    <Label className="text-sm text-muted-foreground">Due Date</Label>
+                    <p className={`mt-1 font-medium flex items-center gap-2 ${isOverdue(viewingTask.dueDate) && viewingTask.status !== "done" ? "text-destructive" : ""}`}>
+                      <Calendar className="h-4 w-4" />
+                      {new Date(viewingTask.dueDate).toLocaleDateString("en-IN", {
+                        weekday: "long",
+                        year: "numeric",
+                        month: "long",
+                        day: "numeric",
+                      })}
+                      {isOverdue(viewingTask.dueDate) && viewingTask.status !== "done" && (
+                        <Badge variant="destructive" className="ml-2">Overdue</Badge>
+                      )}
+                    </p>
+                  </div>
+                )}
+
+                {/* Time Logged */}
+                {viewingTask.timeLogged !== undefined && viewingTask.timeLogged > 0 && (
+                  <div>
+                    <Label className="text-sm text-muted-foreground">Time Logged</Label>
+                    <p className="mt-1 font-medium flex items-center gap-2">
+                      <Clock className="h-4 w-4" />
+                      {viewingTask.timeLogged} hours
+                    </p>
+                  </div>
+                )}
+
+                {/* Dates */}
+                <div className="grid grid-cols-2 gap-4 text-sm text-muted-foreground border-t pt-4">
+                  <div>
+                    <span>Created:</span>
+                    <p className="font-medium text-foreground">
+                      {new Date(viewingTask.$createdAt).toLocaleDateString()}
+                    </p>
+                  </div>
+                  <div>
+                    <span>Last Updated:</span>
+                    <p className="font-medium text-foreground">
+                      {new Date(viewingTask.$updatedAt).toLocaleDateString()}
+                    </p>
+                  </div>
+                </div>
+              </div>
+              <DialogFooter>
+                <Button variant="outline" onClick={() => setViewModalOpen(false)}>
+                  Close
+                </Button>
+                <Button onClick={() => {
+                  setViewModalOpen(false)
+                  handleEditTask(viewingTask)
+                }}>
+                  <Pencil className="h-4 w-4 mr-2" />
+                  Edit Task
+                </Button>
+              </DialogFooter>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Edit Task Modal */}
+      <Dialog open={editModalOpen} onOpenChange={setEditModalOpen}>
+        <DialogContent className="sm:max-w-[500px]">
+          <DialogHeader>
+            <DialogTitle>Edit Task</DialogTitle>
+            <DialogDescription>Update task details</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="edit-project">Project *</Label>
+              <Select
+                value={editFormData.projectId}
+                onValueChange={(v) => setEditFormData({ ...editFormData, projectId: v })}
+              >
+                <SelectTrigger id="edit-project">
+                  <SelectValue placeholder="Select a project" />
+                </SelectTrigger>
+                <SelectContent>
+                  {projects.map((p) => (
+                    <SelectItem key={p.$id} value={p.$id}>
+                      {p.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="edit-name">Task Name *</Label>
+              <Input
+                id="edit-name"
+                placeholder="e.g., Design homepage mockup"
+                value={editFormData.name}
+                onChange={(e) => setEditFormData({ ...editFormData, name: e.target.value })}
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="edit-assignee">Assign To</Label>
+              <Select
+                value={editFormData.assigneeId || "unassigned"}
+                onValueChange={(v) => setEditFormData({ ...editFormData, assigneeId: v === "unassigned" ? "" : v })}
+              >
+                <SelectTrigger id="edit-assignee">
+                  <SelectValue placeholder="Select team member" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="unassigned">Unassigned</SelectItem>
+                  {team.map((m) => (
+                    <SelectItem key={m.$id} value={m.$id}>
+                      {m.name} ({m.role})
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="edit-priority">Priority</Label>
+                <Select
+                  value={editFormData.priority}
+                  onValueChange={(v: "low" | "medium" | "high") => setEditFormData({ ...editFormData, priority: v })}
+                >
+                  <SelectTrigger id="edit-priority">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="low">Low</SelectItem>
+                    <SelectItem value="medium">Medium</SelectItem>
+                    <SelectItem value="high">High</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="edit-dueDate">Due Date</Label>
+                <Input
+                  id="edit-dueDate"
+                  type="date"
+                  value={editFormData.dueDate}
+                  onChange={(e) => setEditFormData({ ...editFormData, dueDate: e.target.value })}
+                />
+              </div>
+            </div>
+          </div>
+          <DialogFooter className="mt-4">
+            <Button variant="outline" onClick={() => setEditModalOpen(false)}>
+              Cancel
+            </Button>
+            <Button onClick={handleSaveEdit} disabled={isPending || !editFormData.name}>
+              {isPending ? (
+                <>
+                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  Saving...
+                </>
+              ) : (
+                "Save Changes"
+              )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }
