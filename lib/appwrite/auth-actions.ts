@@ -198,3 +198,16 @@ export async function updatePassword(formData: FormData): Promise<AuthResult> {
     return { success: false, error: err.message || "Failed to update password" }
   }
 }
+// Get current user (server action)
+export async function getCurrentUserAction() {
+  try {
+    const user = await getLoggedInUser()
+    if (!user) {
+      return { success: false, user: null }
+    }
+    return { success: true, user }
+  } catch (error) {
+    console.error("[Auth Action] Error fetching user:", error)
+    return { success: false, user: null }
+  }
+}

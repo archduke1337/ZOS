@@ -33,7 +33,7 @@ const passwordSchema = z
   })
 
 export function ProfilePage() {
-  const { user, refresh } = useAuth()
+  const { user, refresh, loading } = useAuth()
   const { team } = useTeam()
   const { toast } = useToast()
   const [isPendingProfile, startProfileTransition] = useTransition()
@@ -124,10 +124,10 @@ export function ProfilePage() {
         .toUpperCase()
     : "U"
 
-  // Show loading state if user data isn't available yet
-  if (!user) {
+  /* Show loading state if user data isn't available yet
+  if (!user || loading) {
     return (
-      <div className="flex flex-col gap-6 p-6">
+      <div className="flex flex-col gap-6">
         <div>
           <h1 className="text-3xl font-bold tracking-tight">Profile</h1>
           <p className="text-muted-foreground">Manage your account settings and preferences</p>
@@ -141,6 +141,9 @@ export function ProfilePage() {
       </div>
     )
   }
+ */
+
+
 
   return (
     <div className="flex flex-col gap-6 p-6">

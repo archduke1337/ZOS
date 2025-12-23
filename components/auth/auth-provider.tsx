@@ -1,8 +1,7 @@
 "use client"
 
-import { createContext, useContext, useEffect, useState, useCallback, type ReactNode } from "react"
-import { usePathname } from "next/navigation"
-import { getAccount } from "@/lib/appwrite/client"
+import { createContext, useContext, useEffect, useState, useCallback, useRef, type ReactNode } from "react"
+import { getCurrentUserAction } from "@/lib/appwrite/auth-actions"
 import type { Models } from "appwrite"
 
 interface AuthContextType {
@@ -17,42 +16,32 @@ const AuthContext = createContext<AuthContextType>({
   refresh: async () => {},
 })
 
-const publicRoutes = ["/", "/login", "/signup"]
-
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<Models.User<Models.Preferences> | null>(null)
   const [loading, setLoading] = useState(true)
-  const pathname = usePathname()
+  const initializingRef = useRef(false)
 
   const refresh = useCallback(async () => {
-    const isPublicRoute = publicRoutes.some((route) => pathname === route || pathname.startsWith(route))
-
-    if (isPublicRoute) {
-      setUser(null)
-      setLoading(false)
-      return
-    }
-
     try {
-      const controller = new AbortController()
-      const timeoutId = setTimeout(() => controller.abort(), 5000)
-
-      const account = getAccount()
-      const currentUser = await account.get()
-
-      clearTimeout(timeoutId)
-      setUser(currentUser)
-    } catch (error) {
-      if (error instanceof Error && error.name !== "AbortError") {
-        // Silent fail for authentication errors
+      const result = await getCurrentUserAction()
+      if (result.success && result.user) {
+        setUser(result.user)
+        console.log("[Auth] User loaded:", result.user?.email, result.user?.name)
+      } else {
+        setUser(null)
       }
+    } catch (error) {
+      console.error("[Auth] Error loading user:", error instanceof Error ? error.message : "Unknown error")
       setUser(null)
     } finally {
       setLoading(false)
     }
-  }, [pathname])
+  }, [])
 
+  // Initialize user on mount only
   useEffect(() => {
+    if (initializingRef.current) return
+    initializingRef.current = true
     refresh()
   }, [refresh])
 
