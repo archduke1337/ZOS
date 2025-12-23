@@ -512,7 +512,7 @@ export async function createExpense(formData: FormData) {
     addedBy: user.name,
   }
 
-  await databases.createDocument(appwriteConfig.databaseId, appwriteConfig.collections.expenses, ID.unique(), data)
+  const doc = await databases.createDocument(appwriteConfig.databaseId, appwriteConfig.collections.expenses, ID.unique(), data)
 
   await logActivity("added", `₹${amount.toLocaleString()}`, "expense", data.category)
 
@@ -529,6 +529,8 @@ export async function createExpense(formData: FormData) {
   revalidatePath("/expenses")
   revalidatePath("/projects")
   revalidatePath("/")
+  
+  return { success: true, expenseId: doc.$id }
 }
 
 export async function deleteExpense(id: string) {

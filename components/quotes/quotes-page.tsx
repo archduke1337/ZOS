@@ -79,6 +79,7 @@ export function QuotesPage() {
   const [previewQuoteId, setPreviewQuoteId] = useState<string | null>(null)
   const [previewEditorOpen, setPreviewEditorOpen] = useState(false)
   const [selectedClientId, setSelectedClientId] = useState<string>("")
+  const [quoteReceiptFile, setQuoteReceiptFile] = useState<File | null>(null)
   const [services, setServices] = useState<ServiceItem[]>(
     Object.entries(DEFAULT_SERVICE_RATES).map(([name, price]) => ({
       name,

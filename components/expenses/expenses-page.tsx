@@ -92,6 +92,7 @@ export function ExpensesPage() {
   const [addExpenseOpen, setAddExpenseOpen] = useState(false)
   const [newExpenseProject, setNewExpenseProject] = useState("")
   const [newExpenseCategory, setNewExpenseCategory] = useState("")
+  const [receiptFile, setReceiptFile] = useState<File | null>(null)
   const [isPending, startTransition] = useTransition()
 
   const filteredExpenses =
@@ -136,14 +137,42 @@ export function ExpensesPage() {
 
     startTransition(async () => {
       try {
-        await createExpense(formData)
+        const result = await createExpense(formData)
+        
+        // Upload receipt if provided
+        if (receiptFile && result?.expenseId) {
+          try {
+            const { uploadReceipt } = await import("@/lib/appwrite/storage-actions")
+            const { createReceipt, linkReceiptToExpense } = await import("@/lib/appwrite/data-actions")
+            
+            const receiptFormData = new FormData()
+            receiptFormData.append("file", receiptFile)
+            const fileId = await uploadReceipt(receiptFormData)
+            
+            if (fileId) {
+              const receipt = await createReceipt(
+                fileId,
+                receiptFile.name,
+                receiptFile.size,
+                receiptFile.type,
+                "expense",
+                result.expenseId
+              )
+              await linkReceiptToExpense(receipt.$id, result.expenseId)
+            }
+          } catch (err) {
+            console.error("Error uploading receipt:", err)
+          }
+        }
+        
         await mutate()
         setAddExpenseOpen(false)
         setNewExpenseProject("")
         setNewExpenseCategory("")
+        setReceiptFile(null)
         toast({
           title: "Success",
-          description: "Expense added successfully",
+          description: receiptFile ? "Expense and receipt added successfully" : "Expense added successfully",
         })
       } catch (error) {
         toast({
@@ -255,10 +284,30 @@ export function ExpensesPage() {
                   </div>
                 </div>
                 <div className="grid gap-2">
-                  <Label>Receipt Upload</Label>
-                  <div className="border-2 border-dashed border-border rounded-lg p-6 text-center cursor-pointer hover:border-primary/50 transition-colors">
-                    <Upload className="h-6 w-6 mx-auto mb-2 text-muted-foreground" />
-                    <p className="text-sm text-muted-foreground">Click or drag to upload receipt</p>
+                  <Label>Receipt Upload (Optional)</Label>
+                  <div className="border-2 border-dashed border-border rounded-lg p-6 text-center cursor-pointer hover:border-primary/50 transition-colors relative overflow-hidden">
+                    <input
+                      type="file"
+                      accept=".pdf,.jpg,.jpeg,.png,.gif"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0]
+                        if (file) {
+                          setReceiptFile(file)
+                        }
+                      }}
+                      className="absolute inset-0 opacity-0 cursor-pointer"
+                    />
+                    {receiptFile ? (
+                      <>
+                        <p className="text-sm font-medium text-green-600">✓ {receiptFile.name}</p>
+                        <p className="text-xs text-muted-foreground">{(receiptFile.size / 1024).toFixed(2)} KB</p>
+                      </>
+                    ) : (
+                      <>
+                        <Upload className="h-6 w-6 mx-auto mb-2 text-muted-foreground" />
+                        <p className="text-sm text-muted-foreground">Click or drag to upload receipt</p>
+                      </>
+                    )}
                   </div>
                 </div>
               </div>
