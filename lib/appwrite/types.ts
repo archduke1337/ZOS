@@ -76,6 +76,7 @@ export interface Expense extends Models.Document {
   projectId: string
   category: string
   amount: number
+  description?: string
   addedBy: string
 }
 

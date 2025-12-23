@@ -57,13 +57,13 @@ export function useTasks(projectId?: string) {
   const { data, error, isLoading, mutate } = useSWR<Task[]>(
     ["tasks", projectId],
     async () => {
-      const tasks = projectId ? await getTasks() : await getTasks()
+      const tasks = await getTasks()
       // Filter by projectId if provided
       const filtered = projectId ? tasks.filter((t) => t.projectId === projectId) : tasks
       // Parse JSON fields
       return filtered.map((task) => ({
         ...task,
-        checklist: typeof task.checklist === "string" ? JSON.parse(task.checklist) : task.checklist,
+        checklist: typeof task.checklist === "string" ? JSON.parse(task.checklist) : (task.checklist || []),
       }))
     },
     { revalidateOnFocus: true, revalidateOnReconnect: true },
@@ -104,10 +104,10 @@ export function useQuotes() {
         try {
           return {
             ...quote,
-            services: typeof quote.services === "string" ? JSON.parse(quote.services) : quote.services,
+            services: typeof quote.services === "string" ? JSON.parse(quote.services) : (quote.services || []),
           }
-        } catch (e) {
-          console.error("Error parsing quote services:", e, "quote:", quote)
+        } catch {
+          // Return empty services array on parse error
           return {
             ...quote,
             services: [],

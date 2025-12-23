@@ -4,7 +4,7 @@ import { ID, Query } from "node-appwrite"
 import { createSessionClient, createAdminClient, getLoggedInUser } from "./server"
 import { appwriteConfig } from "./config"
 import { revalidatePath } from "next/cache"
-import type { Client, Project, Task, TeamMember, Quote, Expense, QuoteService, TaskChecklist } from "./types"
+import type { Client, Project, Task, TeamMember, Quote, Expense, QuoteService, TaskChecklist, Activity } from "./types"
 
 /**
  * DATA ACTIONS SERVER FUNCTIONS
@@ -562,14 +562,14 @@ export async function deleteExpense(id: string) {
 // ACTIVITIES - Activity logging and audit trail functions
 // ============================================================================
 
-export async function getActivities(limit = 50) {
+export async function getActivities(limit = 50): Promise<Activity[]> {
   try {
     const { databases } = await createAdminClient()
     const response = await databases.listDocuments(appwriteConfig.databaseId, appwriteConfig.collections.activities, [
       Query.orderDesc("$createdAt"),
       Query.limit(limit),
     ])
-    return response.documents
+    return response.documents as Activity[]
   } catch {
     return []
   }

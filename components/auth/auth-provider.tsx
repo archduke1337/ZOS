@@ -13,7 +13,7 @@ interface AuthContextType {
 const AuthContext = createContext<AuthContextType>({
   user: null,
   loading: true,
-  refresh: async () => {},
+  refresh: async () => { },
 })
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -26,12 +26,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const result = await getCurrentUserAction()
       if (result.success && result.user) {
         setUser(result.user)
-        console.log("[Auth] User loaded:", result.user?.email, result.user?.name)
       } else {
         setUser(null)
       }
-    } catch (error) {
-      console.error("[Auth] Error loading user:", error instanceof Error ? error.message : "Unknown error")
+    } catch {
       setUser(null)
     } finally {
       setLoading(false)

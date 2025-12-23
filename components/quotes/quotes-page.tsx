@@ -72,7 +72,7 @@ export function QuotesPage() {
   const { toast } = useToast()
 
   useEffect(() => {
-    console.log("Quotes loaded:", quotes, "isLoading:", isLoading)
+    // Debug removed for production
   }, [quotes, isLoading])
 
   const [builderOpen, setBuilderOpen] = useState(false)
