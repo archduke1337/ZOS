@@ -24,6 +24,7 @@ import { generateQuotePDF } from "@/lib/pdf-generator"
 import { QuotePreviewEditor } from "@/components/quotes/quote-preview-editor"
 import type { QuoteService } from "@/lib/appwrite/types"
 import { useToast } from "@/hooks/use-toast"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import {
   Plus,
   MoreHorizontal,
@@ -135,6 +136,16 @@ export function QuotesPage() {
   }
 
   const handleCreateQuote = async () => {
+    // Validate required fields
+    if (!selectedClientId) {
+      toast({
+        title: "Validation Error",
+        description: "Please select a client",
+        variant: "destructive",
+      })
+      return
+    }
+
     const selectedServices: QuoteService[] = services
       .filter((s) => s.selected)
       .map((s) => ({ name: s.name, price: s.price }))
@@ -144,6 +155,25 @@ export function QuotesPage() {
         selectedServices.push({ name: line.description, price: line.price })
       }
     })
+
+    if (selectedServices.length === 0) {
+      toast({
+        title: "Validation Error",
+        description: "Please select at least one service or add a custom line item",
+        variant: "destructive",
+      })
+      return
+    }
+
+    const total = selectedServices.reduce((sum, s) => sum + s.price, 0)
+    if (total <= 0) {
+      toast({
+        title: "Validation Error",
+        description: "Quote total must be greater than zero",
+        variant: "destructive",
+      })
+      return
+    }
 
     const formData = new FormData()
     formData.set("clientId", selectedClientId)
@@ -276,22 +306,26 @@ export function QuotesPage() {
             <div className="grid gap-6 py-4">
               {/* Client Selection */}
               <div className="grid gap-2">
-                <Label>Client</Label>
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button variant="outline" className="w-full justify-start bg-transparent">
-                      {selectedClientId ? getClientName(selectedClientId) : "Select client"}
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent className="w-full">
-                    {clients.map((client) => (
-                      <DropdownMenuItem key={client.$id} onClick={() => setSelectedClientId(client.$id)}>
-                        {client.name}
-                      </DropdownMenuItem>
-                    ))}
-                    {clients.length === 0 && <DropdownMenuItem disabled>No clients yet</DropdownMenuItem>}
-                  </DropdownMenuContent>
-                </DropdownMenu>
+                <Label>Client *</Label>
+                <Select value={selectedClientId} onValueChange={setSelectedClientId}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select a client" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {clients.length === 0 ? (
+                      <SelectItem value="" disabled>No clients yet</SelectItem>
+                    ) : (
+                      clients.map((client) => (
+                        <SelectItem key={client.$id} value={client.$id}>
+                          {client.name}
+                        </SelectItem>
+                      ))
+                    )}
+                  </SelectContent>
+                </Select>
+                {clients.length === 0 && (
+                  <p className="text-xs text-muted-foreground">Add a client first to create quotes</p>
+                )}
               </div>
 
               {/* Services Checklist */}

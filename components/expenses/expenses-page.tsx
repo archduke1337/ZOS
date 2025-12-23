@@ -6,7 +6,9 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Progress } from "@/components/ui/progress"
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
+import { Badge } from "@/components/ui/badge"
+import { Textarea } from "@/components/ui/textarea"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuSeparator } from "@/components/ui/dropdown-menu"
 import {
   Dialog,
   DialogContent,
@@ -21,8 +23,10 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { TableSkeleton, ChartSkeleton } from "@/components/dashboard/loading-skeleton"
 import { useExpenses, useProjects } from "@/hooks/use-data"
 import { createExpense, deleteExpense } from "@/lib/appwrite/data-actions"
-import { Plus, DollarSign, TrendingUp, TrendingDown, Wallet, Filter, Loader2, Trash2 } from "lucide-react"
+import type { Expense } from "@/lib/appwrite/types"
+import { Plus, DollarSign, TrendingUp, TrendingDown, Wallet, Filter, Loader2, Trash2, Eye, MoreHorizontal, Calendar, FolderKanban } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
+import { expenseSchema } from "@/lib/validations/expense"
 
 const categories = [
   // Development & Design
@@ -90,6 +94,9 @@ export function ExpensesPage() {
   const [addExpenseOpen, setAddExpenseOpen] = useState(false)
   const [newExpenseProject, setNewExpenseProject] = useState("")
   const [newExpenseCategory, setNewExpenseCategory] = useState("")
+  const [newExpenseDescription, setNewExpenseDescription] = useState("")
+  const [viewingExpense, setViewingExpense] = useState<Expense | null>(null)
+  const [viewModalOpen, setViewModalOpen] = useState(false)
   const [isPending, startTransition] = useTransition()
 
   const filteredExpenses =
@@ -129,8 +136,29 @@ export function ExpensesPage() {
       : projects.find((p) => p.$id === selectedProject)?.budget || 0
 
   const handleAddExpense = async (formData: FormData) => {
+    // Build validation object
+    const validationData = {
+      projectId: newExpenseProject,
+      category: newExpenseCategory,
+      amount: Number(formData.get("amount")),
+    }
+
+    // Validate using Zod
+    const result = expenseSchema.safeParse(validationData)
+
+    if (!result.success) {
+      const errorMessages = result.error.issues.map(issue => issue.message).join(", ")
+      toast({
+        title: "Validation Error",
+        description: errorMessages,
+        variant: "destructive",
+      })
+      return
+    }
+
     formData.set("projectId", newExpenseProject)
     formData.set("category", newExpenseCategory)
+    formData.set("description", newExpenseDescription)
 
     startTransition(async () => {
       try {
@@ -140,6 +168,7 @@ export function ExpensesPage() {
         setAddExpenseOpen(false)
         setNewExpenseProject("")
         setNewExpenseCategory("")
+        setNewExpenseDescription("")
         toast({
           title: "Success",
           description: "Expense added successfully",
@@ -152,6 +181,11 @@ export function ExpensesPage() {
         })
       }
     })
+  }
+
+  const handleViewExpense = (expense: Expense) => {
+    setViewingExpense(expense)
+    setViewModalOpen(true)
   }
 
   const handleDeleteExpense = async (id: string) => {
@@ -215,7 +249,7 @@ export function ExpensesPage() {
               </DialogHeader>
               <div className="grid gap-4 py-4">
                 <div className="grid gap-2">
-                  <Label>Project</Label>
+                  <Label>Project *</Label>
                   <Select value={newExpenseProject} onValueChange={setNewExpenseProject}>
                     <SelectTrigger>
                       <SelectValue placeholder="Select project" />
@@ -231,19 +265,19 @@ export function ExpensesPage() {
                 </div>
                 <div className="grid grid-cols-2 gap-4">
                   <div className="grid gap-2">
-                    <Label>Amount</Label>
+                    <Label>Amount *</Label>
                     <div className="relative">
                       <DollarSign className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                      <Input name="amount" type="number" placeholder="0.00" className="pl-9" required />
+                      <Input name="amount" type="number" step="0.01" min="0.01" placeholder="0.00" className="pl-9" required />
                     </div>
                   </div>
                   <div className="grid gap-2">
-                    <Label>Category</Label>
+                    <Label>Category *</Label>
                     <Select value={newExpenseCategory} onValueChange={setNewExpenseCategory}>
                       <SelectTrigger>
                         <SelectValue placeholder="Select" />
                       </SelectTrigger>
-                      <SelectContent>
+                      <SelectContent className="max-h-[200px]">
                         {categories.map((cat) => (
                           <SelectItem key={cat} value={cat}>
                             {cat}
@@ -252,6 +286,15 @@ export function ExpensesPage() {
                       </SelectContent>
                     </Select>
                   </div>
+                </div>
+                <div className="grid gap-2">
+                  <Label>Description (Optional)</Label>
+                  <Textarea
+                    value={newExpenseDescription}
+                    onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => setNewExpenseDescription(e.target.value)}
+                    placeholder="Add notes about this expense..."
+                    rows={2}
+                  />
                 </div>
               </div>
               <DialogFooter>
@@ -413,15 +456,27 @@ export function ExpensesPage() {
                           {new Date(expense.$createdAt).toLocaleDateString()}
                         </TableCell>
                         <TableCell>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            className="h-8 w-8 text-destructive hover:text-destructive"
-                            onClick={() => handleDeleteExpense(expense.$id)}
-                            disabled={isPending}
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </Button>
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <Button variant="ghost" size="icon" className="h-8 w-8">
+                                <MoreHorizontal className="h-4 w-4" />
+                              </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end">
+                              <DropdownMenuItem onClick={() => handleViewExpense(expense)}>
+                                <Eye className="h-4 w-4 mr-2" />
+                                View Details
+                              </DropdownMenuItem>
+                              <DropdownMenuSeparator />
+                              <DropdownMenuItem
+                                className="text-destructive"
+                                onClick={() => handleDeleteExpense(expense.$id)}
+                              >
+                                <Trash2 className="h-4 w-4 mr-2" />
+                                Delete
+                              </DropdownMenuItem>
+                            </DropdownMenuContent>
+                          </DropdownMenu>
                         </TableCell>
                       </TableRow>
                     ))}
@@ -462,6 +517,83 @@ export function ExpensesPage() {
           )}
         </CardContent>
       </Card>
+
+      {/* View Expense Modal */}
+      <Dialog open={viewModalOpen} onOpenChange={setViewModalOpen}>
+        <DialogContent className="sm:max-w-[450px]">
+          {viewingExpense && (
+            <>
+              <DialogHeader>
+                <DialogTitle className="flex items-center gap-2">
+                  <DollarSign className="h-5 w-5 text-primary" />
+                  Expense Details
+                </DialogTitle>
+                <DialogDescription>View expense information</DialogDescription>
+              </DialogHeader>
+              <div className="py-4 space-y-4">
+                {/* Amount */}
+                <div className="text-center p-4 bg-primary/10 rounded-lg">
+                  <p className="text-sm text-muted-foreground">Amount</p>
+                  <p className="text-3xl font-bold text-primary">{formatCurrency(viewingExpense.amount)}</p>
+                </div>
+
+                {/* Project */}
+                <div>
+                  <Label className="text-sm text-muted-foreground">Project</Label>
+                  <p className="mt-1 font-medium flex items-center gap-2">
+                    <FolderKanban className="h-4 w-4 text-primary" />
+                    {getProjectName(viewingExpense.projectId)}
+                  </p>
+                </div>
+
+                {/* Category */}
+                <div>
+                  <Label className="text-sm text-muted-foreground">Category</Label>
+                  <div className="mt-1">
+                    <Badge variant="secondary">{viewingExpense.category}</Badge>
+                  </div>
+                </div>
+
+                {/* Added By */}
+                <div>
+                  <Label className="text-sm text-muted-foreground">Added By</Label>
+                  <p className="mt-1 font-medium">{viewingExpense.addedBy || "System"}</p>
+                </div>
+
+                {/* Date */}
+                <div>
+                  <Label className="text-sm text-muted-foreground">Date</Label>
+                  <p className="mt-1 font-medium flex items-center gap-2">
+                    <Calendar className="h-4 w-4" />
+                    {new Date(viewingExpense.$createdAt).toLocaleDateString("en-IN", {
+                      weekday: "long",
+                      year: "numeric",
+                      month: "long",
+                      day: "numeric",
+                    })}
+                  </p>
+                </div>
+              </div>
+              <DialogFooter>
+                <Button variant="outline" onClick={() => setViewModalOpen(false)}>
+                  Close
+                </Button>
+                <Button
+                  variant="destructive"
+                  onClick={() => {
+                    handleDeleteExpense(viewingExpense.$id)
+                    setViewModalOpen(false)
+                  }}
+                  disabled={isPending}
+                >
+                  <Trash2 className="h-4 w-4 mr-2" />
+                  Delete
+                </Button>
+              </DialogFooter>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

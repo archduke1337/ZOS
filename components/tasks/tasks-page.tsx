@@ -29,6 +29,7 @@ import { useTasks, useTeam, useProjects } from "@/hooks/use-data"
 import { createTask, updateTaskStatus, updateTask, deleteTask } from "@/lib/appwrite/data-actions"
 import type { Task } from "@/lib/appwrite/types"
 import { useToast } from "@/hooks/use-toast"
+import { taskSchema } from "@/lib/validations/task"
 import {
   Plus,
   GripVertical,
@@ -101,6 +102,10 @@ export function TasksPage() {
     priority: "medium" as "low" | "medium" | "high",
   })
 
+  // Form validation errors
+  const [formErrors, setFormErrors] = useState<Record<string, string>>({})
+  const [editFormErrors, setEditFormErrors] = useState<Record<string, string>>({})
+
   const filteredTasks = tasks.filter((task) => {
     const matchesProject = filterProject === "all" || task.projectId === filterProject
     const matchesAssignee = filterAssignee === "all" || task.assigneeId === filterAssignee
@@ -144,14 +149,25 @@ export function TasksPage() {
   }
 
   const handleCreateTask = async () => {
-    if (!formData.name || !formData.projectId) {
+    // Validate using Zod
+    const result = taskSchema.safeParse(formData)
+
+    if (!result.success) {
+      const errors: Record<string, string> = {}
+      result.error.issues.forEach((issue) => {
+        const path = issue.path.join(".")
+        errors[path] = issue.message
+      })
+      setFormErrors(errors)
       toast({
         title: "Validation Error",
-        description: "Please fill in task name and project",
+        description: Object.values(errors)[0] || "Please check the form fields",
         variant: "destructive",
       })
       return
     }
+
+    setFormErrors({})
 
     startTransition(async () => {
       try {
@@ -240,6 +256,26 @@ export function TasksPage() {
 
   const handleSaveEdit = async () => {
     if (!editingTask) return
+
+    // Validate using Zod
+    const result = taskSchema.safeParse(editFormData)
+
+    if (!result.success) {
+      const errors: Record<string, string> = {}
+      result.error.issues.forEach((issue) => {
+        const path = issue.path.join(".")
+        errors[path] = issue.message
+      })
+      setEditFormErrors(errors)
+      toast({
+        title: "Validation Error",
+        description: Object.values(errors)[0] || "Please check the form fields",
+        variant: "destructive",
+      })
+      return
+    }
+
+    setEditFormErrors({})
 
     startTransition(async () => {
       try {

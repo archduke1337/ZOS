@@ -7,6 +7,7 @@ import { ThemeProvider } from "@/components/theme-provider"
 import { AuthProvider } from "@/components/auth/auth-provider"
 import { Toaster } from "@/components/ui/toaster"
 import { ErrorBoundary } from "@/components/error-boundary"
+import { LenisProvider } from "@/components/lenis-provider"
 
 const _geist = Geist({ subsets: ["latin"] })
 const _geistMono = Geist_Mono({ subsets: ["latin"] })
@@ -47,7 +48,9 @@ export default function RootLayout({
       <body className="font-sans antialiased">
         <ErrorBoundary>
           <ThemeProvider attribute="class" defaultTheme="dark" enableSystem disableTransitionOnChange>
-            <AuthProvider>{children}</AuthProvider>
+            <LenisProvider>
+              <AuthProvider>{children}</AuthProvider>
+            </LenisProvider>
             <Toaster />
           </ThemeProvider>
         </ErrorBoundary>
@@ -56,3 +59,4 @@ export default function RootLayout({
     </html>
   )
 }
+

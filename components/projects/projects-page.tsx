@@ -33,6 +33,7 @@ import { useTeam } from "@/hooks/use-data"
 import { createProject, updateProjectStatus, updateProject, deleteProject } from "@/lib/appwrite/data-actions"
 import type { Task, Project } from "@/lib/appwrite/types"
 import { useToast } from "@/hooks/use-toast"
+import { createProjectSchema } from "@/lib/validations/project"
 import {
   Search,
   Filter,
@@ -182,6 +183,29 @@ export function ProjectsPage() {
   const isOverdue = (deadline: string) => new Date(deadline) < new Date()
 
   const handleAddProject = async (formData: FormData) => {
+    // Build validation data object
+    const validationData = {
+      name: formData.get("name") as string,
+      clientId: selectedClientId,
+      budget: Number(formData.get("budget")),
+      deadline: formData.get("deadline") as string,
+      services: selectedServices,
+    }
+
+    // Validate using Zod
+    const result = createProjectSchema.safeParse(validationData)
+
+    if (!result.success) {
+      const errorMessages = result.error.issues.map(issue => issue.message).join(", ")
+      toast({
+        title: "Validation Error",
+        description: errorMessages,
+        variant: "destructive",
+      })
+      return
+    }
+
+    // Add validated data to formData
     selectedServices.forEach((s) => formData.append("services", s))
     selectedTeamMembers.forEach((m) => formData.append("teamMemberIds", m))
     formData.set("clientId", selectedClientId)

@@ -37,6 +37,7 @@ import {
   Loader2,
 } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
+import { clientSchema } from "@/lib/validations/client"
 
 export function ClientsPage() {
   const { clients, isLoading, mutate } = useClients()
@@ -105,6 +106,27 @@ export function ClientsPage() {
   }
 
   const handleAddClient = async (formData: FormData) => {
+    // Build validation data object
+    const validationData = {
+      name: formData.get("name") as string,
+      email: formData.get("email") as string,
+      phone: formData.get("phone") as string || undefined,
+      industry: formData.get("industry") as string,
+    }
+
+    // Validate using Zod
+    const result = clientSchema.safeParse(validationData)
+
+    if (!result.success) {
+      const errorMessages = result.error.issues.map(issue => issue.message).join(", ")
+      toast({
+        title: "Validation Error",
+        description: errorMessages,
+        variant: "destructive",
+      })
+      return
+    }
+
     startTransition(async () => {
       try {
         await createClient(formData)
@@ -145,6 +167,28 @@ export function ClientsPage() {
 
   const handleEditClient = async (formData: FormData) => {
     if (!editingClient) return
+
+    // Build validation data object
+    const validationData = {
+      name: formData.get("name") as string,
+      email: formData.get("email") as string,
+      phone: formData.get("phone") as string || undefined,
+      industry: formData.get("industry") as string,
+    }
+
+    // Validate using Zod
+    const result = clientSchema.safeParse(validationData)
+
+    if (!result.success) {
+      const errorMessages = result.error.issues.map(issue => issue.message).join(", ")
+      toast({
+        title: "Validation Error",
+        description: errorMessages,
+        variant: "destructive",
+      })
+      return
+    }
+
     startTransition(async () => {
       try {
         // Create a new FormData object with all fields
@@ -155,7 +199,7 @@ export function ClientsPage() {
         data.set("email", formData.get("email") as string)
         data.set("phone", formData.get("phone") as string)
         data.set("satisfaction", formData.get("satisfaction") as string)
-        
+
         // Call updateClient with the client ID and form data
         await updateClient(editingClient.$id, data)
         await mutate()
@@ -282,8 +326,8 @@ export function ClientsPage() {
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">
-              {filteredClients.length > 0 
-                ? Math.round(filteredClients.reduce((sum, c) => sum + (c.satisfaction || 0), 0) / filteredClients.length) 
+              {filteredClients.length > 0
+                ? Math.round(filteredClients.reduce((sum, c) => sum + (c.satisfaction || 0), 0) / filteredClients.length)
                 : 0}%
             </div>
             <p className="text-xs text-muted-foreground mt-1">Customer satisfaction</p>
@@ -588,7 +632,7 @@ export function ClientsPage() {
                     <p className="text-sm">{selectedClient.description}</p>
                   </div>
                 )}
-                
+
                 {/* Contact Info */}
                 <div className="grid grid-cols-2 gap-4">
                   <div className="flex items-center gap-3 p-3 rounded-lg bg-secondary/50">
