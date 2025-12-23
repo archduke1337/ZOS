@@ -8,6 +8,7 @@ import { ScrollArea } from "@/components/ui/scroll-area"
 import { generateQuotePDF } from "@/lib/pdf-generator"
 import { Download, X, RotateCcw, Loader2, AlertCircle } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
+import { ReceiptUpload } from "@/components/receipts/receipt-upload"
 import type { Quote, Client, QuoteService } from "@/lib/appwrite/types"
 
 interface QuotePreviewEditorProps {
@@ -15,9 +16,10 @@ interface QuotePreviewEditorProps {
   client: Client | undefined
   open: boolean
   onOpenChange: (open: boolean) => void
+  onReceiptUploaded?: () => void
 }
 
-export function QuotePreviewEditor({ quote, client, open, onOpenChange }: QuotePreviewEditorProps) {
+export function QuotePreviewEditor({ quote, client, open, onOpenChange, onReceiptUploaded }: QuotePreviewEditorProps) {
   const { toast } = useToast()
   const services = (quote.services as QuoteService[]) || []
   const initialServices = services
@@ -469,6 +471,7 @@ export function QuotePreviewEditor({ quote, client, open, onOpenChange }: QuoteP
                 >
                   Close
                 </Button>
+                <ReceiptUpload documentType="quote" documentId={quote.$id} buttonSize="sm" onUploadSuccess={onReceiptUploaded} />
                 <Button
                   onClick={handleDownload}
                   disabled={isDownloading}

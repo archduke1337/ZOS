@@ -1,7 +1,7 @@
 "use client"
 
-import { useState, useTransition } from "react"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { useState, useTransition, useMemo } from "react"
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -24,7 +24,9 @@ import { useInvoices, useClients, useProjects } from "@/hooks/use-data"
 import { createInvoice, updateInvoiceStatus, deleteInvoice, updateInvoice } from "@/lib/appwrite/data-actions"
 import { useToast } from "@/hooks/use-toast"
 import { InvoiceEditor } from "./invoice-editor"
-import { Plus, MoreHorizontal, Download, Send, DollarSign, Trash2, FileText, Filter } from "lucide-react"
+import { InvoicePDF } from "./invoice-pdf"
+import { ReceiptUpload } from "@/components/receipts/receipt-upload"
+import { Plus, MoreHorizontal, Send, DollarSign, Trash2, FileText, Filter, TrendingUp, Clock, CheckCircle2, AlertTriangle, Eye } from "lucide-react"
 
 interface InvoiceFormState {
   clientId: string
@@ -33,20 +35,23 @@ interface InvoiceFormState {
   issueDate: string
   dueDate: string
   paymentMethod: string
+  upi: string // Optional override for default UPI ID
   notes: string
   items: Array<{ description: string; quantity: number; rate: number }>
 }
 
 export function InvoicesPage() {
   const { invoices, isLoading, mutate } = useInvoices()
-  const { clients } = useClients()
-  const { projects } = useProjects()
+  const { clients, isLoading: clientsLoading } = useClients()
+  const { projects, isLoading: projectsLoading } = useProjects()
   const { toast } = useToast()
 
   const [selectedProject, setSelectedProject] = useState<string>("all")
   const [addInvoiceOpen, setAddInvoiceOpen] = useState(false)
   const [editingInvoice, setEditingInvoice] = useState<any>(null)
   const [editModalOpen, setEditModalOpen] = useState(false)
+  const [viewingInvoice, setViewingInvoice] = useState<any>(null)
+  const [viewModalOpen, setViewModalOpen] = useState(false)
   const [isPending, startTransition] = useTransition()
 
   const [formState, setFormState] = useState<InvoiceFormState>({
@@ -56,6 +61,7 @@ export function InvoicesPage() {
     issueDate: new Date().toISOString().split("T")[0],
     dueDate: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split("T")[0],
     paymentMethod: "Bank Transfer",
+    upi: "",
     notes: "",
     items: [{ description: "", quantity: 1, rate: 0 }],
   })
@@ -73,6 +79,38 @@ export function InvoicesPage() {
   }
 
   const { subtotal, tax, total } = calculateTotal()
+
+  // Calculate billing metrics
+  const billingStats = useMemo(() => {
+    const stats = {
+      totalInvoiced: 0,
+      totalPaid: 0,
+      totalPending: 0,
+      totalOverdue: 0,
+      paidPercentage: 0,
+      invoiceCount: invoices.length,
+      paidCount: 0,
+      overdueCount: 0,
+    }
+
+    invoices.forEach((invoice) => {
+      stats.totalInvoiced += invoice.total
+      
+      if (invoice.status === "paid") {
+        stats.totalPaid += invoice.total
+        stats.paidCount += 1
+      } else if (invoice.status === "overdue") {
+        stats.totalOverdue += invoice.total
+        stats.overdueCount += 1
+      } else if (invoice.status === "sent" || invoice.status === "draft") {
+        stats.totalPending += invoice.total
+      }
+    })
+
+    stats.paidPercentage = stats.totalInvoiced > 0 ? Math.round((stats.totalPaid / stats.totalInvoiced) * 100) : 0
+
+    return stats
+  }, [invoices])
 
   const handleAddItem = () => setFormState({ ...formState, items: [...formState.items, { description: "", quantity: 1, rate: 0 }] })
   const handleRemoveItem = (index: number) => setFormState({ ...formState, items: formState.items.filter((_, i) => i !== index) })
@@ -106,27 +144,32 @@ export function InvoicesPage() {
         formData.set("issueDate", formState.issueDate)
         formData.set("dueDate", formState.dueDate)
         formData.set("paymentMethod", formState.paymentMethod)
+        formData.set("upi", formState.upi)
         formData.set("notes", formState.notes)
         formData.set("subtotal", subtotal.toString())
         formData.set("tax", tax.toString())
         formData.set("total", total.toString())
         formState.items.forEach((item) => formData.append("items", JSON.stringify(item)))
 
-        await createInvoice(formData)
-        await mutate()
-        setAddInvoiceOpen(false)
-        setFormState({
-          clientId: "",
-          projectId: "",
-          invoiceNumber: `INV-${Date.now().toString().slice(-6)}`,
-          issueDate: new Date().toISOString().split("T")[0],
-          dueDate: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split("T")[0],
-          paymentMethod: "Bank Transfer",
-          notes: "",
-          items: [{ description: "", quantity: 1, rate: 0 }],
-        })
-        toast({ title: "Success", description: "Invoice created successfully" })
+        const result = await createInvoice(formData)
+        if (result?.success) {
+          await mutate()
+          setAddInvoiceOpen(false)
+          setFormState({
+            clientId: "",
+            projectId: "",
+            invoiceNumber: `INV-${Date.now().toString().slice(-6)}`,
+            issueDate: new Date().toISOString().split("T")[0],
+            dueDate: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split("T")[0],
+            paymentMethod: "Bank Transfer",
+            upi: "",
+            notes: "",
+            items: [{ description: "", quantity: 1, rate: 0 }],
+          })
+          toast({ title: "Success", description: "Invoice created successfully" })
+        }
       } catch (error) {
+        console.error("Invoice creation error:", error)
         toast({ title: "Error", description: error instanceof Error ? error.message : "Failed to create invoice", variant: "destructive" })
       }
     })
@@ -205,18 +248,22 @@ export function InvoicesPage() {
         formData.set("issueDate", updatedData.issueDate)
         formData.set("dueDate", updatedData.dueDate)
         formData.set("paymentMethod", updatedData.paymentMethod)
+        formData.set("upi", updatedData.upi || "")
         formData.set("notes", updatedData.notes)
         formData.set("subtotal", updatedData.subtotal.toString())
         formData.set("tax", updatedData.tax.toString())
         formData.set("total", updatedData.total.toString())
-        updatedData.items.forEach((item) => formData.append("items", JSON.stringify(item)))
+        updatedData.items.forEach((item: { description: string; quantity: number; rate: number }) => formData.append("items", JSON.stringify(item)))
 
-        await updateInvoice(editingInvoice.$id, formData)
-        await mutate()
-        setEditModalOpen(false)
-        setEditingInvoice(null)
-        toast({ title: "Success", description: "Invoice updated successfully" })
+        const result = await updateInvoice(editingInvoice.$id, formData)
+        if (result?.success) {
+          await mutate()
+          setEditModalOpen(false)
+          setEditingInvoice(null)
+          toast({ title: "Success", description: "Invoice updated successfully" })
+        }
       } catch (error) {
+        console.error("Invoice update error:", error)
         toast({ title: "Error", description: error instanceof Error ? error.message : "Failed to update invoice", variant: "destructive" })
       }
     })
@@ -243,27 +290,27 @@ export function InvoicesPage() {
 
   if (isLoading) {
     return (
-      <div className="space-y-6 p-6">
-        <div className="flex items-center justify-between">
+      <div className="space-y-6">
+        <div className="flex items-center justify-between px-6 pt-6">
           <div>
             <h1 className="text-3xl font-bold">Invoices</h1>
             <p className="text-muted-foreground mt-1">Create and manage invoices for clients</p>
           </div>
         </div>
-        <div className="grid gap-4 md:grid-cols-3">
-          {[...Array(3)].map((_, i) => (
+        <div className="grid gap-4 md:grid-cols-4 px-6">
+          {[...Array(4)].map((_, i) => (
             <Card key={i}><CardContent className="p-6"><div className="h-10 bg-muted rounded animate-pulse"></div></CardContent></Card>
           ))}
         </div>
-        <Card><CardContent className="p-6"><TableSkeleton rows={5} /></CardContent></Card>
+        <Card className="mx-6"><CardContent className="p-6"><TableSkeleton rows={5} /></CardContent></Card>
       </div>
     )
   }
 
   return (
-    <div className="space-y-6 p-6">
+    <div className="space-y-6">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between px-6 pt-6">
         <div>
           <h1 className="text-3xl font-bold">Invoices</h1>
           <p className="text-muted-foreground mt-1">Create and manage invoices for clients</p>
@@ -281,16 +328,28 @@ export function InvoicesPage() {
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
                   <Label className="text-sm font-medium">Client *</Label>
-                  <Select value={formState.clientId} onValueChange={(v) => setFormState({ ...formState, clientId: v })}>
-                    <SelectTrigger><SelectValue placeholder="Select client" /></SelectTrigger>
-                    <SelectContent>{clients.map((c) => (<SelectItem key={c.$id} value={c.$id}>{c.name}</SelectItem>))}</SelectContent>
+                  <Select value={formState.clientId} onValueChange={(v) => setFormState({ ...formState, clientId: v })} disabled={clientsLoading}>
+                    <SelectTrigger disabled={clientsLoading}><SelectValue placeholder={clientsLoading ? "Loading clients..." : "Select client"} /></SelectTrigger>
+                    <SelectContent>
+                      {clients.length === 0 ? (
+                        <div className="p-2 text-sm text-muted-foreground">No clients available</div>
+                      ) : (
+                        clients.map((c) => (<SelectItem key={c.$id} value={c.$id}>{c.name}</SelectItem>))
+                      )}
+                    </SelectContent>
                   </Select>
                 </div>
                 <div className="space-y-2">
                   <Label className="text-sm font-medium">Project *</Label>
-                  <Select value={formState.projectId} onValueChange={(v) => setFormState({ ...formState, projectId: v })}>
-                    <SelectTrigger><SelectValue placeholder="Select project" /></SelectTrigger>
-                    <SelectContent>{projects.map((p) => (<SelectItem key={p.$id} value={p.$id}>{p.name}</SelectItem>))}</SelectContent>
+                  <Select value={formState.projectId} onValueChange={(v) => setFormState({ ...formState, projectId: v })} disabled={projectsLoading}>
+                    <SelectTrigger disabled={projectsLoading}><SelectValue placeholder={projectsLoading ? "Loading projects..." : "Select project"} /></SelectTrigger>
+                    <SelectContent>
+                      {projects.length === 0 ? (
+                        <div className="p-2 text-sm text-muted-foreground">No projects available</div>
+                      ) : (
+                        projects.map((p) => (<SelectItem key={p.$id} value={p.$id}>{p.name}</SelectItem>))
+                      )}
+                    </SelectContent>
                   </Select>
                 </div>
                 <div className="space-y-2">
@@ -307,9 +366,26 @@ export function InvoicesPage() {
                 </div>
                 <div className="space-y-2">
                   <Label className="text-sm font-medium">Payment Method</Label>
-                  <Input value={formState.paymentMethod} onChange={(e) => setFormState({ ...formState, paymentMethod: e.target.value })} />
+                  <Select value={formState.paymentMethod} onValueChange={(v) => setFormState({ ...formState, paymentMethod: v })}>
+                    <SelectTrigger><SelectValue placeholder="Select payment method" /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="Bank Transfer">Bank Transfer</SelectItem>
+                      <SelectItem value="UPI">UPI</SelectItem>
+                      <SelectItem value="Credit Card">Credit Card</SelectItem>
+                      <SelectItem value="Cash">Cash</SelectItem>
+                      <SelectItem value="Check">Check</SelectItem>
+                    </SelectContent>
+                  </Select>
                 </div>
               </div>
+
+              {formState.paymentMethod === "UPI" && (
+                <div className="space-y-2 border-t pt-4">
+                  <Label className="text-sm font-medium">UPI ID (Optional Override)</Label>
+                  <Input placeholder="username@bankcode (e.g., user@okhdfcbank)" value={formState.upi} onChange={(e) => setFormState({ ...formState, upi: e.target.value })} />
+                  <p className="text-xs text-muted-foreground">Leave empty to use company default UPI ID</p>
+                </div>
+              )}
 
               <div className="space-y-3 border-t pt-4">
                 <div className="flex items-center justify-between">
@@ -347,39 +423,69 @@ export function InvoicesPage() {
         </Dialog>
       </div>
 
-      {/* Stats Cards */}
-      <div className="grid gap-4 md:grid-cols-3">
+      {/* Billing Dashboard */}
+      <div className="grid gap-4 md:grid-cols-4 px-6">
         <Card className="border-l-4 border-l-indigo-500">
           <CardHeader className="pb-3">
-            <CardTitle className="text-sm font-medium text-muted-foreground">Total Invoices</CardTitle>
+            <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-2">
+              <DollarSign className="h-4 w-4" />
+              Total Invoiced
+            </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">₹{(stats.total).toLocaleString('en-IN')}</div>
-            <p className="text-xs text-muted-foreground mt-1">{filteredInvoices.length} invoices</p>
+            <div className="text-2xl font-bold">₹{(billingStats.totalInvoiced / 100000).toFixed(1)}L</div>
+            <p className="text-xs text-muted-foreground mt-1">{billingStats.invoiceCount} invoices</p>
           </CardContent>
         </Card>
+
         <Card className="border-l-4 border-l-green-500">
           <CardHeader className="pb-3">
-            <CardTitle className="text-sm font-medium text-muted-foreground">Amount Paid</CardTitle>
+            <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-2">
+              <CheckCircle2 className="h-4 w-4" />
+              Amount Paid
+            </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold text-green-600">₹{(stats.paid / 100000).toFixed(1)}L</div>
-            <p className="text-xs text-muted-foreground mt-1">{invoices.filter((i) => i.status === "paid").length} invoices</p>
+            <div className="text-2xl font-bold text-green-600">₹{(billingStats.totalPaid / 100000).toFixed(1)}L</div>
+            <div className="mt-3">
+              <div className="flex items-center justify-between mb-1">
+                <span className="text-xs text-muted-foreground">{billingStats.paidPercentage}% collected</span>
+                <span className="text-xs font-medium">{billingStats.paidCount} paid</span>
+              </div>
+              <Progress value={billingStats.paidPercentage} className="h-2" />
+            </div>
           </CardContent>
         </Card>
-        <Card className="border-l-4 border-l-orange-500">
+
+        <Card className="border-l-4 border-l-yellow-500">
           <CardHeader className="pb-3">
-            <CardTitle className="text-sm font-medium text-muted-foreground">Pending Amount</CardTitle>
+            <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-2">
+              <Clock className="h-4 w-4" />
+              Pending Payment
+            </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold text-orange-600">₹{(stats.pending / 100000).toFixed(1)}L</div>
-            <p className="text-xs text-muted-foreground mt-1">{invoices.filter((i) => i.status !== "paid").length} invoices</p>
+            <div className="text-2xl font-bold text-yellow-600">₹{(billingStats.totalPending / 100000).toFixed(1)}L</div>
+            <p className="text-xs text-muted-foreground mt-1">Awaiting payment</p>
+          </CardContent>
+        </Card>
+
+        <Card className="border-l-4 border-l-red-500">
+          <CardHeader className="pb-3">
+            <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-2">
+              <AlertTriangle className="h-4 w-4" />
+              Overdue Invoices
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold text-red-600">₹{(billingStats.totalOverdue / 100000).toFixed(1)}L</div>
+            <p className="text-xs text-muted-foreground mt-1">{billingStats.overdueCount} invoices</p>
           </CardContent>
         </Card>
       </div>
 
       {/* Project Filter */}
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-2 px-6">
         <Filter className="h-4 w-4 text-muted-foreground" />
         <Select value={selectedProject} onValueChange={setSelectedProject}>
           <SelectTrigger className="w-64">
@@ -397,7 +503,7 @@ export function InvoicesPage() {
       </div>
 
       {/* Table */}
-      <Card>
+      <Card className="mx-6 mb-6">
         <CardContent className="p-0">
           {filteredInvoices.length === 0 ? (
             <div className="text-center py-16">
@@ -440,7 +546,7 @@ export function InvoicesPage() {
                             <Button variant="ghost" size="sm"><MoreHorizontal className="h-4 w-4" /></Button>
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="end">
-                            <DropdownMenuItem onClick={() => generatePDF(invoice)}><Download className="mr-2 h-4 w-4" />Download PDF</DropdownMenuItem>
+                            <DropdownMenuItem onClick={() => { setViewingInvoice(invoice); setViewModalOpen(true) }}><Eye className="mr-2 h-4 w-4" />View Invoice</DropdownMenuItem>
                             {invoice.status !== "sent" && (<DropdownMenuItem onClick={() => { startTransition(async () => { await updateInvoiceStatus(invoice.$id, "sent"); await mutate() }) }}><Send className="mr-2 h-4 w-4" />Mark as Sent</DropdownMenuItem>)}
                             {invoice.status !== "paid" && (<DropdownMenuItem onClick={() => { startTransition(async () => { await updateInvoiceStatus(invoice.$id, "paid"); await mutate() }) }}><DollarSign className="mr-2 h-4 w-4" />Mark as Paid</DropdownMenuItem>)}
                             <DropdownMenuItem onClick={() => handleEdit(invoice)}><FileText className="mr-2 h-4 w-4" />Edit</DropdownMenuItem>
@@ -457,6 +563,31 @@ export function InvoicesPage() {
           )}
         </CardContent>
       </Card>
+
+      {/* View Invoice Modal */}
+      <Dialog open={viewModalOpen} onOpenChange={setViewModalOpen}>
+        <DialogContent className="sm:max-w-4xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>View Invoice</DialogTitle>
+          </DialogHeader>
+          {viewingInvoice && (
+            <div className="space-y-4">
+              <InvoicePDF
+                invoice={{
+                  ...viewingInvoice,
+                  clientName: getClientName(viewingInvoice.clientId),
+                  projectName: getProjectName(viewingInvoice.projectId),
+                }}
+                default Upi="gauravramyadav@oksbi"
+              />
+              <div className="flex gap-2 justify-end pt-4">
+                <ReceiptUpload documentType="invoice" documentId={viewingInvoice.$id} buttonSize="default" onUploadSuccess={() => mutate()} />
+                <Button variant="outline" onClick={() => setViewModalOpen(false)}>Close</Button>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
 
       {/* Edit Modal */}
       <Dialog open={editModalOpen} onOpenChange={setEditModalOpen}>

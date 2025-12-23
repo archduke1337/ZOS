@@ -24,6 +24,7 @@ import { generateQuotePDF } from "@/lib/pdf-generator"
 import { QuotePreviewEditor } from "@/components/quotes/quote-preview-editor"
 import type { QuoteService } from "@/lib/appwrite/types"
 import { useToast } from "@/hooks/use-toast"
+import { ReceiptUpload } from "@/components/receipts/receipt-upload"
 import {
   Plus,
   MoreHorizontal,
@@ -607,6 +608,10 @@ export function QuotesPage() {
           client={clients.find((c) => c.$id === quotes.find((q) => q.$id === previewQuoteId)?.clientId)}
           open={previewEditorOpen}
           onOpenChange={setPreviewEditorOpen}
+          onReceiptUploaded={() => {
+            // Refresh quotes data if needed
+            mutate()
+          }}
         />
       )}
     </div>

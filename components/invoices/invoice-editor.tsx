@@ -25,6 +25,7 @@ export function InvoiceEditor({ invoice, clients, projects, onSave, onCancel, is
     issueDate: invoice.issueDate.split("T")[0],
     dueDate: invoice.dueDate.split("T")[0],
     paymentMethod: invoice.paymentMethod || "",
+    upi: (invoice as any).upi || "",
     notes: invoice.notes || "",
     items: invoice.items as InvoiceItem[],
   })
@@ -110,6 +111,7 @@ export function InvoiceEditor({ invoice, clients, projects, onSave, onCancel, is
     formDataObj.append("issueDate", formData.issueDate)
     formDataObj.append("dueDate", formData.dueDate)
     formDataObj.append("paymentMethod", formData.paymentMethod)
+    formDataObj.append("upi", (formData as any).upi || "")
     formDataObj.append("notes", formData.notes)
     formDataObj.append("subtotal", totals.subtotal.toString())
     formDataObj.append("tax", totals.tax.toString())
@@ -208,14 +210,28 @@ export function InvoiceEditor({ invoice, clients, projects, onSave, onCancel, is
             className="w-full px-3 py-2 border border-gray-300 rounded-md"
           >
             <option value="">Select Payment Method</option>
-            <option value="bank_transfer">Bank Transfer</option>
-            <option value="upi">UPI</option>
-            <option value="credit_card">Credit Card</option>
-            <option value="cash">Cash</option>
-            <option value="check">Check</option>
+            <option value="Bank Transfer">Bank Transfer</option>
+            <option value="UPI">UPI</option>
+            <option value="Credit Card">Credit Card</option>
+            <option value="Cash">Cash</option>
+            <option value="Check">Check</option>
           </select>
         </div>
       </div>
+
+      {formData.paymentMethod === "UPI" && (
+        <div className="mb-6 p-4 bg-blue-50 rounded-lg border border-blue-200">
+          <Label htmlFor="upi">UPI ID (Optional Override)</Label>
+          <Input
+            id="upi"
+            type="text"
+            placeholder="username@bankcode (e.g., user@okhdfcbank)"
+            value={(formData as any).upi}
+            onChange={(e) => handleInputChange("upi", e.target.value)}
+          />
+          <p className="text-xs text-gray-600 mt-1">Leave empty to use company default UPI ID</p>
+        </div>
+      )}
 
       <div className="mb-6">
         <Label htmlFor="notes">Notes</Label>

@@ -27,7 +27,7 @@ html.lenis body {
 
 /* Swiper pagination styling */
 .swiper-pagination-bullet {
-  background: oklch(0.55 0.25 285) !important;
+  background: rgb(139, 92, 246) !important;
   opacity: 0.3;
 }
 

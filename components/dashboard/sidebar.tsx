@@ -31,6 +31,7 @@ const navItems = [
   { name: "Quotes", href: "/quotes", icon: FileText },
   { name: "Invoices", href: "/invoices", icon: FileText },
   { name: "Expenses", href: "/expenses", icon: Receipt },
+  { name: "Receipts", href: "/receipts", icon: Receipt },
   { name: "Reports", href: "/reports", icon: BarChart3 },
   { name: "Activity Log", href: "/activity", icon: Activity },
   { name: "Profile", href: "/profile", icon: User },

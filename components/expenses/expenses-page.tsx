@@ -23,6 +23,8 @@ import { useExpenses, useProjects } from "@/hooks/use-data"
 import { createExpense, deleteExpense } from "@/lib/appwrite/data-actions"
 import { Plus, Upload, DollarSign, TrendingUp, TrendingDown, Receipt, Filter, Loader2, Trash2 } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
+import { ReceiptUpload } from "@/components/receipts/receipt-upload"
+import { ReceiptList } from "@/components/receipts/receipt-list"
 
 const categories = [
   // Development & Design
@@ -440,15 +442,18 @@ export function ExpensesPage() {
                           )}
                         </TableCell>
                         <TableCell>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            className="h-8 w-8 text-destructive hover:text-destructive"
-                            onClick={() => handleDeleteExpense(expense.$id)}
-                            disabled={isPending}
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </Button>
+                          <div className="flex items-center gap-2">
+                            <ReceiptUpload documentType="expense" documentId={expense.$id} buttonSize="sm" onUploadSuccess={() => mutate()} />
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-8 w-8 text-destructive hover:text-destructive"
+                              onClick={() => handleDeleteExpense(expense.$id)}
+                              disabled={isPending}
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </Button>
+                          </div>
                         </TableCell>
                       </TableRow>
                     ))}

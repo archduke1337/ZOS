@@ -654,17 +654,22 @@ export async function createInvoice(formData: FormData) {
     issueDate: formData.get("issueDate") as string,
     dueDate: formData.get("dueDate") as string,
     paymentMethod: formData.get("paymentMethod") as string || "",
+    upi: formData.get("upi") as string || "", // Optional override for default UPI ID
     notes: formData.get("notes") as string || "",
     relatedExpenses: expenseIds,
     relatedQuotes: quoteIds,
     createdBy: user.name,
   }
 
-  await databases.createDocument(appwriteConfig.databaseId, appwriteConfig.collections.invoices, ID.unique(), data)
-
-  await logActivity("created", data.invoiceNumber, "invoice", `New invoice created`)
-
-  revalidatePath("/invoices")
+  try {
+    await databases.createDocument(appwriteConfig.databaseId, appwriteConfig.collections.invoices, ID.unique(), data)
+    await logActivity("created", data.invoiceNumber, "invoice", `New invoice created`)
+    revalidatePath("/invoices")
+    return { success: true }
+  } catch (error) {
+    console.error("Error creating invoice:", error)
+    throw error
+  }
 }
 
 export async function getInvoices() {
@@ -786,12 +791,187 @@ export async function updateInvoice(id: string, formData: FormData) {
     issueDate: formData.get("issueDate") as string,
     dueDate: formData.get("dueDate") as string,
     paymentMethod: formData.get("paymentMethod") as string || "",
+    upi: formData.get("upi") as string || "", // Optional override for default UPI ID
     notes: formData.get("notes") as string || "",
   }
 
-  await databases.updateDocument(appwriteConfig.databaseId, appwriteConfig.collections.invoices, id, data)
+  try {
+    await databases.updateDocument(appwriteConfig.databaseId, appwriteConfig.collections.invoices, id, data)
+    await logActivity("updated", `Invoice ${formData.get("invoiceNumber")}`, "invoice", `Invoice updated`)
+    revalidatePath("/invoices")
+    return { success: true }
+  } catch (error) {
+    console.error("Error updating invoice:", error)
+    throw error
+  }
+}
 
-  await logActivity("updated", `Invoice ${formData.get("invoiceNumber")}`, "invoice", `Invoice updated`)
+// ============================================================================
+// RECEIPTS - Receipt management functions
+// ============================================================================
 
-  revalidatePath("/invoices")
+export async function getReceipts() {
+  try {
+    const { databases } = await createSessionClient()
+    const response = await databases.listDocuments(appwriteConfig.databaseId, appwriteConfig.collections.receipts, [
+      Query.orderDesc("$createdAt"),
+      Query.limit(500),
+    ])
+    return response.documents
+  } catch {
+    return []
+  }
+}
+
+export async function getReceiptsByDocument(documentType: string, documentId: string) {
+  try {
+    const { databases } = await createSessionClient()
+    const response = await databases.listDocuments(appwriteConfig.databaseId, appwriteConfig.collections.receipts, [
+      Query.equal("documentType", documentType),
+      Query.equal("documentId", documentId),
+      Query.orderDesc("$createdAt"),
+    ])
+    return response.documents
+  } catch {
+    return []
+  }
+}
+
+export async function createReceipt(fileId: string, fileName: string, fileSize: number, mimeType: string, documentType: string, documentId: string) {
+  try {
+    const user = await getLoggedInUser()
+    const { databases } = await createSessionClient()
+
+    const receipt = {
+      fileId,
+      fileName,
+      fileSize,
+      mimeType,
+      documentType,
+      documentId,
+      uploadedBy: user?.$id || "unknown",
+      uploadedAt: new Date().toISOString(),
+    }
+
+    const doc = await databases.createDocument(appwriteConfig.databaseId, appwriteConfig.collections.receipts, ID.unique(), receipt)
+    await logActivity("created", `Receipt ${fileName}`, "file", `Receipt uploaded for ${documentType}`)
+    revalidatePath("/receipts")
+    return doc
+  } catch (error) {
+    console.error("Error creating receipt record:", error)
+    throw error
+  }
+}
+
+export async function deleteReceipt(receiptId: string, fileId: string) {
+  try {
+    const { databases, storage } = await createSessionClient()
+    
+    // Delete from storage
+    await storage.deleteFile(appwriteConfig.buckets.receipts, fileId)
+    
+    // Delete receipt record from database
+    await databases.deleteDocument(appwriteConfig.databaseId, appwriteConfig.collections.receipts, receiptId)
+    
+    await logActivity("deleted", "Receipt", "file", "Receipt deleted")
+    revalidatePath("/receipts")
+    return { success: true }
+  } catch (error) {
+    console.error("Error deleting receipt:", error)
+    throw error
+  }
+}
+
+export async function linkReceiptToExpense(receiptId: string, expenseId: string) {
+  try {
+    const { databases } = await createSessionClient()
+    const expense = await databases.getDocument(appwriteConfig.databaseId, appwriteConfig.collections.expenses, expenseId)
+    
+    // Update expense with receipt ID
+    await databases.updateDocument(appwriteConfig.databaseId, appwriteConfig.collections.expenses, expenseId, {
+      receiptId,
+    })
+    
+    revalidatePath("/expenses")
+    return { success: true }
+  } catch (error) {
+    console.error("Error linking receipt to expense:", error)
+    throw error
+  }
+}
+
+export async function linkReceiptToInvoice(receiptId: string, invoiceId: string) {
+  try {
+    const { databases } = await createSessionClient()
+    const invoice = await databases.getDocument(appwriteConfig.databaseId, appwriteConfig.collections.invoices, invoiceId)
+    
+    const receiptIds = invoice.receiptIds ? JSON.parse(invoice.receiptIds) : []
+    if (!receiptIds.includes(receiptId)) {
+      receiptIds.push(receiptId)
+    }
+    
+    await databases.updateDocument(appwriteConfig.databaseId, appwriteConfig.collections.invoices, invoiceId, {
+      receiptIds: JSON.stringify(receiptIds),
+    })
+    
+    revalidatePath("/invoices")
+    return { success: true }
+  } catch (error) {
+    console.error("Error linking receipt to invoice:", error)
+    throw error
+  }
+}
+
+export async function linkReceiptToQuote(receiptId: string, quoteId: string) {
+  try {
+    const { databases } = await createSessionClient()
+    const quote = await databases.getDocument(appwriteConfig.databaseId, appwriteConfig.collections.quotes, quoteId)
+    
+    const receiptIds = quote.receiptIds ? JSON.parse(quote.receiptIds) : []
+    if (!receiptIds.includes(receiptId)) {
+      receiptIds.push(receiptId)
+    }
+    
+    await databases.updateDocument(appwriteConfig.databaseId, appwriteConfig.collections.quotes, quoteId, {
+      receiptIds: JSON.stringify(receiptIds),
+    })
+    
+    revalidatePath("/quotes")
+    return { success: true }
+  } catch (error) {
+    console.error("Error linking receipt to quote:", error)
+    throw error
+  }
+}
+
+export async function unlinkReceipt(receiptId: string, documentType: string, documentId: string) {
+  try {
+    const { databases } = await createSessionClient()
+    
+    if (documentType === "expense") {
+      await databases.updateDocument(appwriteConfig.databaseId, appwriteConfig.collections.expenses, documentId, {
+        receiptId: "",
+      })
+    } else if (documentType === "invoice") {
+      const invoice = await databases.getDocument(appwriteConfig.databaseId, appwriteConfig.collections.invoices, documentId)
+      const receiptIds = invoice.receiptIds ? JSON.parse(invoice.receiptIds) : []
+      const filtered = receiptIds.filter((id: string) => id !== receiptId)
+      await databases.updateDocument(appwriteConfig.databaseId, appwriteConfig.collections.invoices, documentId, {
+        receiptIds: JSON.stringify(filtered),
+      })
+    } else if (documentType === "quote") {
+      const quote = await databases.getDocument(appwriteConfig.databaseId, appwriteConfig.collections.quotes, quoteId)
+      const receiptIds = quote.receiptIds ? JSON.parse(quote.receiptIds) : []
+      const filtered = receiptIds.filter((id: string) => id !== receiptId)
+      await databases.updateDocument(appwriteConfig.databaseId, appwriteConfig.collections.quotes, documentId, {
+        receiptIds: JSON.stringify(filtered),
+      })
+    }
+    
+    revalidatePath("/receipts")
+    return { success: true }
+  } catch (error) {
+    console.error("Error unlinking receipt:", error)
+    throw error
+  }
 }
