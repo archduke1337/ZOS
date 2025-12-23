@@ -425,7 +425,7 @@ export async function createQuote(formData: FormData) {
     expiresAt: expiresAt.toISOString(),
   }
 
-  await databases.createDocument(appwriteConfig.databaseId, appwriteConfig.collections.quotes, ID.unique(), data)
+  const doc = await databases.createDocument(appwriteConfig.databaseId, appwriteConfig.collections.quotes, ID.unique(), data)
 
   // Get client name for activity
   const client = await databases.getDocument(
@@ -438,6 +438,8 @@ export async function createQuote(formData: FormData) {
 
   revalidatePath("/quotes")
   revalidatePath("/")
+  
+  return { success: true, quoteId: doc.$id }
 }
 
 export async function updateQuoteStatus(id: string, status: string) {

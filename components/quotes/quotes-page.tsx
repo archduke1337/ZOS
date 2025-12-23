@@ -153,15 +153,43 @@ export function QuotesPage() {
 
     startTransition(async () => {
       try {
-        await createQuote(formData)
+        const result = await createQuote(formData)
+        
+        // Upload receipt if provided
+        if (quoteReceiptFile && result?.quoteId) {
+          try {
+            const { uploadReceipt } = await import("@/lib/appwrite/storage-actions")
+            const { createReceipt, linkReceiptToQuote } = await import("@/lib/appwrite/data-actions")
+            
+            const receiptFormData = new FormData()
+            receiptFormData.append("file", quoteReceiptFile)
+            const fileId = await uploadReceipt(receiptFormData)
+            
+            if (fileId) {
+              const receipt = await createReceipt(
+                fileId,
+                quoteReceiptFile.name,
+                quoteReceiptFile.size,
+                quoteReceiptFile.type,
+                "quote",
+                result.quoteId
+              )
+              await linkReceiptToQuote(receipt.$id, result.quoteId)
+            }
+          } catch (err) {
+            console.error("Error uploading receipt:", err)
+          }
+        }
+        
         await mutate()
         setBuilderOpen(false)
         setSelectedClientId("")
         setServices(services.map((s) => ({ ...s, selected: false })))
         setCustomLines([])
+        setQuoteReceiptFile(null)
         toast({
           title: "Success",
-          description: "Quote created successfully",
+          description: quoteReceiptFile ? "Quote and receipt created successfully" : "Quote created successfully",
         })
       } catch (error) {
         toast({
@@ -355,6 +383,35 @@ export function QuotesPage() {
               <div className="flex items-center justify-between p-4 rounded-lg bg-primary/10 border border-primary/20">
                 <span className="font-semibold text-lg">Total</span>
                 <span className="font-bold text-2xl text-primary">{formatCurrency(calculateTotal())}</span>
+              </div>
+
+              {/* Receipt Upload (Optional) */}
+              <div className="grid gap-2">
+                <Label>Receipt / Supporting Document (Optional)</Label>
+                <div className="border-2 border-dashed border-border rounded-lg p-6 text-center cursor-pointer hover:border-primary/50 transition-colors relative overflow-hidden">
+                  <input
+                    type="file"
+                    accept=".pdf,.jpg,.jpeg,.png,.gif"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0]
+                      if (file) {
+                        setQuoteReceiptFile(file)
+                      }
+                    }}
+                    className="absolute inset-0 opacity-0 cursor-pointer"
+                  />
+                  {quoteReceiptFile ? (
+                    <>
+                      <p className="text-sm font-medium text-green-600">✓ {quoteReceiptFile.name}</p>
+                      <p className="text-xs text-muted-foreground">{(quoteReceiptFile.size / 1024).toFixed(2)} KB</p>
+                    </>
+                  ) : (
+                    <>
+                      <Upload className="h-6 w-6 mx-auto mb-2 text-muted-foreground" />
+                      <p className="text-sm text-muted-foreground">Click or drag to upload receipt</p>
+                    </>
+                  )}
+                </div>
               </div>
 
               {/* E-Sign Upload */}
