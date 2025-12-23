@@ -35,52 +35,123 @@ const categories = [
   "UI/UX",
   "Frontend",
   "Backend",
+  "Mobile Development",
+  "Web Development",
+  "API Development",
 
-  // Infrastructure & Software
+  // Creative & Media
+  "Video Editing",
+  "Audio Editing",
+  "Motion Graphics",
+  "Animation",
+  "Photography",
+  "Graphic Design",
+  "3D Modeling",
+  "Illustration",
+
+  // Digital Assets
+  "Domains",
+  "SSL Certificates",
+  "Stock Photos",
+  "Stock Videos",
+  "Stock Audio",
+  "Fonts & Typography",
+  "Icons & Graphics",
+  "Templates",
+
+  // Infrastructure & Hosting
   "Hosting/Server",
-  "Software Licenses",
   "Cloud Services",
-  "Tools & Plugins",
+  "CDN Services",
   "Database",
+  "Storage",
+  "Backup Services",
+  "Email Hosting",
+  "DNS Services",
 
-  // Operational
-  "Testing",
-  "QA",
-  "Infrastructure",
-  "Maintenance",
+  // Software & Tools
+  "Software Licenses",
+  "SaaS Subscriptions",
+  "Tools & Plugins",
+  "IDE & Dev Tools",
+  "Design Software",
+  "Project Management",
+  "Communication Tools",
+  "Analytics Tools",
 
   // Marketing & Advertising
   "Advertising",
+  "Google Ads",
+  "Facebook Ads",
+  "Instagram Ads",
+  "LinkedIn Ads",
   "Social Media Ads",
   "SEO",
   "Content Marketing",
   "Email Marketing",
+  "Influencer Marketing",
+  "PR & Outreach",
 
   // Human Resources
   "Freelancers",
   "Contractors",
   "Training",
   "Team Salaries",
+  "Bonus & Incentives",
+  "Recruitment",
+  "HR Services",
 
-  // Equipment & Assets
+  // QA & Testing
+  "Testing",
+  "QA",
+  "Bug Tracking",
+  "User Testing",
+  "Performance Testing",
+
+  // Equipment & Hardware
   "Equipment",
   "Hardware",
-  "Software",
-  "Licenses",
+  "Computers",
+  "Monitors",
+  "Peripherals",
+  "Camera Equipment",
+  "Audio Equipment",
 
   // Office & Overhead
   "Office Rent",
+  "Coworking Space",
   "Utilities",
   "Internet",
   "Phone",
+  "Office Supplies",
+  "Furniture",
+
+  // Legal & Compliance
+  "Legal Fees",
+  "Accounting",
+  "Insurance",
+  "Compliance",
+  "Licenses & Permits",
+  "Trademark & Copyright",
 
   // Travel & Meetings
   "Travel",
   "Accommodation",
   "Meals",
   "Meetings",
+  "Client Entertainment",
+  "Events & Conferences",
+
+  // Maintenance & Support
+  "Maintenance",
+  "Technical Support",
+  "Customer Support",
+  "Infrastructure Maintenance",
 
   // Other
+  "Bank Charges",
+  "Payment Processing",
+  "Refunds",
   "Miscellaneous",
   "Other",
 ]
