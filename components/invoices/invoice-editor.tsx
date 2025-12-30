@@ -25,7 +25,7 @@ export function InvoiceEditor({ invoice, clients, projects, onSave, onCancel, is
     issueDate: invoice.issueDate.split("T")[0],
     dueDate: invoice.dueDate.split("T")[0],
     paymentMethod: invoice.paymentMethod || "",
-    upi: (invoice as any).upi || "",
+    upi: invoice.upi || "",
     notes: invoice.notes || "",
     items: invoice.items as InvoiceItem[],
   })
@@ -111,7 +111,7 @@ export function InvoiceEditor({ invoice, clients, projects, onSave, onCancel, is
     formDataObj.append("issueDate", formData.issueDate)
     formDataObj.append("dueDate", formData.dueDate)
     formDataObj.append("paymentMethod", formData.paymentMethod)
-    formDataObj.append("upi", (formData as any).upi || "")
+    formDataObj.append("upi", formData.upi || "")
     formDataObj.append("notes", formData.notes)
     formDataObj.append("subtotal", totals.subtotal.toString())
     formDataObj.append("tax", totals.tax.toString())
@@ -226,7 +226,7 @@ export function InvoiceEditor({ invoice, clients, projects, onSave, onCancel, is
             id="upi"
             type="text"
             placeholder="username@bankcode (e.g., user@okhdfcbank)"
-            value={(formData as any).upi}
+            value={formData.upi}
             onChange={(e) => handleInputChange("upi", e.target.value)}
           />
           <p className="text-xs text-gray-600 mt-1">Leave empty to use company default UPI ID</p>
