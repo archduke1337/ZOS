@@ -669,9 +669,9 @@ export async function createInvoice(formData: FormData) {
     await logActivity("created", data.invoiceNumber, "invoice", `New invoice created`)
     revalidatePath("/invoices")
     return { success: true }
-  } catch (error) {
+  } catch (error: any) {
     console.error("Error creating invoice:", error)
-    throw error
+    return { success: false, error: error.message || "Failed to create invoice" }
   }
 }
 
@@ -803,8 +803,8 @@ export async function updateInvoice(id: string, formData: FormData) {
     await logActivity("updated", `Invoice ${formData.get("invoiceNumber")}`, "invoice", `Invoice updated`)
     revalidatePath("/invoices")
     return { success: true }
-  } catch (error) {
+  } catch (error: any) {
     console.error("Error updating invoice:", error)
-    throw error
+    return { success: false, error: error.message || "Failed to update invoice" }
   }
 }

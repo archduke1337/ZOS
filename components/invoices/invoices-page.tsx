@@ -166,6 +166,8 @@ export function InvoicesPage() {
             items: [{ description: "", quantity: 1, rate: 0 }],
           })
           toast({ title: "Success", description: "Invoice created successfully" })
+        } else {
+          toast({ title: "Error", description: result?.error || "Failed to create invoice", variant: "destructive" })
         }
       } catch (error) {
         console.error("Invoice creation error:", error)
@@ -260,6 +262,8 @@ export function InvoicesPage() {
           setEditModalOpen(false)
           setEditingInvoice(null)
           toast({ title: "Success", description: "Invoice updated successfully" })
+        } else {
+          toast({ title: "Error", description: result?.error || "Failed to update invoice", variant: "destructive" })
         }
       } catch (error) {
         console.error("Invoice update error:", error)
