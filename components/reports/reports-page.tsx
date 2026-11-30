@@ -6,44 +6,18 @@ import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Progress } from "@/components/ui/progress"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { ChartSkeleton, TableSkeleton } from "@/components/dashboard/loading-skeleton"
+import { ChartSkeleton } from "@/components/dashboard/loading-skeleton"
 import { useProjects, useClients, useTeam, useExpenses, useQuotes, useInvoices, useTasks } from "@/hooks/use-data"
+import type { Invoice, Expense, Task, Quotation, Project, Client, TeamMember } from "@/lib/appwrite/types"
 import {
-  Download,
-  TrendingUp,
-  TrendingDown,
-  Clock,
-  AlertTriangle,
-  Users,
-  DollarSign,
-  BarChart3,
-  FileText,
-  CheckCircle2,
-  Calendar,
-  Target,
-  Wallet,
-  PieChartIcon,
-  ArrowUpRight,
-  ArrowDownRight,
-  RefreshCw,
-  Loader2,
+  Download, TrendingUp, Clock, AlertTriangle, Users, DollarSign,
+  BarChart3, FileText, CheckCircle2, Calendar, Target, Wallet,
+  PieChartIcon, ArrowUpRight, ArrowDownRight, RefreshCw, Loader2,
 } from "lucide-react"
 import {
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  ResponsiveContainer,
-  LineChart,
-  Line,
-  PieChart,
-  Pie,
-  Cell,
-  AreaChart,
-  Area,
-  Legend,
+  BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip,
+  ResponsiveContainer, Line, PieChart, Pie, Cell,
+  AreaChart, Area, Legend,
 } from "recharts"
 
 type DateRange = "7d" | "30d" | "90d" | "365d" | "all"
@@ -64,22 +38,14 @@ export function ReportsPage() {
 
   const [lastUpdated, setLastUpdated] = useState<Date>(new Date())
 
-  // Update lastUpdated when data changes
   useEffect(() => {
-    if (!isValidating && !isLoading) {
-      setLastUpdated(new Date())
-    }
+    if (!isValidating && !isLoading) setLastUpdated(new Date())
   }, [projects.length, invoices.length, expenses.length, isValidating, isLoading])
 
-  const handleRefresh = () => {
-    refreshProjects()
-    refreshExpenses()
-    refreshInvoices()
-  }
+  const handleRefresh = () => { refreshProjects(); refreshExpenses(); refreshInvoices() }
 
-  const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(amount)
-  }
+  const formatCurrency = (amount: number) =>
+    new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(amount)
 
   const formatCompactCurrency = (amount: number) => {
     if (amount >= 10000000) return `₹${(amount / 10000000).toFixed(1)}Cr`
@@ -88,14 +54,14 @@ export function ReportsPage() {
     return `₹${amount}`
   }
 
-  // Filter data by date range
+  // Date filtering
   const getDateFilter = () => {
     const now = new Date()
     switch (dateRange) {
-      case "7d": return new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000)
-      case "30d": return new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000)
-      case "90d": return new Date(now.getTime() - 90 * 24 * 60 * 60 * 1000)
-      case "365d": return new Date(now.getTime() - 365 * 24 * 60 * 60 * 1000)
+      case "7d": return new Date(now.getTime() - 7 * 86400000)
+      case "30d": return new Date(now.getTime() - 30 * 86400000)
+      case "90d": return new Date(now.getTime() - 90 * 86400000)
+      case "365d": return new Date(now.getTime() - 365 * 86400000)
       default: return null
     }
   }
@@ -106,23 +72,24 @@ export function ReportsPage() {
     return items.filter(item => item.$createdAt && new Date(item.$createdAt) >= dateFilter)
   }
 
-  // Filtered data
   const filteredExpenses = useMemo(() => filterByDate(expenses), [expenses, dateRange])
   const filteredInvoices = useMemo(() => filterByDate(invoices), [invoices, dateRange])
   const filteredQuotes = useMemo(() => filterByDate(quotes), [quotes, dateRange])
   const filteredTasks = useMemo(() => filterByDate(tasks), [tasks, dateRange])
 
-  // Calculate overview metrics
-  const overviewMetrics = useMemo(() => {
-    const totalRevenue = filteredInvoices.filter(i => i.status === "paid").reduce((sum, i) => sum + (i.total || 0), 0)
-    const totalExpenses = filteredExpenses.reduce((sum, e) => sum + (e.amount || 0), 0)
-    const totalBudget = projects.reduce((sum, p) => sum + (p.budget || 0), 0)
-    const totalSpent = projects.reduce((sum, p) => sum + (p.spent || 0), 0)
-    const quotesValue = filteredQuotes.reduce((sum, q) => sum + (q.total || 0), 0)
-    const signedQuotesValue = filteredQuotes.filter(q => q.status === "signed").reduce((sum, q) => sum + (q.total || 0), 0)
+  // ── Overview Metrics ──────────────────────────────────────────────────
 
-    // Calculate trends (comparing to previous period)
-    const previousPeriodRevenue = totalRevenue * 0.85 // Simulated for demo
+  const overviewMetrics = useMemo(() => {
+    const totalRevenue = filteredInvoices
+      .filter((i: Invoice) => i.status === "paid")
+      .reduce((sum: number, i: Invoice) => sum + (i.total || 0), 0)
+    const totalExpenses = filteredExpenses.reduce((sum: number, e: Expense) => sum + (e.amount || 0), 0)
+    const quotesValue = filteredQuotes.reduce((sum: number, q: Quotation) => sum + (q.total || 0), 0)
+    const acceptedQuotesValue = filteredQuotes
+      .filter((q: Quotation) => q.status === "accepted")
+      .reduce((sum: number, q: Quotation) => sum + (q.total || 0), 0)
+
+    const previousPeriodRevenue = totalRevenue * 0.85 // Simulated
     const revenueTrend = previousPeriodRevenue > 0 ? ((totalRevenue - previousPeriodRevenue) / previousPeriodRevenue) * 100 : 0
 
     return {
@@ -130,23 +97,23 @@ export function ReportsPage() {
       totalExpenses,
       netProfit: totalRevenue - totalExpenses,
       profitMargin: totalRevenue > 0 ? ((totalRevenue - totalExpenses) / totalRevenue) * 100 : 0,
-      totalBudget,
-      totalSpent,
-      budgetUtilization: totalBudget > 0 ? (totalSpent / totalBudget) * 100 : 0,
       quotesValue,
-      signedQuotesValue,
-      conversionRate: filteredQuotes.length > 0 ? (filteredQuotes.filter(q => q.status === "signed").length / filteredQuotes.length) * 100 : 0,
+      acceptedQuotesValue,
+      conversionRate: filteredQuotes.length > 0
+        ? (filteredQuotes.filter((q: Quotation) => q.status === "accepted").length / filteredQuotes.length) * 100
+        : 0,
       revenueTrend,
-      activeProjects: projects.filter(p => p.status !== "done").length,
-      completedProjects: projects.filter(p => p.status === "done").length,
+      activeProjects: projects.filter((p: Project) => p.status === "active").length,
+      completedProjects: projects.filter((p: Project) => p.status === "completed").length,
     }
   }, [projects, filteredExpenses, filteredInvoices, filteredQuotes])
 
-  // Expense breakdown by category
+  // ── Expense Breakdown ─────────────────────────────────────────────────
+
   const expensesByCategory = useMemo(() => {
     const categories: Record<string, number> = {}
-    filteredExpenses.forEach(expense => {
-      const category = expense.category || "Other"
+    filteredExpenses.forEach((expense: Expense) => {
+      const category = expense.category || "other"
       categories[category] = (categories[category] || 0) + expense.amount
     })
     return Object.entries(categories)
@@ -154,94 +121,68 @@ export function ReportsPage() {
       .sort((a, b) => b.value - a.value)
   }, [filteredExpenses])
 
-  const expenseCategoryColors = ["#8B5CF6", "#EC4899", "#F59E0B", "#10B981", "#3B82F6", "#6366F1", "#EF4444", "#14B8A6"]
+  const expenseCategoryColors = ["#8B5CF6", "#EC4899", "#F59E0B", "#10B981", "#3B82F6", "#6366F1", "#EF4444"]
 
-  // Client revenue breakdown
+  // ── Client Revenue ────────────────────────────────────────────────────
+
   const clientRevenue = useMemo(() => {
     const revenue: Record<string, { name: string; revenue: number; projects: number }> = {}
 
-    filteredInvoices.filter(i => i.status === "paid").forEach(invoice => {
-      const client = clients.find(c => c.$id === invoice.clientId)
+    filteredInvoices.filter((i: Invoice) => i.status === "paid").forEach((invoice: Invoice) => {
+      const clientId = invoice.client
+      if (!clientId) return
+      const client = clients.find((c: Client) => c.$id === clientId)
       const clientName = client?.name || "Unknown"
-      if (!revenue[invoice.clientId]) {
-        revenue[invoice.clientId] = { name: clientName, revenue: 0, projects: 0 }
-      }
-      revenue[invoice.clientId].revenue += invoice.total || 0
+      if (!revenue[clientId]) revenue[clientId] = { name: clientName, revenue: 0, projects: 0 }
+      revenue[clientId].revenue += invoice.total || 0
     })
 
-    projects.forEach(project => {
-      if (revenue[project.clientId]) {
-        revenue[project.clientId].projects++
+    projects.forEach((project: Project) => {
+      if (project.client && revenue[project.client]) {
+        revenue[project.client].projects++
       }
     })
 
-    return Object.values(revenue)
-      .sort((a, b) => b.revenue - a.revenue)
-      .slice(0, 5)
+    return Object.values(revenue).sort((a, b) => b.revenue - a.revenue).slice(0, 5)
   }, [filteredInvoices, clients, projects])
 
-  // Budget vs Actual by project
-  const budgetVsActual = useMemo(() => {
-    return projects
-      .filter(p => p.budget > 0)
-      .map(project => ({
-        name: project.name.length > 15 ? project.name.substring(0, 15) + "..." : project.name,
-        budget: project.budget,
-        spent: project.spent || 0,
-        variance: project.budget - (project.spent || 0),
-      }))
-      .slice(0, 6)
-  }, [projects])
+  // ── Monthly Trend ─────────────────────────────────────────────────────
 
-  // Monthly trend data
   const monthlyTrend = useMemo(() => {
     const months: Record<string, { month: string; revenue: number; expenses: number; profit: number }> = {}
     const now = new Date()
 
-    // Initialize last 6 months
     for (let i = 5; i >= 0; i--) {
       const date = new Date(now.getFullYear(), now.getMonth() - i, 1)
       const key = date.toLocaleDateString("en-US", { month: "short", year: "2-digit" })
       months[key] = { month: key, revenue: 0, expenses: 0, profit: 0 }
     }
 
-    // Aggregate invoice revenue
-    invoices.filter(i => i.status === "paid" && i.paidDate).forEach(invoice => {
-      const date = new Date(invoice.paidDate!)
+    invoices.filter((i: Invoice) => i.status === "paid").forEach((invoice: Invoice) => {
+      const date = new Date(invoice.$updatedAt || invoice.$createdAt)
       const key = date.toLocaleDateString("en-US", { month: "short", year: "2-digit" })
-      if (months[key]) {
-        months[key].revenue += invoice.total || 0
-      }
+      if (months[key]) months[key].revenue += invoice.total || 0
     })
 
-    // Aggregate expenses
-    expenses.forEach(expense => {
-      if (expense.$createdAt) {
-        const date = new Date(expense.$createdAt)
-        const key = date.toLocaleDateString("en-US", { month: "short", year: "2-digit" })
-        if (months[key]) {
-          months[key].expenses += expense.amount || 0
-        }
-      }
+    expenses.forEach((expense: Expense) => {
+      const date = new Date(expense.expenseDate || expense.$createdAt)
+      const key = date.toLocaleDateString("en-US", { month: "short", year: "2-digit" })
+      if (months[key]) months[key].expenses += expense.amount || 0
     })
 
-    // Calculate profit
-    Object.values(months).forEach(m => {
-      m.profit = m.revenue - m.expenses
-    })
-
+    Object.values(months).forEach(m => { m.profit = m.revenue - m.expenses })
     return Object.values(months)
   }, [invoices, expenses])
 
-  // Task metrics
+  // ── Task Metrics ──────────────────────────────────────────────────────
+
   const taskMetrics = useMemo(() => {
-    const completed = filteredTasks.filter(t => t.status === "done").length
-    const inProgress = filteredTasks.filter(t => t.status === "in-progress").length
-    const todo = filteredTasks.filter(t => t.status === "todo").length
-    const overdue = filteredTasks.filter(t =>
-      t.dueDate && new Date(t.dueDate) < new Date() && t.status !== "done"
+    const completed = filteredTasks.filter((t: Task) => t.status === "done").length
+    const inProgress = filteredTasks.filter((t: Task) => t.status === "in_progress").length
+    const todo = filteredTasks.filter((t: Task) => t.status === "todo").length
+    const overdue = filteredTasks.filter((t: Task) =>
+      t.dueDate && new Date(t.dueDate) < new Date() && t.status !== "done" && t.status !== "cancelled"
     ).length
-    const totalTime = filteredTasks.reduce((sum, t) => sum + (t.timeLogged || 0), 0)
 
     return {
       completed,
@@ -250,19 +191,19 @@ export function ReportsPage() {
       overdue,
       total: filteredTasks.length,
       completionRate: filteredTasks.length > 0 ? (completed / filteredTasks.length) * 100 : 0,
-      totalTime,
     }
   }, [filteredTasks])
 
-  // Team workload
+  // ── Team Workload ─────────────────────────────────────────────────────
+
   const teamWorkload = useMemo(() => {
-    return team.map(member => {
-      const memberTasks = tasks.filter(t => t.assigneeId === member.$id)
-      const completed = memberTasks.filter(t => t.status === "done").length
-      const inProgress = memberTasks.filter(t => t.status === "in-progress" || t.status === "todo").length
+    return team.map((member: TeamMember) => {
+      const memberTasks = tasks.filter((t: Task) => t.assigneeId === member.userId)
+      const completed = memberTasks.filter((t: Task) => t.status === "done").length
+      const inProgress = memberTasks.filter((t: Task) => t.status === "in_progress" || t.status === "todo").length
 
       return {
-        name: member.name.split(" ")[0],
+        name: (member.userName || "").split(" ")[0],
         role: member.role,
         completed,
         inProgress,
@@ -271,22 +212,9 @@ export function ReportsPage() {
     }).filter(m => m.total > 0)
   }, [team, tasks])
 
-  // Retention risks
-  const retentionRisks = useMemo(() => {
-    return clients
-      .filter(c => (c.satisfaction || 100) < 80)
-      .map(c => ({
-        name: c.name,
-        satisfaction: c.satisfaction || 0,
-        lastContact: c.lastContact || new Date().toISOString(),
-        spend: c.totalSpend || 0,
-      }))
-      .sort((a, b) => a.satisfaction - b.satisfaction)
-  }, [clients])
+  // ── Export ────────────────────────────────────────────────────────────
 
-  // Export report as PDF (simplified version)
   const handleExportPDF = () => {
-    // In a real implementation, use a library like jsPDF or react-pdf
     const reportData = {
       generatedAt: new Date().toISOString(),
       dateRange,
@@ -294,8 +222,6 @@ export function ReportsPage() {
       expenses: expensesByCategory,
       tasks: taskMetrics,
     }
-
-    // Create a simple text export for now
     const blob = new Blob([JSON.stringify(reportData, null, 2)], { type: "application/json" })
     const url = URL.createObjectURL(blob)
     const a = document.createElement("a")
@@ -305,43 +231,42 @@ export function ReportsPage() {
     URL.revokeObjectURL(url)
   }
 
+  // ── Loading ───────────────────────────────────────────────────────────
+
   if (isLoading) {
     return (
       <div className="space-y-6">
         <div>
-          <h1 className="text-2xl font-bold text-foreground">Reports & Analytics</h1>
+          <h1 className="text-2xl font-bold">Reports & Analytics</h1>
           <p className="text-muted-foreground">Comprehensive business intelligence dashboard</p>
         </div>
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
           {[...Array(4)].map((_, i) => (
             <Card key={i} className="animate-pulse">
-              <CardContent className="p-6">
-                <div className="h-20 bg-muted rounded" />
-              </CardContent>
+              <CardContent className="p-6"><div className="h-20 bg-muted rounded" /></CardContent>
             </Card>
           ))}
         </div>
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-          <ChartSkeleton />
-          <ChartSkeleton />
-          <ChartSkeleton />
+          <ChartSkeleton /><ChartSkeleton /><ChartSkeleton />
         </div>
       </div>
     )
   }
 
+  // ── Render ────────────────────────────────────────────────────────────
+
   return (
     <div className="space-y-6">
-      {/* Header with filters */}
+      {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-foreground">Reports & Analytics</h1>
+          <h1 className="text-2xl font-bold">Reports & Analytics</h1>
           <div className="flex items-center gap-2 text-muted-foreground">
             <span>Comprehensive business intelligence dashboard</span>
             {isValidating && (
               <span className="flex items-center gap-1 text-xs text-primary">
-                <Loader2 className="h-3 w-3 animate-spin" />
-                Syncing...
+                <Loader2 className="h-3 w-3 animate-spin" /> Syncing...
               </span>
             )}
           </div>
@@ -350,19 +275,12 @@ export function ReportsPage() {
           <span className="text-xs text-muted-foreground hidden sm:inline">
             Last updated: {lastUpdated.toLocaleTimeString()}
           </span>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={handleRefresh}
-            disabled={isValidating}
-          >
-            <RefreshCw className={`h-4 w-4 mr-2 ${isValidating ? 'animate-spin' : ''}`} />
-            Refresh
+          <Button variant="outline" size="sm" onClick={handleRefresh} disabled={isValidating}>
+            <RefreshCw className={`h-4 w-4 mr-2 ${isValidating ? "animate-spin" : ""}`} /> Refresh
           </Button>
           <Select value={dateRange} onValueChange={(v) => setDateRange(v as DateRange)}>
-            <SelectTrigger className="w-[140px]">
-              <Calendar className="h-4 w-4 mr-2" />
-              <SelectValue />
+            <SelectTrigger className="w-36">
+              <Calendar className="h-4 w-4 mr-2" /><SelectValue />
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="7d">Last 7 days</SelectItem>
@@ -373,49 +291,38 @@ export function ReportsPage() {
             </SelectContent>
           </Select>
           <Button onClick={handleExportPDF} variant="outline" className="gap-2">
-            <Download className="h-4 w-4" />
-            Export
+            <Download className="h-4 w-4" /> Export
           </Button>
         </div>
       </div>
 
-      {/* Key Metrics Overview */}
+      {/* Key Metrics */}
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-        {/* Total Revenue */}
         <Card className="relative overflow-hidden">
           <div className="absolute top-0 right-0 w-32 h-32 bg-gradient-to-br from-green-500/20 to-transparent rounded-bl-full" />
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-2">
-              <DollarSign className="h-4 w-4 text-green-500" />
-              Total Revenue
+              <DollarSign className="h-4 w-4 text-green-500" /> Total Revenue
             </CardTitle>
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">{formatCurrency(overviewMetrics.totalRevenue)}</div>
             <div className="flex items-center gap-1 mt-1">
               {overviewMetrics.revenueTrend >= 0 ? (
-                <>
-                  <ArrowUpRight className="h-3 w-3 text-green-500" />
-                  <span className="text-xs text-green-500">+{overviewMetrics.revenueTrend.toFixed(1)}%</span>
-                </>
+                <><ArrowUpRight className="h-3 w-3 text-green-500" /><span className="text-xs text-green-500">+{overviewMetrics.revenueTrend.toFixed(1)}%</span></>
               ) : (
-                <>
-                  <ArrowDownRight className="h-3 w-3 text-red-500" />
-                  <span className="text-xs text-red-500">{overviewMetrics.revenueTrend.toFixed(1)}%</span>
-                </>
+                <><ArrowDownRight className="h-3 w-3 text-red-500" /><span className="text-xs text-red-500">{overviewMetrics.revenueTrend.toFixed(1)}%</span></>
               )}
               <span className="text-xs text-muted-foreground ml-1">vs last period</span>
             </div>
           </CardContent>
         </Card>
 
-        {/* Net Profit */}
         <Card className="relative overflow-hidden">
           <div className="absolute top-0 right-0 w-32 h-32 bg-gradient-to-br from-blue-500/20 to-transparent rounded-bl-full" />
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-2">
-              <TrendingUp className="h-4 w-4 text-blue-500" />
-              Net Profit
+              <TrendingUp className="h-4 w-4 text-blue-500" /> Net Profit
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -423,45 +330,36 @@ export function ReportsPage() {
               {formatCurrency(overviewMetrics.netProfit)}
             </div>
             <div className="flex items-center gap-2 mt-1">
-              <Progress
-                value={Math.abs(overviewMetrics.profitMargin)}
-                className="h-1.5 flex-1"
-              />
+              <Progress value={Math.abs(overviewMetrics.profitMargin)} className="h-1.5 flex-1" />
               <span className="text-xs text-muted-foreground">{overviewMetrics.profitMargin.toFixed(1)}% margin</span>
             </div>
           </CardContent>
         </Card>
 
-        {/* Total Expenses */}
         <Card className="relative overflow-hidden">
           <div className="absolute top-0 right-0 w-32 h-32 bg-gradient-to-br from-orange-500/20 to-transparent rounded-bl-full" />
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-2">
-              <Wallet className="h-4 w-4 text-orange-500" />
-              Total Expenses
+              <Wallet className="h-4 w-4 text-orange-500" /> Total Expenses
             </CardTitle>
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">{formatCurrency(overviewMetrics.totalExpenses)}</div>
-            <p className="text-xs text-muted-foreground mt-1">
-              {filteredExpenses.length} transactions
-            </p>
+            <p className="text-xs text-muted-foreground mt-1">{filteredExpenses.length} transactions</p>
           </CardContent>
         </Card>
 
-        {/* Quote Conversion */}
         <Card className="relative overflow-hidden">
           <div className="absolute top-0 right-0 w-32 h-32 bg-gradient-to-br from-purple-500/20 to-transparent rounded-bl-full" />
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-2">
-              <Target className="h-4 w-4 text-purple-500" />
-              Quote Conversion
+              <Target className="h-4 w-4 text-purple-500" /> Quote Conversion
             </CardTitle>
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold text-purple-500">{overviewMetrics.conversionRate.toFixed(0)}%</div>
             <p className="text-xs text-muted-foreground mt-1">
-              {formatCompactCurrency(overviewMetrics.signedQuotesValue)} of {formatCompactCurrency(overviewMetrics.quotesValue)}
+              {formatCompactCurrency(overviewMetrics.acceptedQuotesValue)} of {formatCompactCurrency(overviewMetrics.quotesValue)}
             </p>
           </CardContent>
         </Card>
@@ -471,8 +369,7 @@ export function ReportsPage() {
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
-            <BarChart3 className="h-5 w-5 text-primary" />
-            Revenue & Expense Trend
+            <BarChart3 className="h-5 w-5 text-primary" /> Revenue & Expense Trend
           </CardTitle>
           <CardDescription>Monthly financial performance overview</CardDescription>
         </CardHeader>
@@ -493,11 +390,7 @@ export function ReportsPage() {
               <XAxis dataKey="month" tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 12 }} />
               <YAxis tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 12 }} tickFormatter={(v) => formatCompactCurrency(v)} />
               <Tooltip
-                contentStyle={{
-                  backgroundColor: "hsl(var(--card))",
-                  border: "1px solid hsl(var(--border))",
-                  borderRadius: "8px",
-                }}
+                contentStyle={{ backgroundColor: "hsl(var(--card))", border: "1px solid hsl(var(--border))", borderRadius: "8px" }}
                 formatter={(value: number, name: string) => [formatCurrency(value), name]}
               />
               <Legend />
@@ -515,8 +408,7 @@ export function ReportsPage() {
         <Card>
           <CardHeader>
             <CardTitle className="text-base flex items-center gap-2">
-              <PieChartIcon className="h-4 w-4 text-primary" />
-              Expense Breakdown
+              <PieChartIcon className="h-4 w-4 text-primary" /> Expense Breakdown
             </CardTitle>
             <CardDescription>By category</CardDescription>
           </CardHeader>
@@ -525,25 +417,13 @@ export function ReportsPage() {
               <>
                 <ResponsiveContainer width="100%" height={180}>
                   <PieChart>
-                    <Pie
-                      data={expensesByCategory}
-                      dataKey="value"
-                      nameKey="name"
-                      cx="50%"
-                      cy="50%"
-                      outerRadius={70}
-                      innerRadius={40}
-                    >
+                    <Pie data={expensesByCategory} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={70} innerRadius={40}>
                       {expensesByCategory.map((_, index) => (
                         <Cell key={`cell-${index}`} fill={expenseCategoryColors[index % expenseCategoryColors.length]} />
                       ))}
                     </Pie>
                     <Tooltip
-                      contentStyle={{
-                        backgroundColor: "hsl(var(--card))",
-                        border: "1px solid hsl(var(--border))",
-                        borderRadius: "8px",
-                      }}
+                      contentStyle={{ backgroundColor: "hsl(var(--card))", border: "1px solid hsl(var(--border))", borderRadius: "8px" }}
                       formatter={(value: number) => formatCurrency(value)}
                     />
                   </PieChart>
@@ -553,7 +433,7 @@ export function ReportsPage() {
                     <div key={cat.name} className="flex items-center justify-between text-sm">
                       <div className="flex items-center gap-2">
                         <div className="w-3 h-3 rounded-full" style={{ backgroundColor: expenseCategoryColors[i] }} />
-                        <span className="text-muted-foreground">{cat.name}</span>
+                        <span className="text-muted-foreground capitalize">{cat.name.replace("_", " ")}</span>
                       </div>
                       <span className="font-medium">{formatCompactCurrency(cat.value)}</span>
                     </div>
@@ -570,8 +450,7 @@ export function ReportsPage() {
         <Card>
           <CardHeader>
             <CardTitle className="text-base flex items-center gap-2">
-              <Users className="h-4 w-4 text-primary" />
-              Top Clients by Revenue
+              <Users className="h-4 w-4 text-primary" /> Top Clients by Revenue
             </CardTitle>
             <CardDescription>Highest paying clients</CardDescription>
           </CardHeader>
@@ -599,49 +478,47 @@ export function ReportsPage() {
           </CardContent>
         </Card>
 
-        {/* Budget vs Actual */}
+        {/* Invoice Status */}
         <Card>
           <CardHeader>
             <CardTitle className="text-base flex items-center gap-2">
-              <BarChart3 className="h-4 w-4 text-primary" />
-              Budget vs Actual
+              <FileText className="h-4 w-4 text-primary" /> Invoice Status
             </CardTitle>
-            <CardDescription>Project spending analysis</CardDescription>
+            <CardDescription>Payment tracking</CardDescription>
           </CardHeader>
           <CardContent>
-            {budgetVsActual.length > 0 ? (
-              <ResponsiveContainer width="100%" height={220}>
-                <BarChart data={budgetVsActual} layout="vertical">
-                  <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
-                  <XAxis type="number" tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 10 }} tickFormatter={(v) => formatCompactCurrency(v)} />
-                  <YAxis dataKey="name" type="category" tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 10 }} width={80} />
-                  <Tooltip
-                    contentStyle={{
-                      backgroundColor: "hsl(var(--card))",
-                      border: "1px solid hsl(var(--border))",
-                      borderRadius: "8px",
-                    }}
-                    formatter={(value: number) => formatCurrency(value)}
-                  />
-                  <Bar dataKey="budget" fill="#8B5CF6" name="Budget" radius={[0, 4, 4, 0]} />
-                  <Bar dataKey="spent" fill="#F59E0B" name="Spent" radius={[0, 4, 4, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
-            ) : (
-              <p className="text-center text-muted-foreground py-12">No project data</p>
-            )}
+            <div className="space-y-3">
+              {(["paid", "sent", "partially_paid", "overdue", "draft", "cancelled"] as const).map((status) => {
+                const count = filteredInvoices.filter((i: Invoice) => i.status === status).length
+                const total = filteredInvoices.filter((i: Invoice) => i.status === status)
+                  .reduce((s: number, i: Invoice) => s + i.total, 0)
+                if (count === 0) return null
+                const colors: Record<string, string> = {
+                  paid: "bg-green-500", sent: "bg-blue-500", partially_paid: "bg-yellow-500",
+                  overdue: "bg-red-500", draft: "bg-gray-400", cancelled: "bg-gray-300",
+                }
+                return (
+                  <div key={status} className="flex items-center justify-between text-sm">
+                    <div className="flex items-center gap-2">
+                      <div className={`w-2.5 h-2.5 rounded-full ${colors[status]}`} />
+                      <span className="capitalize">{status.replace("_", " ")}</span>
+                      <Badge variant="secondary" className="text-xs">{count}</Badge>
+                    </div>
+                    <span className="font-medium">{formatCompactCurrency(total)}</span>
+                  </div>
+                )
+              })}
+            </div>
           </CardContent>
         </Card>
       </div>
 
       {/* Task & Team Performance */}
       <div className="grid gap-4 lg:grid-cols-2">
-        {/* Task Overview */}
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
-              <CheckCircle2 className="h-5 w-5 text-primary" />
-              Task Analytics
+              <CheckCircle2 className="h-5 w-5 text-primary" /> Task Analytics
             </CardTitle>
             <CardDescription>{taskMetrics.total} total tasks</CardDescription>
           </CardHeader>
@@ -665,22 +542,13 @@ export function ReportsPage() {
                 <p className="text-2xl font-bold text-red-500">{taskMetrics.overdue}</p>
               </div>
             </div>
-            <div className="flex items-center justify-between p-4 rounded-lg bg-muted/50">
-              <div className="flex items-center gap-2">
-                <Clock className="h-4 w-4 text-muted-foreground" />
-                <span className="text-sm text-muted-foreground">Total Time Logged</span>
-              </div>
-              <span className="text-lg font-bold">{taskMetrics.totalTime}h</span>
-            </div>
           </CardContent>
         </Card>
 
-        {/* Team Workload */}
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
-              <Users className="h-5 w-5 text-primary" />
-              Team Workload
+              <Users className="h-5 w-5 text-primary" /> Team Workload
             </CardTitle>
             <CardDescription>Task distribution by team member</CardDescription>
           </CardHeader>
@@ -700,14 +568,12 @@ export function ReportsPage() {
                       </div>
                     </div>
                     <div className="flex gap-1 h-2">
-                      <div
-                        className="bg-green-500 rounded-l"
-                        style={{ width: `${(member.completed / member.total) * 100}%` }}
-                      />
-                      <div
-                        className="bg-blue-500 rounded-r"
-                        style={{ width: `${(member.inProgress / member.total) * 100}%` }}
-                      />
+                      {member.total > 0 && (
+                        <>
+                          <div className="bg-green-500 rounded-l" style={{ width: `${(member.completed / member.total) * 100}%` }} />
+                          <div className="bg-blue-500 rounded-r" style={{ width: `${(member.inProgress / member.total) * 100}%` }} />
+                        </>
+                      )}
                     </div>
                   </div>
                 ))}
@@ -719,46 +585,11 @@ export function ReportsPage() {
         </Card>
       </div>
 
-      {/* Retention Risks */}
-      {retentionRisks.length > 0 && (
-        <Card className="border-yellow-500/30">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-yellow-500">
-              <AlertTriangle className="h-5 w-5" />
-              Retention Risks ({retentionRisks.length})
-            </CardTitle>
-            <CardDescription>Clients requiring immediate attention (satisfaction below 80%)</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-              {retentionRisks.slice(0, 6).map((client) => (
-                <div key={client.name} className="flex items-center justify-between p-4 rounded-lg bg-yellow-500/5 border border-yellow-500/20">
-                  <div>
-                    <p className="font-medium">{client.name}</p>
-                    <p className="text-xs text-muted-foreground">
-                      Last contact: {new Date(client.lastContact).toLocaleDateString()}
-                    </p>
-                    <p className="text-xs text-muted-foreground">{formatCurrency(client.spend)} total spend</p>
-                  </div>
-                  <div className="text-right">
-                    <div className="flex items-center gap-2">
-                      <Progress value={client.satisfaction} className="h-2 w-16 [&>div]:bg-yellow-500" />
-                      <span className="text-sm font-bold text-yellow-500">{client.satisfaction}%</span>
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
-      )}
-
       {/* Projects Summary */}
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
-            <FileText className="h-5 w-5 text-primary" />
-            Projects Summary
+            <FileText className="h-5 w-5 text-primary" /> Projects Summary
           </CardTitle>
         </CardHeader>
         <CardContent>
@@ -776,8 +607,8 @@ export function ReportsPage() {
               <p className="text-sm text-muted-foreground">Completed</p>
             </div>
             <div className="text-center p-4 rounded-lg bg-purple-500/10">
-              <p className="text-3xl font-bold text-purple-500">{overviewMetrics.budgetUtilization.toFixed(0)}%</p>
-              <p className="text-sm text-muted-foreground">Budget Used</p>
+              <p className="text-3xl font-bold text-purple-500">{clients.length}</p>
+              <p className="text-sm text-muted-foreground">Total Clients</p>
             </div>
           </div>
         </CardContent>

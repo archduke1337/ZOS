@@ -2,7 +2,7 @@
 
 import React from "react"
 import { useState, useTransition } from "react"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
@@ -26,7 +26,7 @@ import {
 } from "@/components/ui/dialog"
 import { KanbanSkeleton } from "@/components/dashboard/loading-skeleton"
 import { useTasks, useTeam, useProjects } from "@/hooks/use-data"
-import { createTask, updateTaskStatus, updateTask, deleteTask } from "@/lib/appwrite/data-actions"
+import { createTask, updateTask, deleteTask } from "@/lib/appwrite/data-actions"
 import type { Task } from "@/lib/appwrite/types"
 import { useToast } from "@/hooks/use-toast"
 import { taskSchema } from "@/lib/validations/task"
@@ -42,7 +42,6 @@ import {
   Filter,
   Eye,
   Pencil,
-  Clock,
   FolderKanban,
 } from "lucide-react"
 import {
@@ -53,16 +52,19 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 
-type TaskStatus = "todo" | "in-progress" | "review" | "done"
+type TaskStatusType = "backlog" | "todo" | "in_progress" | "in_review" | "done" | "cancelled"
 
-const statusColumns: { id: TaskStatus; title: string; color: string }[] = [
-  { id: "todo", title: "To Do", color: "bg-muted" },
-  { id: "in-progress", title: "In Progress", color: "bg-blue-500" },
-  { id: "review", title: "Review", color: "bg-yellow-500" },
+const statusColumns: { id: TaskStatusType; title: string; color: string }[] = [
+  { id: "backlog", title: "Backlog", color: "bg-muted" },
+  { id: "todo", title: "To Do", color: "bg-slate-500" },
+  { id: "in_progress", title: "In Progress", color: "bg-blue-500" },
+  { id: "in_review", title: "In Review", color: "bg-yellow-500" },
   { id: "done", title: "Done", color: "bg-green-500" },
+  { id: "cancelled", title: "Cancelled", color: "bg-red-500" },
 ]
 
-const priorityColors = {
+const priorityColors: Record<string, string> = {
+  urgent: "bg-destructive",
   high: "bg-destructive",
   medium: "bg-yellow-500",
   low: "bg-muted-foreground",
@@ -84,9 +86,12 @@ export function TasksPage() {
   const [formData, setFormData] = useState({
     projectId: "",
     name: "",
+    description: "",
     assigneeId: "",
     dueDate: "",
-    priority: "medium" as const,
+    startDate: "",
+    priority: "medium" as string,
+    estimatedHours: "",
   })
 
   // View & Edit Task States
@@ -97,14 +102,13 @@ export function TasksPage() {
   const [editFormData, setEditFormData] = useState({
     projectId: "",
     name: "",
+    description: "",
     assigneeId: "",
     dueDate: "",
-    priority: "medium" as "low" | "medium" | "high",
+    startDate: "",
+    priority: "medium" as string,
+    estimatedHours: "",
   })
-
-  // Form validation errors
-  const [formErrors, setFormErrors] = useState<Record<string, string>>({})
-  const [editFormErrors, setEditFormErrors] = useState<Record<string, string>>({})
 
   const filteredTasks = tasks.filter((task) => {
     const matchesProject = filterProject === "all" || task.projectId === filterProject
@@ -123,18 +127,16 @@ export function TasksPage() {
     e.dataTransfer.dropEffect = "move"
   }
 
-  const handleDrop = async (e: React.DragEvent, newStatus: TaskStatus) => {
+  const handleDrop = async (e: React.DragEvent, newStatus: TaskStatusType) => {
     e.preventDefault()
     if (draggedTask && draggedTask.status !== newStatus) {
       startTransition(async () => {
         try {
-          const formDataObj = new FormData()
-          formDataObj.append("status", newStatus)
-          await updateTaskStatus(draggedTask.$id, newStatus)
+          await updateTask(draggedTask.$id, { status: newStatus })
           await mutate()
           toast({
             title: "Success",
-            description: `Task moved to ${newStatus}`,
+            description: `Task moved to ${statusColumns.find((c) => c.id === newStatus)?.title}`,
           })
         } catch (error) {
           toast({
@@ -149,44 +151,41 @@ export function TasksPage() {
   }
 
   const handleCreateTask = async () => {
-    // Validate using Zod
-    const result = taskSchema.safeParse(formData)
+    const data = {
+      projectId: formData.projectId,
+      name: formData.name,
+      description: formData.description || undefined,
+      assigneeId: formData.assigneeId || undefined,
+      dueDate: formData.dueDate || undefined,
+      startDate: formData.startDate || undefined,
+      priority: formData.priority || "medium",
+      estimatedHours: formData.estimatedHours ? parseFloat(formData.estimatedHours) : undefined,
+    }
 
+    const result = taskSchema.safeParse(data)
     if (!result.success) {
-      const errors: Record<string, string> = {}
-      result.error.issues.forEach((issue) => {
-        const path = issue.path.join(".")
-        errors[path] = issue.message
-      })
-      setFormErrors(errors)
       toast({
         title: "Validation Error",
-        description: Object.values(errors)[0] || "Please check the form fields",
+        description: result.error.issues.map((i) => i.message).join(", "),
         variant: "destructive",
       })
       return
     }
 
-    setFormErrors({})
-
     startTransition(async () => {
       try {
-        const fd = new FormData()
-        fd.append("projectId", formData.projectId)
-        fd.append("name", formData.name)
-        fd.append("assigneeId", formData.assigneeId)
-        fd.append("dueDate", formData.dueDate)
-        fd.append("priority", formData.priority)
-
-        await createTask(fd)
+        await createTask(data)
         await mutate()
 
         setFormData({
           projectId: "",
           name: "",
+          description: "",
           assigneeId: "",
           dueDate: "",
+          startDate: "",
           priority: "medium",
+          estimatedHours: "",
         })
         setCreateDialogOpen(false)
 
@@ -195,10 +194,9 @@ export function TasksPage() {
           description: "Task created successfully",
         })
       } catch (error) {
-        console.error("Error creating task:", error)
         toast({
           title: "Error",
-          description: "Failed to create task",
+          description: error instanceof Error ? error.message : "Failed to create task",
           variant: "destructive",
         })
       }
@@ -210,10 +208,7 @@ export function TasksPage() {
       try {
         await deleteTask(taskId)
         await mutate()
-        toast({
-          title: "Success",
-          description: "Task deleted successfully",
-        })
+        toast({ title: "Success", description: "Task deleted successfully" })
       } catch (error) {
         toast({
           title: "Error",
@@ -224,15 +219,16 @@ export function TasksPage() {
     })
   }
 
-  const getAssigneeName = (assigneeId: string) => {
-    return team.find((m) => m.$id === assigneeId)?.name || "Unassigned"
+  const getAssigneeName = (assigneeId: string | null) => {
+    if (!assigneeId) return "Unassigned"
+    return team.find((m) => m.userId === assigneeId)?.userName || "Unassigned"
   }
 
   const getProjectName = (projectId: string) => {
     return projects.find((p) => p.$id === projectId)?.name || "Unknown"
   }
 
-  const isOverdue = (dueDate: string) => {
+  const isOverdue = (dueDate: string | null) => {
     if (!dueDate) return false
     return new Date(dueDate) < new Date()
   }
@@ -247,9 +243,12 @@ export function TasksPage() {
     setEditFormData({
       projectId: task.projectId,
       name: task.name,
+      description: task.description || "",
       assigneeId: task.assigneeId || "",
       dueDate: task.dueDate ? new Date(task.dueDate).toISOString().split("T")[0] : "",
+      startDate: task.startDate ? new Date(task.startDate).toISOString().split("T")[0] : "",
       priority: task.priority,
+      estimatedHours: task.estimatedHours ? String(task.estimatedHours) : "",
     })
     setEditModalOpen(true)
   }
@@ -257,43 +256,22 @@ export function TasksPage() {
   const handleSaveEdit = async () => {
     if (!editingTask) return
 
-    // Validate using Zod
-    const result = taskSchema.safeParse(editFormData)
-
-    if (!result.success) {
-      const errors: Record<string, string> = {}
-      result.error.issues.forEach((issue) => {
-        const path = issue.path.join(".")
-        errors[path] = issue.message
-      })
-      setEditFormErrors(errors)
-      toast({
-        title: "Validation Error",
-        description: Object.values(errors)[0] || "Please check the form fields",
-        variant: "destructive",
-      })
-      return
-    }
-
-    setEditFormErrors({})
-
     startTransition(async () => {
       try {
-        const fd = new FormData()
-        fd.append("name", editFormData.name)
-        fd.append("projectId", editFormData.projectId)
-        fd.append("assigneeId", editFormData.assigneeId)
-        fd.append("dueDate", editFormData.dueDate)
-        fd.append("priority", editFormData.priority)
-
-        await updateTask(editingTask.$id, fd)
+        await updateTask(editingTask.$id, {
+          name: editFormData.name,
+          description: editFormData.description || null,
+          projectId: editFormData.projectId,
+          assigneeId: editFormData.assigneeId || null,
+          dueDate: editFormData.dueDate || null,
+          startDate: editFormData.startDate || null,
+          priority: editFormData.priority,
+          estimatedHours: editFormData.estimatedHours ? parseFloat(editFormData.estimatedHours) : null,
+        })
         await mutate()
         setEditModalOpen(false)
         setEditingTask(null)
-        toast({
-          title: "Success",
-          description: "Task updated successfully",
-        })
+        toast({ title: "Success", description: "Task updated successfully" })
       } catch (error) {
         toast({
           title: "Error",
@@ -302,6 +280,10 @@ export function TasksPage() {
         })
       }
     })
+  }
+
+  const formatStatusLabel = (status: string) => {
+    return status.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase())
   }
 
   if (isLoading) {
@@ -330,7 +312,7 @@ export function TasksPage() {
               New Task
             </Button>
           </DialogTrigger>
-          <DialogContent className="sm:max-w-[500px]">
+          <DialogContent className="sm:max-w-[500px] max-h-[90vh] overflow-y-auto">
             <DialogHeader>
               <DialogTitle>Create New Task</DialogTitle>
               <DialogDescription>Add a new task and assign it to a team member</DialogDescription>
@@ -363,16 +345,31 @@ export function TasksPage() {
               </div>
 
               <div className="space-y-2">
+                <Label htmlFor="description">Description</Label>
+                <textarea
+                  id="description"
+                  placeholder="Task description"
+                  className="w-full px-3 py-2 border rounded-md text-sm resize-none bg-transparent"
+                  rows={2}
+                  value={formData.description}
+                  onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+                />
+              </div>
+
+              <div className="space-y-2">
                 <Label htmlFor="assignee">Assign To</Label>
-                <Select value={formData.assigneeId || "unassigned"} onValueChange={(v) => setFormData({ ...formData, assigneeId: v === "unassigned" ? "" : v })}>
+                <Select
+                  value={formData.assigneeId || "unassigned"}
+                  onValueChange={(v) => setFormData({ ...formData, assigneeId: v === "unassigned" ? "" : v })}
+                >
                   <SelectTrigger id="assignee">
                     <SelectValue placeholder="Select team member" />
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="unassigned">Unassigned</SelectItem>
                     {team.map((m) => (
-                      <SelectItem key={m.$id} value={m.$id}>
-                        {m.name} ({m.role})
+                      <SelectItem key={m.$id} value={m.userId}>
+                        {m.userName || m.userEmail} ({m.role})
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -382,7 +379,7 @@ export function TasksPage() {
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
                   <Label htmlFor="priority">Priority</Label>
-                  <Select value={formData.priority} onValueChange={(v: any) => setFormData({ ...formData, priority: v })}>
+                  <Select value={formData.priority} onValueChange={(v) => setFormData({ ...formData, priority: v })}>
                     <SelectTrigger id="priority">
                       <SelectValue />
                     </SelectTrigger>
@@ -390,8 +387,34 @@ export function TasksPage() {
                       <SelectItem value="low">Low</SelectItem>
                       <SelectItem value="medium">Medium</SelectItem>
                       <SelectItem value="high">High</SelectItem>
+                      <SelectItem value="urgent">Urgent</SelectItem>
                     </SelectContent>
                   </Select>
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="estimatedHours">Estimated Hours</Label>
+                  <Input
+                    id="estimatedHours"
+                    type="number"
+                    step="0.5"
+                    min="0"
+                    placeholder="0"
+                    value={formData.estimatedHours}
+                    onChange={(e) => setFormData({ ...formData, estimatedHours: e.target.value })}
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label htmlFor="startDate">Start Date</Label>
+                  <Input
+                    id="startDate"
+                    type="date"
+                    value={formData.startDate}
+                    onChange={(e) => setFormData({ ...formData, startDate: e.target.value })}
+                  />
                 </div>
 
                 <div className="space-y-2">
@@ -406,11 +429,7 @@ export function TasksPage() {
               </div>
 
               <div className="flex gap-2 pt-4">
-                <Button
-                  variant="outline"
-                  onClick={() => setCreateDialogOpen(false)}
-                  className="flex-1"
-                >
+                <Button variant="outline" onClick={() => setCreateDialogOpen(false)} className="flex-1">
                   Cancel
                 </Button>
                 <Button onClick={handleCreateTask} disabled={isPending} className="flex-1">
@@ -460,8 +479,8 @@ export function TasksPage() {
           <SelectContent>
             <SelectItem value="all">All Assignees</SelectItem>
             {team.map((m) => (
-              <SelectItem key={m.$id} value={m.$id}>
-                {m.name}
+              <SelectItem key={m.$id} value={m.userId}>
+                {m.userName || m.userEmail}
               </SelectItem>
             ))}
           </SelectContent>
@@ -476,27 +495,28 @@ export function TasksPage() {
             <SelectItem value="low">Low</SelectItem>
             <SelectItem value="medium">Medium</SelectItem>
             <SelectItem value="high">High</SelectItem>
+            <SelectItem value="urgent">Urgent</SelectItem>
           </SelectContent>
         </Select>
       </div>
 
       {/* Kanban Board */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 min-h-[600px]">
+      <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-6 gap-4 min-h-[600px]">
         {statusColumns.map((column) => {
           const columnTasks = filteredTasks.filter((t) => t.status === column.id)
 
           return (
             <div
               key={column.id}
-              className="flex flex-col bg-secondary/30 rounded-lg p-4"
+              className="flex flex-col bg-secondary/30 rounded-lg p-3"
               onDragOver={handleDragOver}
               onDrop={(e) => handleDrop(e, column.id)}
             >
-              <div className="flex items-center justify-between mb-4">
+              <div className="flex items-center justify-between mb-3">
                 <div className="flex items-center gap-2">
-                  <div className={`h-3 w-3 rounded-full ${column.color}`} />
-                  <h3 className="font-semibold text-foreground">{column.title}</h3>
-                  <Badge variant="secondary" className="text-xs">
+                  <div className={`h-2 w-2 rounded-full ${column.color}`} />
+                  <h3 className="font-semibold text-foreground text-xs">{column.title}</h3>
+                  <Badge variant="secondary" className="text-[10px]">
                     {columnTasks.length}
                   </Badge>
                 </div>
@@ -504,7 +524,7 @@ export function TasksPage() {
 
               <div className="flex-1 space-y-3 overflow-auto">
                 {columnTasks.length === 0 ? (
-                  <div className="flex items-center justify-center h-20 text-muted-foreground text-sm">
+                  <div className="flex items-center justify-center h-20 text-muted-foreground text-xs">
                     No tasks
                   </div>
                 ) : (
@@ -513,20 +533,21 @@ export function TasksPage() {
                       key={task.$id}
                       draggable
                       onDragStart={(e) => handleDragStart(e, task)}
-                      className={`cursor-grab active:cursor-grabbing transition-all hover:shadow-md border-border ${draggedTask?.$id === task.$id ? "opacity-50 scale-95" : ""
-                        } ${isOverdue(task.dueDate) && task.status !== "done" ? "border-destructive/50 bg-destructive/5" : ""}`}
+                      className={`cursor-grab active:cursor-grabbing transition-all hover:shadow-md border-border ${
+                        draggedTask?.$id === task.$id ? "opacity-50 scale-95" : ""
+                      } ${isOverdue(task.dueDate) && task.status !== "done" && task.status !== "cancelled" ? "border-destructive/50 bg-destructive/5" : ""}`}
                     >
                       <CardContent className="p-3 space-y-2">
                         <div className="flex items-start justify-between gap-2">
                           <div className="flex items-start gap-2 flex-1">
-                            <GripVertical className="h-3 w-3 text-muted-foreground/50 mt-0.5 flex-shrink-0" />
+                            <GripVertical className="h-3 w-3 text-muted-foreground/50 mt-0.5 shrink-0" />
                             <div className="flex-1 min-w-0">
                               <p className="text-sm font-medium text-foreground break-words">{task.name}</p>
                             </div>
                           </div>
                           <DropdownMenu>
                             <DropdownMenuTrigger asChild>
-                              <Button variant="ghost" size="icon" className="h-6 w-6 flex-shrink-0">
+                              <Button variant="ghost" size="icon" className="h-6 w-6 shrink-0">
                                 <MoreHorizontal className="h-3 w-3" />
                               </Button>
                             </DropdownMenuTrigger>
@@ -540,10 +561,7 @@ export function TasksPage() {
                                 Edit Task
                               </DropdownMenuItem>
                               <DropdownMenuSeparator />
-                              <DropdownMenuItem
-                                className="text-destructive"
-                                onClick={() => handleDeleteTask(task.$id)}
-                              >
+                              <DropdownMenuItem className="text-destructive" onClick={() => handleDeleteTask(task.$id)}>
                                 <Trash2 className="h-3 w-3 mr-2" />
                                 Delete
                               </DropdownMenuItem>
@@ -551,15 +569,15 @@ export function TasksPage() {
                           </DropdownMenu>
                         </div>
 
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-2 flex-wrap">
                           <Badge
                             variant="outline"
-                            className={`text-[10px] px-1.5 ${priorityColors[task.priority]}`}
+                            className={`text-[10px] px-1.5 ${priorityColors[task.priority] || ""}`}
                           >
                             {task.priority}
                           </Badge>
                           <Badge variant="secondary" className="text-[10px]">
-                            {getProjectName(task.projectId).substring(0, 15)}
+                            {getProjectName(task.projectId).substring(0, 12)}
                           </Badge>
                         </div>
 
@@ -568,7 +586,7 @@ export function TasksPage() {
                             <Avatar className="h-5 w-5">
                               <AvatarImage src="/placeholder.svg" />
                               <AvatarFallback className="text-[10px] bg-primary/10 text-primary">
-                                {getAssigneeName(task.assigneeId)
+                                {(getAssigneeName(task.assigneeId) || "?")
                                   .split(" ")
                                   .map((n) => n[0])
                                   .join("")}
@@ -579,13 +597,23 @@ export function TasksPage() {
                         )}
 
                         {task.dueDate && (
-                          <div className={`flex items-center gap-1 text-xs ${isOverdue(task.dueDate) && task.status !== "done" ? "text-destructive" : "text-muted-foreground"}`}>
+                          <div
+                            className={`flex items-center gap-1 text-xs ${
+                              isOverdue(task.dueDate) && task.status !== "done" && task.status !== "cancelled"
+                                ? "text-destructive"
+                                : "text-muted-foreground"
+                            }`}
+                          >
                             <Calendar className="h-3 w-3" />
                             <span>{new Date(task.dueDate).toLocaleDateString()}</span>
-                            {isOverdue(task.dueDate) && task.status !== "done" && (
+                            {isOverdue(task.dueDate) && task.status !== "done" && task.status !== "cancelled" && (
                               <AlertCircle className="h-3 w-3" />
                             )}
                           </div>
+                        )}
+
+                        {task.estimatedHours && (
+                          <div className="text-[10px] text-muted-foreground">{task.estimatedHours}h estimated</div>
                         )}
                       </CardContent>
                     </Card>
@@ -610,32 +638,17 @@ export function TasksPage() {
                 <DialogDescription>Task Details</DialogDescription>
               </DialogHeader>
               <div className="py-4 space-y-4">
-                {/* Status and Priority */}
                 <div className="flex items-center gap-2">
                   <Badge
-                    variant={
-                      viewingTask.status === "done"
-                        ? "default"
-                        : viewingTask.status === "in-progress"
-                          ? "secondary"
-                          : "outline"
-                    }
-                    className={
-                      viewingTask.status === "done"
-                        ? "bg-green-500"
-                        : viewingTask.status === "in-progress"
-                          ? "bg-blue-500"
-                          : viewingTask.status === "review"
-                            ? "bg-yellow-500"
-                            : ""
-                    }
+                    variant={viewingTask.status === "done" ? "default" : "outline"}
+                    className={viewingTask.status === "done" ? "bg-green-500" : viewingTask.status === "in_progress" ? "bg-blue-500 text-white" : ""}
                   >
-                    {viewingTask.status === "in-progress" ? "In Progress" : viewingTask.status?.charAt(0).toUpperCase() + viewingTask.status?.slice(1)}
+                    {formatStatusLabel(viewingTask.status)}
                   </Badge>
                   <Badge
                     variant="outline"
                     className={
-                      viewingTask.priority === "high"
+                      viewingTask.priority === "high" || viewingTask.priority === "urgent"
                         ? "border-destructive text-destructive"
                         : viewingTask.priority === "medium"
                           ? "border-yellow-500 text-yellow-600"
@@ -646,7 +659,13 @@ export function TasksPage() {
                   </Badge>
                 </div>
 
-                {/* Project */}
+                {viewingTask.description && (
+                  <div>
+                    <Label className="text-sm text-muted-foreground">Description</Label>
+                    <p className="mt-1">{viewingTask.description}</p>
+                  </div>
+                )}
+
                 <div>
                   <Label className="text-sm text-muted-foreground">Project</Label>
                   <p className="mt-1 font-medium flex items-center gap-2">
@@ -655,14 +674,13 @@ export function TasksPage() {
                   </p>
                 </div>
 
-                {/* Assignee */}
                 <div>
                   <Label className="text-sm text-muted-foreground">Assigned To</Label>
                   <div className="flex items-center gap-2 mt-1">
                     <Avatar className="h-6 w-6">
                       <AvatarImage src="/placeholder.svg" />
                       <AvatarFallback className="text-xs bg-primary/10 text-primary">
-                        {getAssigneeName(viewingTask.assigneeId)
+                        {(getAssigneeName(viewingTask.assigneeId) || "?")
                           .split(" ")
                           .map((n) => n[0])
                           .join("")}
@@ -672,49 +690,41 @@ export function TasksPage() {
                   </div>
                 </div>
 
-                {/* Due Date */}
-                {viewingTask.dueDate && (
-                  <div>
-                    <Label className="text-sm text-muted-foreground">Due Date</Label>
-                    <p className={`mt-1 font-medium flex items-center gap-2 ${isOverdue(viewingTask.dueDate) && viewingTask.status !== "done" ? "text-destructive" : ""}`}>
-                      <Calendar className="h-4 w-4" />
-                      {new Date(viewingTask.dueDate).toLocaleDateString("en-IN", {
-                        weekday: "long",
-                        year: "numeric",
-                        month: "long",
-                        day: "numeric",
-                      })}
-                      {isOverdue(viewingTask.dueDate) && viewingTask.status !== "done" && (
-                        <Badge variant="destructive" className="ml-2">Overdue</Badge>
-                      )}
-                    </p>
-                  </div>
-                )}
+                <div className="grid grid-cols-2 gap-4">
+                  {viewingTask.dueDate && (
+                    <div>
+                      <Label className="text-sm text-muted-foreground">Due Date</Label>
+                      <p
+                        className={`mt-1 font-medium flex items-center gap-2 ${
+                          isOverdue(viewingTask.dueDate) && viewingTask.status !== "done" ? "text-destructive" : ""
+                        }`}
+                      >
+                        <Calendar className="h-4 w-4" />
+                        {new Date(viewingTask.dueDate).toLocaleDateString("en-IN", {
+                          year: "numeric",
+                          month: "long",
+                          day: "numeric",
+                        })}
+                      </p>
+                    </div>
+                  )}
 
-                {/* Time Logged */}
-                {viewingTask.timeLogged !== undefined && viewingTask.timeLogged > 0 && (
-                  <div>
-                    <Label className="text-sm text-muted-foreground">Time Logged</Label>
-                    <p className="mt-1 font-medium flex items-center gap-2">
-                      <Clock className="h-4 w-4" />
-                      {viewingTask.timeLogged} hours
-                    </p>
-                  </div>
-                )}
+                  {viewingTask.estimatedHours && (
+                    <div>
+                      <Label className="text-sm text-muted-foreground">Estimated Hours</Label>
+                      <p className="mt-1 font-medium">{viewingTask.estimatedHours}h</p>
+                    </div>
+                  )}
+                </div>
 
-                {/* Dates */}
                 <div className="grid grid-cols-2 gap-4 text-sm text-muted-foreground border-t pt-4">
                   <div>
                     <span>Created:</span>
-                    <p className="font-medium text-foreground">
-                      {new Date(viewingTask.$createdAt).toLocaleDateString()}
-                    </p>
+                    <p className="font-medium text-foreground">{new Date(viewingTask.$createdAt).toLocaleDateString()}</p>
                   </div>
                   <div>
                     <span>Last Updated:</span>
-                    <p className="font-medium text-foreground">
-                      {new Date(viewingTask.$updatedAt).toLocaleDateString()}
-                    </p>
+                    <p className="font-medium text-foreground">{new Date(viewingTask.$updatedAt).toLocaleDateString()}</p>
                   </div>
                 </div>
               </div>
@@ -722,10 +732,12 @@ export function TasksPage() {
                 <Button variant="outline" onClick={() => setViewModalOpen(false)}>
                   Close
                 </Button>
-                <Button onClick={() => {
-                  setViewModalOpen(false)
-                  handleEditTask(viewingTask)
-                }}>
+                <Button
+                  onClick={() => {
+                    setViewModalOpen(false)
+                    handleEditTask(viewingTask)
+                  }}
+                >
                   <Pencil className="h-4 w-4 mr-2" />
                   Edit Task
                 </Button>
@@ -737,7 +749,7 @@ export function TasksPage() {
 
       {/* Edit Task Modal */}
       <Dialog open={editModalOpen} onOpenChange={setEditModalOpen}>
-        <DialogContent className="sm:max-w-[500px]">
+        <DialogContent className="sm:max-w-[500px] max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Edit Task</DialogTitle>
             <DialogDescription>Update task details</DialogDescription>
@@ -773,6 +785,17 @@ export function TasksPage() {
             </div>
 
             <div className="space-y-2">
+              <Label htmlFor="edit-description">Description</Label>
+              <textarea
+                id="edit-description"
+                className="w-full px-3 py-2 border rounded-md text-sm resize-none bg-transparent"
+                rows={2}
+                value={editFormData.description}
+                onChange={(e) => setEditFormData({ ...editFormData, description: e.target.value })}
+              />
+            </div>
+
+            <div className="space-y-2">
               <Label htmlFor="edit-assignee">Assign To</Label>
               <Select
                 value={editFormData.assigneeId || "unassigned"}
@@ -784,8 +807,8 @@ export function TasksPage() {
                 <SelectContent>
                   <SelectItem value="unassigned">Unassigned</SelectItem>
                   {team.map((m) => (
-                    <SelectItem key={m.$id} value={m.$id}>
-                      {m.name} ({m.role})
+                    <SelectItem key={m.$id} value={m.userId}>
+                      {m.userName || m.userEmail} ({m.role})
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -797,7 +820,7 @@ export function TasksPage() {
                 <Label htmlFor="edit-priority">Priority</Label>
                 <Select
                   value={editFormData.priority}
-                  onValueChange={(v: "low" | "medium" | "high") => setEditFormData({ ...editFormData, priority: v })}
+                  onValueChange={(v) => setEditFormData({ ...editFormData, priority: v })}
                 >
                   <SelectTrigger id="edit-priority">
                     <SelectValue />
@@ -806,8 +829,33 @@ export function TasksPage() {
                     <SelectItem value="low">Low</SelectItem>
                     <SelectItem value="medium">Medium</SelectItem>
                     <SelectItem value="high">High</SelectItem>
+                    <SelectItem value="urgent">Urgent</SelectItem>
                   </SelectContent>
                 </Select>
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="edit-estimatedHours">Estimated Hours</Label>
+                <Input
+                  id="edit-estimatedHours"
+                  type="number"
+                  step="0.5"
+                  min="0"
+                  value={editFormData.estimatedHours}
+                  onChange={(e) => setEditFormData({ ...editFormData, estimatedHours: e.target.value })}
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="edit-startDate">Start Date</Label>
+                <Input
+                  id="edit-startDate"
+                  type="date"
+                  value={editFormData.startDate}
+                  onChange={(e) => setEditFormData({ ...editFormData, startDate: e.target.value })}
+                />
               </div>
 
               <div className="space-y-2">

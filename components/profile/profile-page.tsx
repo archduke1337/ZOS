@@ -13,7 +13,7 @@ import { Label } from "@/components/ui/label"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
 import { Separator } from "@/components/ui/separator"
-import { useToast } from "@/components/ui/use-toast"
+import { useToast } from "@/hooks/use-toast"
 import { updateProfile, updatePassword } from "@/lib/appwrite/auth-actions"
 import { User, Mail, Lock, Loader2, CheckCircle2, Users } from "lucide-react"
 

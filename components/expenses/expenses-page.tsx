@@ -1,11 +1,10 @@
 "use client"
 
-import { useState, useTransition } from "react"
+import { useState, useTransition, useMemo } from "react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Progress } from "@/components/ui/progress"
 import { Badge } from "@/components/ui/badge"
 import { Textarea } from "@/components/ui/textarea"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuSeparator } from "@/components/ui/dropdown-menu"
@@ -20,429 +19,269 @@ import {
 } from "@/components/ui/dialog"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { TableSkeleton, ChartSkeleton } from "@/components/dashboard/loading-skeleton"
-import { useExpenses, useProjects } from "@/hooks/use-data"
+import { TableSkeleton } from "@/components/dashboard/loading-skeleton"
+import { useExpenses, useProjects, useTasks } from "@/hooks/use-data"
 import { createExpense, deleteExpense } from "@/lib/appwrite/data-actions"
-import type { Expense } from "@/lib/appwrite/types"
-import { Plus, DollarSign, TrendingUp, TrendingDown, Wallet, Filter, Loader2, Trash2, Eye, MoreHorizontal, Calendar, FolderKanban } from "lucide-react"
+import type { Expense, Project, Task } from "@/lib/appwrite/types"
 import { useToast } from "@/hooks/use-toast"
-import { expenseSchema } from "@/lib/validations/expense"
+import {
+  Plus, DollarSign, TrendingUp, Wallet, Filter,
+  Trash2, Eye, MoreHorizontal, Calendar, FolderKanban,
+} from "lucide-react"
+
+// ── Constants ─────────────────────────────────────────────────────────────
 
 const categories = [
-  // Development & Design
-  "Development",
-  "Design",
-  "UI/UX",
-  "Frontend",
-  "Backend",
-  "Mobile Development",
-  "Web Development",
-  "API Development",
+  { value: "travel", label: "Travel" },
+  { value: "software", label: "Software" },
+  { value: "hardware", label: "Hardware" },
+  { value: "contractor", label: "Contractor" },
+  { value: "marketing", label: "Marketing" },
+  { value: "office", label: "Office" },
+  { value: "other", label: "Other" },
+] as const
 
-  // Creative & Media
-  "Video Editing",
-  "Audio Editing",
-  "Motion Graphics",
-  "Animation",
-  "Photography",
-  "Graphic Design",
-  "3D Modeling",
-  "Illustration",
+function formatCurrency(amount: number) {
+  return new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(amount)
+}
 
-  // Digital Assets
-  "Domains",
-  "SSL Certificates",
-  "Stock Photos",
-  "Stock Videos",
-  "Stock Audio",
-  "Fonts & Typography",
-  "Icons & Graphics",
-  "Templates",
+// ── Form State ────────────────────────────────────────────────────────────
 
-  // Infrastructure & Hosting
-  "Hosting/Server",
-  "Cloud Services",
-  "CDN Services",
-  "Database",
-  "Storage",
-  "Backup Services",
-  "Email Hosting",
-  "DNS Services",
+interface ExpenseFormState {
+  projectId: string
+  taskId: string
+  category: string
+  amount: string
+  description: string
+  expenseDate: string
+}
 
-  // Software & Tools
-  "Software Licenses",
-  "SaaS Subscriptions",
-  "Tools & Plugins",
-  "IDE & Dev Tools",
-  "Design Software",
-  "Project Management",
-  "Communication Tools",
-  "Analytics Tools",
+const emptyForm: ExpenseFormState = {
+  projectId: "",
+  taskId: "",
+  category: "",
+  amount: "",
+  description: "",
+  expenseDate: new Date().toISOString().split("T")[0],
+}
 
-  // Marketing & Advertising
-  "Advertising",
-  "Google Ads",
-  "Facebook Ads",
-  "Instagram Ads",
-  "LinkedIn Ads",
-  "Social Media Ads",
-  "SEO",
-  "Content Marketing",
-  "Email Marketing",
-  "Influencer Marketing",
-  "PR & Outreach",
-
-  // Human Resources
-  "Freelancers",
-  "Contractors",
-  "Training",
-  "Team Salaries",
-  "Bonus & Incentives",
-  "Recruitment",
-  "HR Services",
-
-  // QA & Testing
-  "Testing",
-  "QA",
-  "Bug Tracking",
-  "User Testing",
-  "Performance Testing",
-
-  // Equipment & Hardware
-  "Equipment",
-  "Hardware",
-  "Computers",
-  "Monitors",
-  "Peripherals",
-  "Camera Equipment",
-  "Audio Equipment",
-
-  // Office & Overhead
-  "Office Rent",
-  "Coworking Space",
-  "Utilities",
-  "Internet",
-  "Phone",
-  "Office Supplies",
-  "Furniture",
-
-  // Legal & Compliance
-  "Legal Fees",
-  "Accounting",
-  "Insurance",
-  "Compliance",
-  "Licenses & Permits",
-  "Trademark & Copyright",
-
-  // Travel & Meetings
-  "Travel",
-  "Accommodation",
-  "Meals",
-  "Meetings",
-  "Client Entertainment",
-  "Events & Conferences",
-
-  // Maintenance & Support
-  "Maintenance",
-  "Technical Support",
-  "Customer Support",
-  "Infrastructure Maintenance",
-
-  // Other
-  "Bank Charges",
-  "Payment Processing",
-  "Refunds",
-  "Miscellaneous",
-  "Other",
-]
+// ── Component ─────────────────────────────────────────────────────────────
 
 export function ExpensesPage() {
   const { expenses, isLoading, mutate } = useExpenses()
   const { projects } = useProjects()
+  const { tasks } = useTasks()
   const { toast } = useToast()
 
   const [selectedProject, setSelectedProject] = useState<string>("all")
+  const [selectedCategory, setSelectedCategory] = useState<string>("all")
   const [addExpenseOpen, setAddExpenseOpen] = useState(false)
-  const [newExpenseProject, setNewExpenseProject] = useState("")
-  const [newExpenseCategory, setNewExpenseCategory] = useState("")
-  const [newExpenseDescription, setNewExpenseDescription] = useState("")
   const [viewingExpense, setViewingExpense] = useState<Expense | null>(null)
-  const [viewModalOpen, setViewModalOpen] = useState(false)
+  const [form, setForm] = useState<ExpenseFormState>({ ...emptyForm })
   const [isPending, startTransition] = useTransition()
 
-  const filteredExpenses =
-    selectedProject === "all" ? expenses : expenses.filter((e) => e.projectId === selectedProject)
+  // ── Computed ───────────────────────────────────────────────────────────
 
-  const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(
-      amount,
-    )
-  }
+  const allExpenses: Expense[] = expenses || []
 
-  const getProjectName = (projectId: string) => {
-    return projects.find((p) => p.$id === projectId)?.name || "Unknown Project"
-  }
-
-  const getProjectBudgetData = () => {
-    return projects.slice(0, 4).map((project) => {
-      const projectExpenses = expenses.filter((e) => e.projectId === project.$id)
-      const totalExpenses = projectExpenses.reduce((acc, e) => acc + e.amount, 0)
-      return {
-        id: project.$id,
-        name: project.name,
-        budget: project.budget,
-        spent: project.spent || 0,
-        expenses: totalExpenses,
-        profit: project.budget - (project.spent || 0),
-      }
+  const filteredExpenses = useMemo(() => {
+    return allExpenses.filter((e: Expense) => {
+      if (selectedProject !== "all" && e.projectId !== selectedProject) return false
+      if (selectedCategory !== "all" && e.category !== selectedCategory) return false
+      return true
     })
+  }, [allExpenses, selectedProject, selectedCategory])
+
+  const stats = useMemo(() => {
+    const total = allExpenses.reduce((s: number, e: Expense) => s + e.amount, 0)
+    const thisMonth = allExpenses
+      .filter((e: Expense) => {
+        const d = new Date(e.expenseDate || e.$createdAt)
+        const now = new Date()
+        return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear()
+      })
+      .reduce((s: number, e: Expense) => s + e.amount, 0)
+    const count = allExpenses.length
+    return { total, thisMonth, count }
+  }, [allExpenses])
+
+  const projectTasks = useMemo(() => {
+    if (!form.projectId) return []
+    return (tasks || []).filter((t: Task) => t.projectId === form.projectId)
+  }, [tasks, form.projectId])
+
+  function getProjectName(projectId: string) {
+    return (projects || []).find((p: Project) => p.$id === projectId)?.name || "Unknown"
   }
 
-  const projectBudgets = getProjectBudgetData()
+  // ── Handlers ──────────────────────────────────────────────────────────
 
-  const totalExpenses = filteredExpenses.reduce((acc, e) => acc + e.amount, 0)
-  const totalBudget =
-    selectedProject === "all"
-      ? projects.reduce((acc, p) => acc + p.budget, 0)
-      : projects.find((p) => p.$id === selectedProject)?.budget || 0
-
-  const handleAddExpense = async (formData: FormData) => {
-    // Build validation object
-    const validationData = {
-      projectId: newExpenseProject,
-      category: newExpenseCategory,
-      amount: Number(formData.get("amount")),
-    }
-
-    // Validate using Zod
-    const result = expenseSchema.safeParse(validationData)
-
-    if (!result.success) {
-      const errorMessages = result.error.issues.map(issue => issue.message).join(", ")
-      toast({
-        title: "Validation Error",
-        description: errorMessages,
-        variant: "destructive",
-      })
+  function handleAddExpense() {
+    if (!form.projectId || !form.category || !form.amount) {
+      toast({ title: "Validation Error", description: "Project, category, and amount are required", variant: "destructive" })
       return
     }
 
-    formData.set("projectId", newExpenseProject)
-    formData.set("category", newExpenseCategory)
-    formData.set("description", newExpenseDescription)
-
     startTransition(async () => {
       try {
-        await createExpense(formData)
-
-        await mutate()
+        await createExpense({
+          projectId: form.projectId,
+          taskId: form.taskId || undefined,
+          category: form.category,
+          amount: Number(form.amount),
+          description: form.description || undefined,
+          expenseDate: form.expenseDate || undefined,
+        })
+        toast({ title: "Expense added", description: `₹${Number(form.amount).toLocaleString()} expense recorded` })
         setAddExpenseOpen(false)
-        setNewExpenseProject("")
-        setNewExpenseCategory("")
-        setNewExpenseDescription("")
-        toast({
-          title: "Success",
-          description: "Expense added successfully",
-        })
-      } catch (error) {
-        toast({
-          title: "Error",
-          description: error instanceof Error ? error.message : "Failed to add expense",
-          variant: "destructive",
-        })
+        setForm({ ...emptyForm })
+        mutate()
+      } catch (err: unknown) {
+        toast({ title: "Error", description: err instanceof Error ? err.message : "Failed to add expense", variant: "destructive" })
       }
     })
   }
 
-  const handleViewExpense = (expense: Expense) => {
-    setViewingExpense(expense)
-    setViewModalOpen(true)
-  }
-
-  const handleDeleteExpense = async (id: string) => {
+  function handleDelete(id: string) {
     startTransition(async () => {
       try {
         await deleteExpense(id)
-        await mutate()
-        toast({
-          title: "Success",
-          description: "Expense deleted successfully",
-        })
-      } catch (error) {
-        toast({
-          title: "Error",
-          description: error instanceof Error ? error.message : "Failed to delete expense",
-          variant: "destructive",
-        })
+        toast({ title: "Deleted", description: "Expense removed" })
+        mutate()
+      } catch {
+        toast({ title: "Error", description: "Failed to delete expense", variant: "destructive" })
       }
     })
   }
+
+  // ── Loading ───────────────────────────────────────────────────────────
 
   if (isLoading) {
     return (
       <div className="space-y-6">
         <div>
-          <h1 className="text-2xl font-bold text-foreground">Expenses</h1>
-          <p className="text-muted-foreground">Track project expenses and profitability</p>
+          <h1 className="text-2xl font-bold">Expenses</h1>
+          <p className="text-muted-foreground">Track project expenses</p>
         </div>
-        <div className="grid gap-4 md:grid-cols-2">
-          <ChartSkeleton />
-          <ChartSkeleton />
-        </div>
-        <Card>
-          <CardContent className="p-6">
-            <TableSkeleton rows={5} />
-          </CardContent>
-        </Card>
+        <TableSkeleton />
       </div>
     )
   }
 
+  // ── Render ────────────────────────────────────────────────────────────
+
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      {/* Header */}
+      <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-foreground">Expenses</h1>
-          <p className="text-muted-foreground">Track project expenses and profitability</p>
+          <h1 className="text-2xl font-bold">Expenses</h1>
+          <p className="text-muted-foreground">
+            {allExpenses.length} expense{allExpenses.length !== 1 ? "s" : ""} recorded
+          </p>
         </div>
-        <Dialog open={addExpenseOpen} onOpenChange={setAddExpenseOpen}>
+        <Dialog open={addExpenseOpen} onOpenChange={(open) => {
+          setAddExpenseOpen(open)
+          if (!open) setForm({ ...emptyForm })
+        }}>
           <DialogTrigger asChild>
-            <Button className="bg-primary hover:bg-primary/90 text-primary-foreground">
-              <Plus className="h-4 w-4 mr-2" />
-              Add Expense
-            </Button>
+            <Button><Plus className="h-4 w-4 mr-2" /> Add Expense</Button>
           </DialogTrigger>
           <DialogContent className="sm:max-w-[500px]">
-            <form action={handleAddExpense}>
-              <DialogHeader>
-                <DialogTitle>Add Expense</DialogTitle>
-                <DialogDescription>Record a new project expense</DialogDescription>
-              </DialogHeader>
-              <div className="grid gap-4 py-4">
-                <div className="grid gap-2">
+            <DialogHeader>
+              <DialogTitle>Add Expense</DialogTitle>
+              <DialogDescription>Record a new project expense</DialogDescription>
+            </DialogHeader>
+            <div className="space-y-4">
+              {/* Project + Task */}
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2">
                   <Label>Project *</Label>
-                  <Select value={newExpenseProject} onValueChange={setNewExpenseProject}>
-                    <SelectTrigger>
-                      <SelectValue placeholder="Select project" />
-                    </SelectTrigger>
+                  <Select value={form.projectId} onValueChange={(v) => setForm({ ...form, projectId: v, taskId: "" })}>
+                    <SelectTrigger><SelectValue placeholder="Select project" /></SelectTrigger>
                     <SelectContent>
-                      {projects.map((project) => (
-                        <SelectItem key={project.$id} value={project.$id}>
-                          {project.name}
-                        </SelectItem>
+                      {(projects || []).map((p: Project) => (
+                        <SelectItem key={p.$id} value={p.$id}>{p.name}</SelectItem>
                       ))}
                     </SelectContent>
                   </Select>
                 </div>
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="grid gap-2">
-                    <Label>Amount *</Label>
-                    <div className="relative">
-                      <DollarSign className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                      <Input name="amount" type="number" step="0.01" min="0.01" placeholder="0.00" className="pl-9" required />
-                    </div>
-                  </div>
-                  <div className="grid gap-2">
-                    <Label>Category *</Label>
-                    <Select value={newExpenseCategory} onValueChange={setNewExpenseCategory}>
-                      <SelectTrigger>
-                        <SelectValue placeholder="Select" />
-                      </SelectTrigger>
-                      <SelectContent className="max-h-[200px]">
-                        {categories.map((cat) => (
-                          <SelectItem key={cat} value={cat}>
-                            {cat}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                </div>
-                <div className="grid gap-2">
-                  <Label>Description (Optional)</Label>
-                  <Textarea
-                    value={newExpenseDescription}
-                    onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => setNewExpenseDescription(e.target.value)}
-                    placeholder="Add notes about this expense..."
-                    rows={2}
-                  />
+                <div className="space-y-2">
+                  <Label>Task</Label>
+                  <Select value={form.taskId} onValueChange={(v) => setForm({ ...form, taskId: v })}>
+                    <SelectTrigger><SelectValue placeholder="Optional" /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="">None</SelectItem>
+                      {projectTasks.map((t: Task) => (
+                        <SelectItem key={t.$id} value={t.$id}>{t.name}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
               </div>
-              <DialogFooter>
-                <Button
-                  type="submit"
-                  className="bg-primary hover:bg-primary/90"
-                  disabled={isPending || !newExpenseProject || !newExpenseCategory}
-                >
-                  {isPending ? (
-                    <>
-                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                      Adding...
-                    </>
-                  ) : (
-                    "Add Expense"
-                  )}
-                </Button>
-              </DialogFooter>
-            </form>
+
+              {/* Category + Amount */}
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label>Category *</Label>
+                  <Select value={form.category} onValueChange={(v) => setForm({ ...form, category: v })}>
+                    <SelectTrigger><SelectValue placeholder="Select category" /></SelectTrigger>
+                    <SelectContent>
+                      {categories.map((cat) => (
+                        <SelectItem key={cat.value} value={cat.value}>{cat.label}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-2">
+                  <Label>Amount (₹) *</Label>
+                  <div className="relative">
+                    <DollarSign className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                    <Input
+                      type="number"
+                      min={0.01}
+                      step={0.01}
+                      value={form.amount}
+                      onChange={(e) => setForm({ ...form, amount: e.target.value })}
+                      placeholder="0.00"
+                      className="pl-9"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Date */}
+              <div className="space-y-2">
+                <Label>Expense Date</Label>
+                <Input
+                  type="date"
+                  value={form.expenseDate}
+                  onChange={(e) => setForm({ ...form, expenseDate: e.target.value })}
+                />
+              </div>
+
+              {/* Description */}
+              <div className="space-y-2">
+                <Label>Description</Label>
+                <Textarea
+                  value={form.description}
+                  onChange={(e) => setForm({ ...form, description: e.target.value })}
+                  placeholder="Notes about this expense..."
+                  rows={2}
+                />
+              </div>
+            </div>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setAddExpenseOpen(false)}>Cancel</Button>
+              <Button onClick={handleAddExpense} disabled={isPending}>
+                {isPending ? "Adding..." : "Add Expense"}
+              </Button>
+            </DialogFooter>
           </DialogContent>
         </Dialog>
       </div>
 
-      {/* Budget vs Actual Dashboard */}
-      {projectBudgets.length > 0 && (
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-          {projectBudgets.map((project) => {
-            const budgetUsed = project.budget > 0 ? ((project.spent + project.expenses) / project.budget) * 100 : 0
-            const isOverBudget = budgetUsed > 100
-
-            return (
-              <Card key={project.id} className={isOverBudget ? "border-destructive/50" : ""}>
-                <CardHeader className="pb-2">
-                  <div className="flex items-center justify-between">
-                    <CardTitle className="text-sm font-medium truncate">{project.name}</CardTitle>
-                    {isOverBudget && <TrendingDown className="h-4 w-4 text-destructive" />}
-                  </div>
-                </CardHeader>
-                <CardContent>
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between text-xs text-muted-foreground">
-                      <span>Budget: {formatCurrency(project.budget)}</span>
-                      <span className={isOverBudget ? "text-destructive" : "text-green-500"}>
-                        {Math.round(budgetUsed)}%
-                      </span>
-                    </div>
-                    <Progress
-                      value={Math.min(budgetUsed, 100)}
-                      className={`h-3 ${isOverBudget ? "[&>div]:bg-destructive" : "[&>div]:bg-primary"}`}
-                    />
-                    <div className="grid grid-cols-2 gap-2 text-xs">
-                      <div className="p-2 rounded bg-muted/50">
-                        <p className="text-muted-foreground">Spent</p>
-                        <p className="font-semibold">{formatCurrency(project.spent)}</p>
-                      </div>
-                      <div className="p-2 rounded bg-muted/50">
-                        <p className="text-muted-foreground">Expenses</p>
-                        <p className="font-semibold">{formatCurrency(project.expenses)}</p>
-                      </div>
-                    </div>
-                    <div
-                      className={`flex items-center justify-between p-2 rounded ${project.profit > 0 ? "bg-green-500/10" : "bg-destructive/10"}`}
-                    >
-                      <span className="text-xs font-medium">Profit</span>
-                      <span className={`font-bold ${project.profit > 0 ? "text-green-500" : "text-destructive"}`}>
-                        {formatCurrency(project.profit)}
-                      </span>
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
-            )
-          })}
-        </div>
-      )}
-
-      {/* Summary Cards */}
+      {/* Stats Cards */}
       <div className="grid gap-4 md:grid-cols-3">
         <Card>
           <CardContent className="p-4 flex items-center gap-4">
@@ -451,7 +290,7 @@ export function ExpensesPage() {
             </div>
             <div>
               <p className="text-sm text-muted-foreground">Total Expenses</p>
-              <p className="text-2xl font-bold">{formatCurrency(totalExpenses)}</p>
+              <p className="text-2xl font-bold">{formatCurrency(stats.total)}</p>
             </div>
           </CardContent>
         </Card>
@@ -461,31 +300,45 @@ export function ExpensesPage() {
               <TrendingUp className="h-6 w-6 text-green-500" />
             </div>
             <div>
-              <p className="text-sm text-muted-foreground">Total Budget</p>
-              <p className="text-2xl font-bold">{formatCurrency(totalBudget)}</p>
+              <p className="text-sm text-muted-foreground">This Month</p>
+              <p className="text-2xl font-bold">{formatCurrency(stats.thisMonth)}</p>
+            </div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="p-4 flex items-center gap-4">
+            <div className="h-12 w-12 rounded-lg bg-blue-500/10 flex items-center justify-center">
+              <Wallet className="h-6 w-6 text-blue-500" />
+            </div>
+            <div>
+              <p className="text-sm text-muted-foreground">Total Records</p>
+              <p className="text-2xl font-bold">{stats.count}</p>
             </div>
           </CardContent>
         </Card>
       </div>
 
-      {/* Filter */}
-      <div className="flex gap-3">
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button variant="outline" className="gap-2 bg-transparent">
-              <Filter className="h-4 w-4" />
-              {selectedProject === "all" ? "All Projects" : getProjectName(selectedProject)}
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent>
-            <DropdownMenuItem onClick={() => setSelectedProject("all")}>All Projects</DropdownMenuItem>
-            {projects.map((project) => (
-              <DropdownMenuItem key={project.$id} onClick={() => setSelectedProject(project.$id)}>
-                {project.name}
-              </DropdownMenuItem>
+      {/* Filters */}
+      <div className="flex items-center gap-3">
+        <Filter className="h-4 w-4 text-muted-foreground" />
+        <Select value={selectedProject} onValueChange={setSelectedProject}>
+          <SelectTrigger className="w-48"><SelectValue placeholder="Project" /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All Projects</SelectItem>
+            {(projects || []).map((p: Project) => (
+              <SelectItem key={p.$id} value={p.$id}>{p.name}</SelectItem>
             ))}
-          </DropdownMenuContent>
-        </DropdownMenu>
+          </SelectContent>
+        </Select>
+        <Select value={selectedCategory} onValueChange={setSelectedCategory}>
+          <SelectTrigger className="w-40"><SelectValue placeholder="Category" /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All Categories</SelectItem>
+            {categories.map((cat) => (
+              <SelectItem key={cat.value} value={cat.value}>{cat.label}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       </div>
 
       {/* Expenses Table */}
@@ -496,101 +349,62 @@ export function ExpensesPage() {
               <Wallet className="h-12 w-12 mx-auto mb-4 text-muted-foreground" />
               <h3 className="text-lg font-medium mb-2">No expenses recorded</h3>
               <p className="text-sm text-muted-foreground mb-4">Start tracking your project expenses</p>
-              <Button onClick={() => setAddExpenseOpen(true)} className="bg-primary hover:bg-primary/90">
-                <Plus className="h-4 w-4 mr-2" />
-                Add First Expense
+              <Button onClick={() => setAddExpenseOpen(true)}>
+                <Plus className="h-4 w-4 mr-2" /> Add First Expense
               </Button>
             </div>
           ) : (
-            <>
-              {/* Desktop Table */}
-              <div className="hidden md:block">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Project</TableHead>
-                      <TableHead>Category</TableHead>
-                      <TableHead>Amount</TableHead>
-                      <TableHead>Date</TableHead>
-                      <TableHead className="w-[50px]"></TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {filteredExpenses.map((expense) => (
-                      <TableRow key={expense.$id}>
-                        <TableCell className="font-medium">{getProjectName(expense.projectId)}</TableCell>
-                        <TableCell>
-                          <span className="px-2 py-1 rounded-full text-xs bg-muted">{expense.category}</span>
-                        </TableCell>
-                        <TableCell className="font-semibold">{formatCurrency(expense.amount)}</TableCell>
-                        <TableCell className="text-muted-foreground">
-                          {new Date(expense.$createdAt).toLocaleDateString()}
-                        </TableCell>
-                        <TableCell>
-                          <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                              <Button variant="ghost" size="icon" className="h-8 w-8">
-                                <MoreHorizontal className="h-4 w-4" />
-                              </Button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end">
-                              <DropdownMenuItem onClick={() => handleViewExpense(expense)}>
-                                <Eye className="h-4 w-4 mr-2" />
-                                View Details
-                              </DropdownMenuItem>
-                              <DropdownMenuSeparator />
-                              <DropdownMenuItem
-                                className="text-destructive"
-                                onClick={() => handleDeleteExpense(expense.$id)}
-                              >
-                                <Trash2 className="h-4 w-4 mr-2" />
-                                Delete
-                              </DropdownMenuItem>
-                            </DropdownMenuContent>
-                          </DropdownMenu>
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </div>
-
-              {/* Mobile Cards */}
-              <div className="md:hidden space-y-3 p-4">
-                {filteredExpenses.map((expense) => (
-                  <Card key={expense.$id}>
-                    <CardContent className="p-4">
-                      <div className="flex items-start justify-between mb-2">
-                        <div>
-                          <p className="font-medium">{getProjectName(expense.projectId)}</p>
-                          <span className="px-2 py-0.5 rounded-full text-xs bg-muted">{expense.category}</span>
-                        </div>
-                        <p className="font-bold text-lg">{formatCurrency(expense.amount)}</p>
-                      </div>
-                      <div className="flex items-center justify-between text-xs text-muted-foreground">
-                        <span>{new Date(expense.$createdAt).toLocaleDateString()}</span>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="h-6 text-destructive hover:text-destructive"
-                          onClick={() => handleDeleteExpense(expense.$id)}
-                          disabled={isPending}
-                        >
-                          <Trash2 className="h-3 w-3 mr-1" />
-                          Delete
-                        </Button>
-                      </div>
-                    </CardContent>
-                  </Card>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Project</TableHead>
+                  <TableHead>Category</TableHead>
+                  <TableHead>Description</TableHead>
+                  <TableHead className="text-right">Amount</TableHead>
+                  <TableHead>Date</TableHead>
+                  <TableHead className="w-12" />
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {filteredExpenses.map((expense: Expense) => (
+                  <TableRow key={expense.$id}>
+                    <TableCell className="font-medium">{getProjectName(expense.projectId)}</TableCell>
+                    <TableCell>
+                      <Badge variant="secondary">{expense.category}</Badge>
+                    </TableCell>
+                    <TableCell className="text-muted-foreground max-w-[200px] truncate">
+                      {expense.description || "—"}
+                    </TableCell>
+                    <TableCell className="text-right font-semibold">{formatCurrency(expense.amount)}</TableCell>
+                    <TableCell className="text-muted-foreground">
+                      {new Date(expense.expenseDate || expense.$createdAt).toLocaleDateString()}
+                    </TableCell>
+                    <TableCell>
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button variant="ghost" size="icon"><MoreHorizontal className="h-4 w-4" /></Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          <DropdownMenuItem onClick={() => setViewingExpense(expense)}>
+                            <Eye className="h-4 w-4 mr-2" /> View
+                          </DropdownMenuItem>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem className="text-destructive" onClick={() => handleDelete(expense.$id)}>
+                            <Trash2 className="h-4 w-4 mr-2" /> Delete
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </TableCell>
+                  </TableRow>
                 ))}
-              </div>
-            </>
+              </TableBody>
+            </Table>
           )}
         </CardContent>
       </Card>
 
-      {/* View Expense Modal */}
-      <Dialog open={viewModalOpen} onOpenChange={setViewModalOpen}>
+      {/* View Expense Dialog */}
+      <Dialog open={!!viewingExpense} onOpenChange={(open) => !open && setViewingExpense(null)}>
         <DialogContent className="sm:max-w-[450px]">
           {viewingExpense && (
             <>
@@ -601,64 +415,55 @@ export function ExpensesPage() {
                 </DialogTitle>
                 <DialogDescription>View expense information</DialogDescription>
               </DialogHeader>
-              <div className="py-4 space-y-4">
-                {/* Amount */}
+              <div className="space-y-4">
                 <div className="text-center p-4 bg-primary/10 rounded-lg">
                   <p className="text-sm text-muted-foreground">Amount</p>
                   <p className="text-3xl font-bold text-primary">{formatCurrency(viewingExpense.amount)}</p>
                 </div>
-
-                {/* Project */}
-                <div>
-                  <Label className="text-sm text-muted-foreground">Project</Label>
-                  <p className="mt-1 font-medium flex items-center gap-2">
-                    <FolderKanban className="h-4 w-4 text-primary" />
-                    {getProjectName(viewingExpense.projectId)}
-                  </p>
-                </div>
-
-                {/* Category */}
-                <div>
-                  <Label className="text-sm text-muted-foreground">Category</Label>
-                  <div className="mt-1">
-                    <Badge variant="secondary">{viewingExpense.category}</Badge>
+                <div className="grid grid-cols-2 gap-4 text-sm">
+                  <div>
+                    <span className="text-muted-foreground">Project</span>
+                    <p className="font-medium flex items-center gap-1 mt-1">
+                      <FolderKanban className="h-4 w-4 text-primary" />
+                      {getProjectName(viewingExpense.projectId)}
+                    </p>
+                  </div>
+                  <div>
+                    <span className="text-muted-foreground">Category</span>
+                    <p className="mt-1"><Badge variant="secondary">{viewingExpense.category}</Badge></p>
+                  </div>
+                  <div>
+                    <span className="text-muted-foreground">Date</span>
+                    <p className="font-medium flex items-center gap-1 mt-1">
+                      <Calendar className="h-4 w-4" />
+                      {new Date(viewingExpense.expenseDate || viewingExpense.$createdAt).toLocaleDateString("en-IN", {
+                        weekday: "short",
+                        year: "numeric",
+                        month: "short",
+                        day: "numeric",
+                      })}
+                    </p>
+                  </div>
+                  <div>
+                    <span className="text-muted-foreground">Added By</span>
+                    <p className="font-medium mt-1">{viewingExpense.addedBy || "System"}</p>
                   </div>
                 </div>
-
-                {/* Added By */}
-                <div>
-                  <Label className="text-sm text-muted-foreground">Added By</Label>
-                  <p className="mt-1 font-medium">{viewingExpense.addedBy || "System"}</p>
-                </div>
-
-                {/* Date */}
-                <div>
-                  <Label className="text-sm text-muted-foreground">Date</Label>
-                  <p className="mt-1 font-medium flex items-center gap-2">
-                    <Calendar className="h-4 w-4" />
-                    {new Date(viewingExpense.$createdAt).toLocaleDateString("en-IN", {
-                      weekday: "long",
-                      year: "numeric",
-                      month: "long",
-                      day: "numeric",
-                    })}
-                  </p>
-                </div>
+                {viewingExpense.description && (
+                  <div className="text-sm">
+                    <span className="text-muted-foreground">Description</span>
+                    <p className="mt-1">{viewingExpense.description}</p>
+                  </div>
+                )}
               </div>
               <DialogFooter>
-                <Button variant="outline" onClick={() => setViewModalOpen(false)}>
-                  Close
-                </Button>
+                <Button variant="outline" onClick={() => setViewingExpense(null)}>Close</Button>
                 <Button
                   variant="destructive"
-                  onClick={() => {
-                    handleDeleteExpense(viewingExpense.$id)
-                    setViewModalOpen(false)
-                  }}
+                  onClick={() => { handleDelete(viewingExpense.$id); setViewingExpense(null) }}
                   disabled={isPending}
                 >
-                  <Trash2 className="h-4 w-4 mr-2" />
-                  Delete
+                  <Trash2 className="h-4 w-4 mr-2" /> Delete
                 </Button>
               </DialogFooter>
             </>
