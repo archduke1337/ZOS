@@ -7,13 +7,20 @@ const protectedRoutes = [
   "/clients",
   "/projects",
   "/tasks",
+  "/milestones",
+  "/time-logs",
   "/team",
+  "/services",
   "/quotes",
   "/invoices",
+  "/budgets",
   "/expenses",
+  "/documents",
+  "/case-studies",
   "/reports",
   "/activity",
   "/profile",
+  "/portal",
 ]
 
 // Routes that should redirect to dashboard if authenticated
@@ -22,7 +29,7 @@ const authRoutes = ["/login", "/signup"]
 // Public routes accessible to everyone
 const publicRoutes = ["/"]
 
-export function middleware(request: NextRequest) {
+export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl
 
   // Get session cookie (check both possible names)
