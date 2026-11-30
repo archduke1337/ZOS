@@ -1,0 +1,66 @@
+"use client"
+
+import { useCallback, useRef, useState, type ReactNode } from "react"
+import { SWRConfig } from "swr"
+import { AlertTriangle, X } from "lucide-react"
+import { Button } from "@/components/ui/button"
+
+/**
+ * Surfaces data-loading failures that would otherwise look like empty data.
+ *
+ * Server actions now throw typed errors instead of returning `[]`, so SWR
+ * receives an error and no data. Without this, every failed read rendered as
+ * "nothing here yet". The banner is intentionally global and deduplicated:
+ * polling failures must not produce a toast every 30 seconds.
+ */
+
+const GENERIC_MESSAGE =
+  "We couldn't load the latest data. Check your connection and try again."
+const DEDUPE_WINDOW_MS = 60_000
+
+function readMessage(error: unknown): string {
+  if (error instanceof Error && error.message) {
+    // Next.js masks server action errors in production; don't show the digest.
+    if (/server components render/i.test(error.message)) return GENERIC_MESSAGE
+    return error.message
+  }
+  return GENERIC_MESSAGE
+}
+
+export function DataErrorProvider({ children }: { children: ReactNode }) {
+  const [message, setMessage] = useState<string | null>(null)
+  const lastReportAt = useRef(0)
+
+  const report = useCallback((error: unknown) => {
+    const now = Date.now()
+    if (now - lastReportAt.current < DEDUPE_WINDOW_MS) return
+    lastReportAt.current = now
+    setMessage(readMessage(error))
+  }, [])
+
+  return (
+    <>
+      <SWRConfig value={{ onError: report }}>{children}</SWRConfig>
+      {message && (
+        <div
+          role="alert"
+          aria-live="polite"
+          className="fixed bottom-4 right-4 z-[100] flex w-[min(24rem,calc(100vw-2rem))] items-start gap-3 rounded-lg border border-destructive/50 bg-destructive/10 p-4 text-sm text-destructive shadow-lg backdrop-blur"
+        >
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          <p className="flex-1">{message}</p>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="h-6 w-6 shrink-0 text-destructive hover:bg-destructive/10"
+            onClick={() => setMessage(null)}
+            aria-label="Dismiss error"
+          >
+            <X className="h-4 w-4" />
+          </Button>
+        </div>
+      )}
+    </>
+  )
+}

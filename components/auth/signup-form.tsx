@@ -30,6 +30,7 @@ export function SignupForm() {
     formData.append("name", data.name)
     formData.append("email", data.email)
     formData.append("password", data.password)
+    formData.append("inviteCode", data.inviteCode ?? "")
 
     const result = await signUp(formData)
 
@@ -76,6 +77,17 @@ export function SignupForm() {
               {...register("password")}
             />
             {errors.password && <p className="text-sm text-destructive">{errors.password.message}</p>}
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="inviteCode">Invite code</Label>
+            <Input
+              id="inviteCode"
+              type="text"
+              placeholder="Provided by your administrator"
+              autoComplete="off"
+              {...register("inviteCode")}
+            />
+            {errors.inviteCode && <p className="text-sm text-destructive">{errors.inviteCode.message}</p>}
           </div>
           <Button type="submit" className="w-full" disabled={isSubmitting}>
             {isSubmitting ? (

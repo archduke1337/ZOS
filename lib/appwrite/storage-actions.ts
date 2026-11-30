@@ -1,58 +1,74 @@
 "use server"
 
 import { ID } from "node-appwrite"
-import { createSessionClient } from "./server"
+import { createStaffClient } from "@/lib/auth/guards"
 import { appwriteConfig } from "./config"
 
-// Upload avatar
+const B = appwriteConfig.buckets
+const { endpoint, projectId } = appwriteConfig
+
+function buildFileUrl(bucketId: string, fileId: string, type: "preview" | "download" = "download", params = "") {
+  return `${endpoint}/storage/buckets/${bucketId}/files/${fileId}/${type}?project=${projectId}${params}`
+}
+
+// Upload avatar image
 export async function uploadAvatar(formData: FormData): Promise<string | null> {
   try {
     const file = formData.get("file") as File
     if (!file) return null
 
-    const { storage } = await createSessionClient()
-
-    const result = await storage.createFile(appwriteConfig.buckets.avatars, ID.unique(), file)
-
+    const { storage } = await createStaffClient()
+    const result = await storage.createFile(B.avatars, ID.unique(), file)
     return result.$id
   } catch {
     return null
   }
 }
 
-// Get avatar URL
+// Get avatar preview URL
 export async function getAvatarUrl(fileId: string): Promise<string | null> {
   if (!fileId) return null
-
-  try {
-    const { storage } = await createSessionClient()
-    const result = storage.getFilePreview(appwriteConfig.buckets.avatars, fileId, 200, 200)
-    return result.href
-  } catch {
-    return null
-  }
+  return buildFileUrl(B.avatars, fileId, "preview", "&width=200&height=200")
 }
 
-// Upload general file
-export async function uploadFile(formData: FormData): Promise<string | null> {
+// Upload document file
+export async function uploadDocumentFile(formData: FormData): Promise<{ fileId: string; size: number; mimeType: string } | null> {
   try {
     const file = formData.get("file") as File
     if (!file) return null
 
-    const { storage } = await createSessionClient()
+    const { storage } = await createStaffClient()
+    const result = await storage.createFile(B.documents, ID.unique(), file)
+    return { fileId: result.$id, size: result.sizeOriginal, mimeType: result.mimeType }
+  } catch {
+    return null
+  }
+}
 
-    const result = await storage.createFile(appwriteConfig.buckets.files, ID.unique(), file)
+// Upload receipt file
+export async function uploadReceipt(formData: FormData): Promise<string | null> {
+  try {
+    const file = formData.get("file") as File
+    if (!file) return null
 
+    const { storage } = await createStaffClient()
+    const result = await storage.createFile(B.receipts, ID.unique(), file)
     return result.$id
   } catch {
     return null
   }
 }
 
-// Delete file
+// Get file download URL
+export async function getFileUrl(bucketId: string, fileId: string): Promise<string | null> {
+  if (!fileId) return null
+  return buildFileUrl(bucketId, fileId, "download")
+}
+
+// Delete file from any bucket
 export async function deleteFile(bucketId: string, fileId: string): Promise<boolean> {
   try {
-    const { storage } = await createSessionClient()
+    const { storage } = await createStaffClient()
     await storage.deleteFile(bucketId, fileId)
     return true
   } catch {

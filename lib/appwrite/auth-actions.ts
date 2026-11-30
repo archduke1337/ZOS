@@ -1,6 +1,6 @@
 "use server"
 
-import { ID } from "node-appwrite"
+import { ID, Query } from "node-appwrite"
 import {
   createAdminClient,
   createSessionClient,
@@ -10,11 +10,20 @@ import {
 } from "./server"
 import { redirect } from "next/navigation"
 import { appwriteConfig } from "./config"
+import { verifySignupAllowed } from "@/lib/auth/signup-policy"
+import type { Role, UserRole, AppwriteUser } from "./types"
 
 export interface AuthResult {
   success: boolean
   error?: string
 }
+
+const DB = appwriteConfig.databaseId
+const C = appwriteConfig.collections
+
+// ============================================================================
+// SIGN UP
+// ============================================================================
 
 export async function signUp(formData: FormData): Promise<AuthResult> {
   const email = formData.get("email") as string
@@ -29,6 +38,11 @@ export async function signUp(formData: FormData): Promise<AuthResult> {
     return { success: false, error: "Password must be at least 8 characters" }
   }
 
+  const signupDecision = verifySignupAllowed(formData.get("inviteCode") as string | null)
+  if (!signupDecision.allowed) {
+    return { success: false, error: signupDecision.error }
+  }
+
   try {
     const { account } = await createAdminClient()
 
@@ -36,41 +50,41 @@ export async function signUp(formData: FormData): Promise<AuthResult> {
     const session = await account.createEmailPasswordSession(email, password)
     await setSessionCookie(session.secret)
 
-    // Automatically add user to team collection
+    // Assign default "member" role to new user
     try {
       const { databases } = await createAdminClient()
 
-      const teamMemberData = {
-        name,
-        role: "Team Member",
-        email,
-        avatarId: "",
-        userId: user.$id, // Link to user profile
-      }
+      // Find the "member" role
+      const roles = await databases.listDocuments(DB, C.roles, [
+        Query.equal("name", "member"),
+        Query.limit(1),
+      ])
 
-      await databases.createDocument(
-        appwriteConfig.databaseId,
-        appwriteConfig.collections.team,
-        ID.unique(),
-        teamMemberData
-      )
-    } catch (teamError) {
-      // Log team creation error but don't fail signup
-      console.error("Failed to create team member record:", teamError)
-      // Still return success as the account was created successfully
+      if (roles.documents.length > 0) {
+        await databases.createDocument(DB, C.userRoles, ID.unique(), {
+          userId: user.$id,
+          role: roles.documents[0].$id,
+        })
+      }
+    } catch (roleError) {
+      console.error("Failed to assign default role:", roleError)
     }
 
     return { success: true }
   } catch (error: unknown) {
-    const err = error as { message?: string; code?: number }
+    const err = error as { code?: number }
     if (err.code === 409) {
       return { success: false, error: "An account with this email already exists" }
     }
-    return { success: false, error: err.message || "Failed to create account" }
+    console.error("[auth] sign-up failed", error)
+    return { success: false, error: "We could not create your account. Please try again." }
   }
 }
 
-// Sign in existing user
+// ============================================================================
+// SIGN IN
+// ============================================================================
+
 export async function signIn(formData: FormData): Promise<AuthResult> {
   const email = formData.get("email") as string
   const password = formData.get("password") as string
@@ -88,12 +102,19 @@ export async function signIn(formData: FormData): Promise<AuthResult> {
 
     return { success: true }
   } catch (error: unknown) {
-    const err = error as { message?: string }
-    return { success: false, error: err.message || "Invalid email or password" }
+    const err = error as { code?: number }
+    if (err.code === 401) {
+      return { success: false, error: "Invalid email or password" }
+    }
+    console.error("[auth] sign-in failed", error)
+    return { success: false, error: "Unable to sign in right now. Please try again." }
   }
 }
 
-// Sign out user
+// ============================================================================
+// SIGN OUT
+// ============================================================================
+
 export async function signOut(): Promise<void> {
   try {
     const { account } = await createSessionClient()
@@ -105,36 +126,76 @@ export async function signOut(): Promise<void> {
   redirect("/login")
 }
 
-// Get current user with team data
-export async function getCurrentUser() {
+// ============================================================================
+// CURRENT USER (with role)
+// ============================================================================
+
+export async function getCurrentUser(): Promise<{
+  id: string
+  email: string
+  name: string
+  role: Role | null
+} | null> {
   const user = await getLoggedInUser()
   if (!user) return null
 
   try {
-    const { databases } = await createSessionClient()
+    const { databases } = await createAdminClient()
 
-    // Find team member record
-    const teamMembers = await databases.listDocuments(appwriteConfig.databaseId, appwriteConfig.collections.team, [])
+    // Fetch user role
+    const userRoles = await databases.listDocuments(DB, C.userRoles, [
+      Query.equal("userId", user.$id),
+      Query.limit(1),
+    ])
 
-    const teamMember = teamMembers.documents.find((doc) => doc.userId === user.$id)
+    let role: Role | null = null
+    if (userRoles.documents.length > 0) {
+      const ur = userRoles.documents[0] as unknown as UserRole
+      if (typeof ur.role === "object" && ur.role !== null) {
+        role = ur.role as unknown as Role
+      } else {
+        try {
+          role = (await databases.getDocument(DB, C.roles, ur.role)) as unknown as Role
+        } catch {
+          // Role document may not exist
+        }
+      }
+    }
 
     return {
       id: user.$id,
       email: user.email,
       name: user.name,
-      teamMember: teamMember || null,
+      role,
     }
   } catch {
     return {
       id: user.$id,
       email: user.email,
       name: user.name,
-      teamMember: null,
+      role: null,
     }
   }
 }
 
-// Update user profile
+/** Wrapper used by AuthProvider – returns raw Appwrite user for client-side context */
+export async function getCurrentUserAction(): Promise<{
+  success: boolean
+  user: Awaited<ReturnType<typeof getLoggedInUser>>
+}> {
+  try {
+    const user = await getLoggedInUser()
+    if (!user) return { success: false, user: null }
+    return { success: true, user }
+  } catch {
+    return { success: false, user: null }
+  }
+}
+
+// ============================================================================
+// PROFILE MANAGEMENT
+// ============================================================================
+
 export async function updateProfile(formData: FormData): Promise<AuthResult> {
   const name = formData.get("name") as string
 
@@ -144,43 +205,16 @@ export async function updateProfile(formData: FormData): Promise<AuthResult> {
       return { success: false, error: "User not authenticated" }
     }
 
-    // Update user account name
     const { account } = await createSessionClient()
     await account.updateName(name)
 
-    // Sync to team member record
-    try {
-      const { databases } = await createAdminClient()
-      const teamMembers = await databases.listDocuments(
-        appwriteConfig.databaseId,
-        appwriteConfig.collections.team,
-        []
-      )
-
-      // Find team member with matching userId
-      const teamMember = teamMembers.documents.find((member: any) => member.userId === user.$id)
-      
-      if (teamMember) {
-        await databases.updateDocument(
-          appwriteConfig.databaseId,
-          appwriteConfig.collections.team,
-          teamMember.$id,
-          { name }
-        )
-      }
-    } catch (teamError) {
-      // Team sync is not critical, log but don't fail
-      console.error("Failed to sync team member name:", teamError)
-    }
-
     return { success: true }
   } catch (error: unknown) {
-    const err = error as { message?: string }
-    return { success: false, error: err.message || "Failed to update profile" }
+    console.error("[auth] profile update failed", error)
+    return { success: false, error: "Unable to update your profile. Please try again." }
   }
 }
 
-// Update password
 export async function updatePassword(formData: FormData): Promise<AuthResult> {
   const currentPassword = formData.get("currentPassword") as string
   const newPassword = formData.get("newPassword") as string
@@ -194,20 +228,11 @@ export async function updatePassword(formData: FormData): Promise<AuthResult> {
     await account.updatePassword(newPassword, currentPassword)
     return { success: true }
   } catch (error: unknown) {
-    const err = error as { message?: string }
-    return { success: false, error: err.message || "Failed to update password" }
-  }
-}
-// Get current user (server action)
-export async function getCurrentUserAction() {
-  try {
-    const user = await getLoggedInUser()
-    if (!user) {
-      return { success: false, user: null }
+    const err = error as { code?: number }
+    if (err.code === 401) {
+      return { success: false, error: "Current password is incorrect" }
     }
-    return { success: true, user }
-  } catch (error) {
-    console.error("[Auth Action] Error fetching user:", error)
-    return { success: false, user: null }
+    console.error("[auth] password update failed", error)
+    return { success: false, error: "Unable to update your password. Please try again." }
   }
 }
