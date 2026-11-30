@@ -32,23 +32,30 @@ import {
 } from "lucide-react"
 
 const actionIcons: Record<string, React.ReactNode> = {
-  updated: <RefreshCw className="h-4 w-4" />,
-  added: <Receipt className="h-4 w-4" />,
-  completed: <CheckCircle2 className="h-4 w-4" />,
   created: <FileText className="h-4 w-4" />,
+  updated: <RefreshCw className="h-4 w-4" />,
+  deleted: <Receipt className="h-4 w-4" />,
+  status_changed: <CheckCircle2 className="h-4 w-4" />,
   assigned: <User className="h-4 w-4" />,
+  commented: <FileText className="h-4 w-4" />,
+  logged_time: <Clock className="h-4 w-4" />,
   uploaded: <Upload className="h-4 w-4" />,
-  logged: <Clock className="h-4 w-4" />,
 }
 
 const targetTypeColors: Record<string, string> = {
   project: "bg-primary/10 text-primary border-primary/20",
-  expense: "bg-green-500/10 text-green-500 border-green-500/20",
   task: "bg-yellow-500/10 text-yellow-500 border-yellow-500/20",
-  quote: "bg-blue-500/10 text-blue-500 border-blue-500/20",
-  file: "bg-purple-500/10 text-purple-500 border-purple-500/20",
-  time: "bg-orange-500/10 text-orange-500 border-orange-500/20",
   client: "bg-pink-500/10 text-pink-500 border-pink-500/20",
+  quotation: "bg-blue-500/10 text-blue-500 border-blue-500/20",
+  invoice: "bg-indigo-500/10 text-indigo-500 border-indigo-500/20",
+  expense: "bg-green-500/10 text-green-500 border-green-500/20",
+  document: "bg-purple-500/10 text-purple-500 border-purple-500/20",
+  time_log: "bg-orange-500/10 text-orange-500 border-orange-500/20",
+  team: "bg-cyan-500/10 text-cyan-500 border-cyan-500/20",
+  milestone: "bg-teal-500/10 text-teal-500 border-teal-500/20",
+  case_study: "bg-rose-500/10 text-rose-500 border-rose-500/20",
+  budget: "bg-emerald-500/10 text-emerald-500 border-emerald-500/20",
+  service: "bg-violet-500/10 text-violet-500 border-violet-500/20",
 }
 
 export function ActivityPage() {
@@ -61,14 +68,21 @@ export function ActivityPage() {
   const [filterProject, setFilterProject] = useState<string[]>([])
   const [filterDate, setFilterDate] = useState<string>("")
 
+  const projectNamesById = new Map(projects.map((project) => [project.$id, project.name]))
+
   const filteredActivities = activities.filter((activity) => {
     const matchesSearch =
       activity.target.toLowerCase().includes(searchQuery.toLowerCase()) ||
       activity.userName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      activity.details.toLowerCase().includes(searchQuery.toLowerCase())
+      (activity.details?.toLowerCase().includes(searchQuery.toLowerCase()) ?? false)
     const matchesUser = filterUser.length === 0 || filterUser.includes(activity.userName)
+    const matchesProject =
+      filterProject.length === 0 ||
+      filterProject.includes(activity.projectId || "") ||
+      // Legacy activities were logged before projectId existed; match by name.
+      filterProject.some((projectId) => activity.target === projectNamesById.get(projectId))
     const matchesDate = !filterDate || activity.$createdAt.startsWith(filterDate)
-    return matchesSearch && matchesUser && matchesDate
+    return matchesSearch && matchesUser && matchesProject && matchesDate
   })
 
   const formatTimestamp = (timestamp: string) => {
@@ -165,12 +179,13 @@ export function ActivityPage() {
             {teamMembers.map((member) => (
               <DropdownMenuCheckboxItem
                 key={member.$id}
-                checked={filterUser.includes(member.name)}
+                checked={filterUser.includes(member.userName || "")}
                 onCheckedChange={(checked) => {
-                  setFilterUser((prev) => (checked ? [...prev, member.name] : prev.filter((n) => n !== member.name)))
+                  const name = member.userName || ""
+                  setFilterUser((prev) => (checked ? [...prev, name] : prev.filter((n) => n !== name)))
                 }}
               >
-                {member.name}
+                {member.userName || "Unknown"}
               </DropdownMenuCheckboxItem>
             ))}
           </DropdownMenuContent>
@@ -194,10 +209,10 @@ export function ActivityPage() {
             {projects.slice(0, 6).map((project) => (
               <DropdownMenuCheckboxItem
                 key={project.$id}
-                checked={filterProject.includes(project.name)}
+                checked={filterProject.includes(project.$id)}
                 onCheckedChange={(checked) => {
                   setFilterProject((prev) =>
-                    checked ? [...prev, project.name] : prev.filter((n) => n !== project.name),
+                    checked ? [...prev, project.$id] : prev.filter((id) => id !== project.$id),
                   )
                 }}
               >
