@@ -1,810 +1,1840 @@
 "use server"
 
 import { ID, Query } from "node-appwrite"
-import { createSessionClient, createAdminClient, getLoggedInUser } from "./server"
+import { createAdminClient, getLoggedInUser } from "./server"
 import { appwriteConfig } from "./config"
 import { revalidatePath } from "next/cache"
-import type { Client, Project, Task, TeamMember, Quote, Expense, QuoteService, TaskChecklist, Activity } from "./types"
-
-/**
- * DATA ACTIONS SERVER FUNCTIONS
- * 
- * This file contains all server-side data manipulation functions for the Zocav CRM.
- * Functions are organized by data type: Clients, Projects, Tasks, Team, Quotes, Expenses, Invoices, and Activities.
- * 
- * All functions:
- * - Use createSessionClient() for user-specific queries
- * - Use createAdminClient() for admin operations
- * - Check user authentication with getLoggedInUser()
- * - Log activities for audit trail
- * - Revalidate paths to update UI cache
- */
+import type {
+  Client,
+  ClientUser,
+  Project,
+  Milestone,
+  Team,
+  TeamMember,
+  Task,
+  TaskDependency,
+  TaskComment,
+  TimeLog,
+  Budget,
+  BudgetInstallment,
+  Expense,
+  Quotation,
+  QuotationItem,
+  Invoice,
+  InvoiceItem,
+  InvoicePayment,
+  Activity,
+  Role,
+  UserRole,
+  Service,
+  Deliverable,
+  CaseStudy,
+  DocumentLink,
+  ActivityAction,
+  ActivityTargetType,
+} from "./types"
+import type { Document as AMSDocument } from "./types"
+import { createStaffClient, requireStaff, requireUser } from "@/lib/auth/guards"
+import { isNotFoundError, toActionError } from "@/lib/errors"
 
 // ============================================================================
-// CLIENTS - Client management functions
+// HELPERS
 // ============================================================================
 
-export async function getClients(): Promise<Client[]> {
+const DB = appwriteConfig.databaseId
+const C = appwriteConfig.collections
+
+
+/** Get the role record for the current user */
+export async function getUserRole(userId: string): Promise<Role | null> {
   try {
-    const { databases } = await createSessionClient()
-    const response = await databases.listDocuments(appwriteConfig.databaseId, appwriteConfig.collections.clients, [
-      Query.orderDesc("$createdAt"),
-      Query.limit(100),
+    const { databases } = await createStaffClient()
+    const userRoles = await databases.listDocuments(DB, C.userRoles, [
+      Query.equal("userId", userId),
+      Query.limit(1),
     ])
-    return response.documents as Client[]
-  } catch {
-    return []
+    if (userRoles.documents.length === 0) return null
+    const ur = userRoles.documents[0] as unknown as UserRole
+    if (typeof ur.role === "object" && ur.role !== null) return ur.role as unknown as Role
+    const role = await databases.getDocument(DB, C.roles, ur.role)
+    return role as unknown as Role
+  } catch (error) {
+    if (isNotFoundError(error)) return null
+    throw toActionError(error)
   }
 }
 
-export async function getClient(id: string): Promise<Client | null> {
-  try {
-    const { databases } = await createAdminClient()
-    const doc = await databases.getDocument(appwriteConfig.databaseId, appwriteConfig.collections.clients, id)
-    return doc as Client
-  } catch {
-    return null
-  }
+/** Check if user has one of the allowed roles */
+export async function checkRole(userId: string, allowed: string[]): Promise<boolean> {
+  const role = await getUserRole(userId)
+  if (!role) return false
+  return allowed.includes(role.name)
 }
 
-export async function createClient(formData: FormData) {
-  const user = await getLoggedInUser()
-  if (!user) {
-    throw new Error("Unauthorized")
-  }
-
-  const { databases } = await createAdminClient()
-
-  const data = {
-    name: formData.get("name") as string,
-    industry: formData.get("industry") as string,
-    description: (formData.get("description") as string) || "",
-    email: formData.get("email") as string,
-    phone: (formData.get("phone") as string) || "",
-    totalSpend: 0,
-    satisfaction: 0,
-    lastContact: new Date().toISOString(),
-    lastUpdatedBy: user.name,
-  }
-
-  await databases.createDocument(appwriteConfig.databaseId, appwriteConfig.collections.clients, ID.unique(), data)
-
-  await logActivity("created", data.name, "client", `New client added`)
-
-  revalidatePath("/clients")
-  revalidatePath("/")
+/** Standard pagination params */
+interface ListParams {
+  limit?: number
+  offset?: number
+  queries?: string[]
 }
 
-export async function updateClient(id: string, formData: FormData) {
-  const user = await getLoggedInUser()
-  if (!user) throw new Error("Unauthorized")
-
-  const { databases } = await createAdminClient()
-
-  const data = {
-    name: formData.get("name") as string,
-    industry: formData.get("industry") as string,
-    description: (formData.get("description") as string) || "",
-    email: formData.get("email") as string,
-    phone: (formData.get("phone") as string) || "",
-    satisfaction: formData.get("satisfaction") ? parseInt(formData.get("satisfaction") as string, 10) : 0,
-    lastUpdatedBy: user.name,
-  }
-
-  await databases.updateDocument(appwriteConfig.databaseId, appwriteConfig.collections.clients, id, data)
-
-  await logActivity("updated", data.name, "client", `Client information updated`)
-
-  revalidatePath("/clients")
-  revalidatePath("/")
-}
-
-export async function deleteClient(id: string) {
-  const user = await getLoggedInUser()
-  if (!user) throw new Error("Unauthorized")
-
-  const { databases } = await createAdminClient()
-
-  const client = await databases.getDocument(appwriteConfig.databaseId, appwriteConfig.collections.clients, id)
-
-  await databases.deleteDocument(appwriteConfig.databaseId, appwriteConfig.collections.clients, id)
-
-  await logActivity("deleted", client.name, "client", `Client removed`)
-
-  revalidatePath("/clients")
-  revalidatePath("/")
+function buildQueries(params?: ListParams): string[] {
+  const q: string[] = params?.queries ? [...params.queries] : []
+  q.push(Query.limit(params?.limit ?? 100))
+  if (params?.offset) q.push(Query.offset(params.offset))
+  return q
 }
 
 // ============================================================================
-// PROJECTS - Project management functions
+// ACTIVITY LOGGING
 // ============================================================================
 
-export async function getProjects(): Promise<Project[]> {
+function relationId(value: unknown): string | null {
+  if (typeof value === "string") return value || null
+  if (typeof value === "object" && value !== null) {
+    const id = (value as { $id?: unknown }).$id
+    return typeof id === "string" ? id : null
+  }
+  return null
+}
+
+/** Derive the project an activity belongs to when the caller did not supply it. */
+async function resolveActivityProjectId(
+  databases: Awaited<ReturnType<typeof createAdminClient>>["databases"],
+  targetType: ActivityTargetType,
+  targetId?: string,
+): Promise<string | null> {
+  if (!targetId) return null
+
   try {
-    const { databases } = await createAdminClient()
-    const response = await databases.listDocuments(appwriteConfig.databaseId, appwriteConfig.collections.projects, [
-      Query.orderDesc("$createdAt"),
-      Query.limit(100),
-    ])
-    return response.documents as Project[]
-  } catch {
-    return []
-  }
-}
-
-export async function getProject(id: string): Promise<Project | null> {
-  try {
-    const { databases } = await createAdminClient()
-    const doc = await databases.getDocument(appwriteConfig.databaseId, appwriteConfig.collections.projects, id)
-    return doc as Project
-  } catch {
-    return null
-  }
-}
-
-export async function createProject(formData: FormData) {
-  const user = await getLoggedInUser()
-  if (!user) throw new Error("Unauthorized")
-
-  const { databases } = await createAdminClient()
-
-  const services = formData.getAll("services") as string[]
-  const teamMemberIds = formData.getAll("teamMemberIds") as string[]
-
-  const data = {
-    name: formData.get("name") as string,
-    clientId: formData.get("clientId") as string,
-    description: formData.get("description") as string,
-    services: services,
-    teamMemberIds: teamMemberIds,
-    budget: Number.parseFloat(formData.get("budget") as string) || 0,
-    spent: 0,
-    priority: formData.get("priority") as string || "medium",
-    status: "todo",
-    deadline: formData.get("deadline") as string,
-    progress: 0,
-    lastUpdatedBy: user.name,
-  }
-
-  await databases.createDocument(appwriteConfig.databaseId, appwriteConfig.collections.projects, ID.unique(), data)
-
-  await logActivity("created", data.name, "project", `New project started`)
-
-  revalidatePath("/projects")
-  revalidatePath("/")
-}
-
-export async function updateProject(id: string, formData: FormData) {
-  const user = await getLoggedInUser()
-  if (!user) throw new Error("Unauthorized")
-
-  const { databases } = await createAdminClient()
-
-  const data: Record<string, unknown> = {
-    lastUpdatedBy: user.name,
-  }
-
-  if (formData.has("name")) data.name = formData.get("name")
-  if (formData.has("description")) data.description = formData.get("description")
-  if (formData.has("priority")) data.priority = formData.get("priority")
-  if (formData.has("status")) data.status = formData.get("status")
-  if (formData.has("progress")) data.progress = Number.parseInt(formData.get("progress") as string)
-  if (formData.has("spent")) data.spent = Number.parseFloat(formData.get("spent") as string)
-  if (formData.has("deadline")) data.deadline = formData.get("deadline")
-  if (formData.has("services")) {
-    const services = formData.getAll("services") as string[]
-    data.services = services
-  }
-  if (formData.has("teamMemberIds")) {
-    const teamMemberIds = formData.getAll("teamMemberIds") as string[]
-    data.teamMemberIds = teamMemberIds
-  }
-
-  await databases.updateDocument(appwriteConfig.databaseId, appwriteConfig.collections.projects, id, data)
-
-  const project = await databases.getDocument(appwriteConfig.databaseId, appwriteConfig.collections.projects, id)
-
-  await logActivity(
-    "updated",
-    project.name,
-    "project",
-    `Project ${data.status ? `status changed to ${data.status}` : "updated"}`,
-  )
-
-  revalidatePath("/projects")
-  revalidatePath("/")
-}
-
-export async function updateProjectStatus(id: string, status: string) {
-  const formData = new FormData()
-  formData.set("status", status)
-  return updateProject(id, formData)
-}
-
-export async function deleteProject(id: string) {
-  const user = await getLoggedInUser()
-  if (!user) throw new Error("Unauthorized")
-
-  const { databases } = await createAdminClient()
-
-  const project = await databases.getDocument(appwriteConfig.databaseId, appwriteConfig.collections.projects, id)
-
-  await databases.deleteDocument(appwriteConfig.databaseId, appwriteConfig.collections.projects, id)
-
-  await logActivity("deleted", project.name, "project", `Project removed`)
-
-  revalidatePath("/projects")
-  revalidatePath("/")
-}
-
-// ============================================================================
-// TASKS - Task management functions
-// ============================================================================
-
-export async function getTasks(): Promise<Task[]> {
-  try {
-    const { databases } = await createAdminClient()
-    const response = await databases.listDocuments(appwriteConfig.databaseId, appwriteConfig.collections.tasks, [
-      Query.orderDesc("$createdAt"),
-      Query.limit(200),
-    ])
-    return response.documents as Task[]
-  } catch {
-    return []
-  }
-}
-
-export async function getTasksByProject(projectId: string): Promise<Task[]> {
-  try {
-    const { databases } = await createAdminClient()
-    const response = await databases.listDocuments(appwriteConfig.databaseId, appwriteConfig.collections.tasks, [
-      Query.equal("projectId", projectId),
-      Query.orderDesc("$createdAt"),
-    ])
-    return response.documents as Task[]
-  } catch {
-    return []
-  }
-}
-
-export async function createTask(formData: FormData) {
-  const user = await getLoggedInUser()
-  if (!user) throw new Error("Unauthorized")
-
-  const { databases } = await createAdminClient()
-
-  const checklist: TaskChecklist[] = []
-  const checklistItems = formData.getAll("checklistItem") as string[]
-  checklistItems.forEach((item) => {
-    if (item.trim()) {
-      checklist.push({ text: item, done: false })
+    switch (targetType) {
+      case "project":
+        return targetId
+      case "task": {
+        const task = await databases.getDocument(DB, C.tasks, targetId)
+        return typeof task.projectId === "string" ? task.projectId : null
+      }
+      case "invoice": {
+        const invoice = await databases.getDocument(DB, C.invoices, targetId)
+        return typeof invoice.projectId === "string" ? invoice.projectId : null
+      }
+      case "quotation": {
+        const quotation = await databases.getDocument(DB, C.quotations, targetId)
+        return typeof quotation.projectId === "string" ? quotation.projectId : null
+      }
+      case "expense": {
+        const expense = await databases.getDocument(DB, C.expenses, targetId)
+        return typeof expense.projectId === "string" ? expense.projectId : null
+      }
+      case "milestone": {
+        const milestone = await databases.getDocument(DB, C.milestones, targetId)
+        return relationId(milestone.project)
+      }
+      case "budget": {
+        const budget = await databases.getDocument(DB, C.budgets, targetId)
+        return relationId(budget.project)
+      }
+      case "time_log": {
+        const log = await databases.getDocument(DB, C.timeLogs, targetId)
+        if (typeof log.taskId !== "string") return null
+        const task = await databases.getDocument(DB, C.tasks, log.taskId)
+        return typeof task.projectId === "string" ? task.projectId : null
+      }
+      default:
+        return null
     }
-  })
-
-  const data = {
-    projectId: formData.get("projectId") as string,
-    name: formData.get("name") as string,
-    assigneeId: (formData.get("assigneeId") as string) || "",
-    dueDate: (formData.get("dueDate") as string) || null,
-    priority: (formData.get("priority") as string) || "medium",
-    status: "todo",
-    checklist: JSON.stringify(checklist),
-    timeLogged: 0,
-    comments: 0,
-  }
-
-  await databases.createDocument(appwriteConfig.databaseId, appwriteConfig.collections.tasks, ID.unique(), data)
-
-  await logActivity("created", data.name, "task", `New task added`)
-
-  revalidatePath("/projects")
-  revalidatePath("/team")
-}
-
-export async function updateTask(id: string, formData: FormData) {
-  const { databases } = await createAdminClient()
-
-  const data: Record<string, unknown> = {}
-
-  if (formData.has("name")) data.name = formData.get("name")
-  if (formData.has("status")) data.status = formData.get("status")
-  if (formData.has("priority")) data.priority = formData.get("priority")
-  if (formData.has("assigneeId")) data.assigneeId = formData.get("assigneeId")
-  if (formData.has("dueDate")) data.dueDate = formData.get("dueDate")
-  if (formData.has("checklist")) data.checklist = formData.get("checklist")
-  if (formData.has("timeLogged")) data.timeLogged = Number.parseFloat(formData.get("timeLogged") as string)
-
-  await databases.updateDocument(appwriteConfig.databaseId, appwriteConfig.collections.tasks, id, data)
-
-  const task = await databases.getDocument(appwriteConfig.databaseId, appwriteConfig.collections.tasks, id)
-
-  await logActivity("updated", task.name, "task", `Task ${data.status ? `marked as ${data.status}` : "updated"}`)
-
-  revalidatePath("/projects")
-  revalidatePath("/team")
-}
-
-export async function updateTaskStatus(id: string, status: string) {
-  const formData = new FormData()
-  formData.set("status", status)
-  return updateTask(id, formData)
-}
-
-export async function deleteTask(id: string) {
-  const user = await getLoggedInUser()
-  if (!user) throw new Error("Unauthorized")
-
-  const { databases } = await createAdminClient()
-
-  const task = await databases.getDocument(appwriteConfig.databaseId, appwriteConfig.collections.tasks, id)
-
-  await databases.deleteDocument(appwriteConfig.databaseId, appwriteConfig.collections.tasks, id)
-
-  await logActivity("deleted", task.name, "task", `Task removed`)
-
-  revalidatePath("/projects")
-  revalidatePath("/team")
-}
-
-// ============================================================================
-// TEAM - Team member management functions
-// ============================================================================
-
-export async function getTeam(): Promise<TeamMember[]> {
-  try {
-    const { databases } = await createAdminClient()
-    const response = await databases.listDocuments(appwriteConfig.databaseId, appwriteConfig.collections.team, [
-      Query.orderAsc("name"),
-      Query.limit(50),
-    ])
-    return response.documents as TeamMember[]
-  } catch {
-    return []
-  }
-}
-
-export async function getTeamMember(id: string): Promise<TeamMember | null> {
-  try {
-    const { databases } = await createAdminClient()
-    const doc = await databases.getDocument(appwriteConfig.databaseId, appwriteConfig.collections.team, id)
-    return doc as TeamMember
   } catch {
     return null
   }
 }
 
-export async function updateTeamMember(id: string, formData: FormData) {
-  const { databases } = await createAdminClient()
-
-  const data: Record<string, unknown> = {}
-
-  if (formData.has("name")) data.name = formData.get("name")
-  if (formData.has("role")) data.role = formData.get("role")
-
-  await databases.updateDocument(appwriteConfig.databaseId, appwriteConfig.collections.team, id, data)
-
-  revalidatePath("/team")
-}
-
-// ============================================================================
-// QUOTES - Quote and proposal management functions
-// ============================================================================
-
-export async function getQuotes(): Promise<Quote[]> {
-  try {
-    const { databases } = await createAdminClient()
-    const response = await databases.listDocuments(appwriteConfig.databaseId, appwriteConfig.collections.quotes, [
-      Query.orderDesc("$createdAt"),
-      Query.limit(100),
-    ])
-    return response.documents as Quote[]
-  } catch {
-    return []
-  }
-}
-
-export async function createQuote(formData: FormData) {
-  const user = await getLoggedInUser()
-  if (!user) throw new Error("Unauthorized")
-
-  const { databases } = await createAdminClient()
-
-  const servicesJson = formData.get("services") as string
-  const services: QuoteService[] = JSON.parse(servicesJson)
-  const total = services.reduce((sum, s) => sum + s.price, 0)
-
-  const expiresAt = new Date()
-  expiresAt.setDate(expiresAt.getDate() + 30)
-
-  const data = {
-    clientId: formData.get("clientId") as string,
-    services: servicesJson,
-    total,
-    status: "pending",
-    createdBy: user.name,
-    expiresAt: expiresAt.toISOString(),
-  }
-
-  const doc = await databases.createDocument(appwriteConfig.databaseId, appwriteConfig.collections.quotes, ID.unique(), data)
-
-  // Get client name for activity
-  const client = await databases.getDocument(
-    appwriteConfig.databaseId,
-    appwriteConfig.collections.clients,
-    data.clientId,
-  )
-
-  await logActivity("created", `${client.name} Quote`, "quote", `₹${total.toLocaleString()} proposal sent`)
-
-  revalidatePath("/quotes")
-  revalidatePath("/")
-
-  return { success: true, quoteId: doc.$id }
-}
-
-export async function updateQuoteStatus(id: string, status: string) {
-  const { databases } = await createAdminClient()
-
-  await databases.updateDocument(appwriteConfig.databaseId, appwriteConfig.collections.quotes, id, { status })
-
-  const quote = await databases.getDocument(appwriteConfig.databaseId, appwriteConfig.collections.quotes, id)
-  const client = await databases.getDocument(
-    appwriteConfig.databaseId,
-    appwriteConfig.collections.clients,
-    quote.clientId,
-  )
-
-  await logActivity("updated", `${client.name} Quote`, "quote", `Quote marked as ${status}`)
-
-  revalidatePath("/quotes")
-}
-
-export async function deleteQuote(id: string) {
-  const user = await getLoggedInUser()
-  if (!user) throw new Error("Unauthorized")
-
-  const { databases } = await createAdminClient()
-  await databases.deleteDocument(appwriteConfig.databaseId, appwriteConfig.collections.quotes, id)
-  revalidatePath("/quotes")
-}
-
-// ============================================================================
-// EXPENSES - Expense tracking functions
-// ============================================================================
-
-export async function getExpenses(): Promise<Expense[]> {
-  try {
-    const { databases } = await createAdminClient()
-    const response = await databases.listDocuments(appwriteConfig.databaseId, appwriteConfig.collections.expenses, [
-      Query.orderDesc("$createdAt"),
-      Query.limit(200),
-    ])
-    return response.documents as Expense[]
-  } catch {
-    return []
-  }
-}
-
-export async function getExpensesByProject(projectId: string): Promise<Expense[]> {
-  try {
-    const { databases } = await createAdminClient()
-    const response = await databases.listDocuments(appwriteConfig.databaseId, appwriteConfig.collections.expenses, [
-      Query.equal("projectId", projectId),
-      Query.orderDesc("$createdAt"),
-    ])
-    return response.documents as Expense[]
-  } catch {
-    return []
-  }
-}
-
-export async function createExpense(formData: FormData) {
-  const user = await getLoggedInUser()
-  if (!user) throw new Error("Unauthorized")
-
-  const { databases } = await createAdminClient()
-
-  const amount = Number.parseFloat(formData.get("amount") as string)
-
-  const data = {
-    projectId: formData.get("projectId") as string,
-    category: formData.get("category") as string,
-    amount,
-    addedBy: user.name,
-  }
-
-  const doc = await databases.createDocument(appwriteConfig.databaseId, appwriteConfig.collections.expenses, ID.unique(), data)
-
-  await logActivity("added", `₹${amount.toLocaleString()}`, "expense", data.category)
-
-  // Update project spent amount
-  const project = await databases.getDocument(
-    appwriteConfig.databaseId,
-    appwriteConfig.collections.projects,
-    data.projectId,
-  )
-  await databases.updateDocument(appwriteConfig.databaseId, appwriteConfig.collections.projects, data.projectId, {
-    spent: (project.spent || 0) + amount,
-  })
-
-  revalidatePath("/expenses")
-  revalidatePath("/projects")
-  revalidatePath("/")
-
-  return { success: true, expenseId: doc.$id }
-}
-
-export async function deleteExpense(id: string) {
-  const user = await getLoggedInUser()
-  if (!user) throw new Error("Unauthorized")
-
-  const { databases } = await createAdminClient()
-
-  const expense = await databases.getDocument(appwriteConfig.databaseId, appwriteConfig.collections.expenses, id)
-
-  // Update project spent amount
-  const project = await databases.getDocument(
-    appwriteConfig.databaseId,
-    appwriteConfig.collections.projects,
-    expense.projectId,
-  )
-  await databases.updateDocument(appwriteConfig.databaseId, appwriteConfig.collections.projects, expense.projectId, {
-    spent: Math.max(0, (project.spent || 0) - expense.amount),
-  })
-
-  await databases.deleteDocument(appwriteConfig.databaseId, appwriteConfig.collections.expenses, id)
-
-  revalidatePath("/expenses")
-  revalidatePath("/projects")
-}
-
-// ============================================================================
-// ACTIVITIES - Activity logging and audit trail functions
-// ============================================================================
-
-export async function getActivities(limit = 50): Promise<Activity[]> {
-  try {
-    const { databases } = await createAdminClient()
-    const response = await databases.listDocuments(appwriteConfig.databaseId, appwriteConfig.collections.activities, [
-      Query.orderDesc("$createdAt"),
-      Query.limit(limit),
-    ])
-    return response.documents as Activity[]
-  } catch {
-    return []
-  }
-}
-
-export async function logActivity(action: string, target: string, targetType: string, details: string) {
+async function logActivity(
+  action: ActivityAction,
+  target: string,
+  targetType: ActivityTargetType,
+  details: string,
+  targetId?: string,
+  projectId?: string | null,
+) {
   try {
     const user = await getLoggedInUser()
     if (!user) return
 
     const { databases } = await createAdminClient()
+    const resolvedProjectId =
+      projectId ?? (await resolveActivityProjectId(databases, targetType, targetId))
 
-    await databases.createDocument(appwriteConfig.databaseId, appwriteConfig.collections.activities, ID.unique(), {
+    const basePayload = {
       userId: user.$id,
       userName: user.name,
       action,
       target,
       targetType,
+      targetId: targetId ?? null,
       details,
+    }
+
+    if (!resolvedProjectId) {
+      await databases.createDocument(DB, C.activities, ID.unique(), basePayload)
+      return
+    }
+
+    try {
+      await databases.createDocument(DB, C.activities, ID.unique(), {
+        ...basePayload,
+        projectId: resolvedProjectId,
+      })
+    } catch (error) {
+      // Tolerate databases created before the `projectId` attribute existed so
+      // activity logging does not go dark until the schema migration is run.
+      const message = error instanceof Error ? error.message : ""
+      if (!/unknown attribute/i.test(message)) throw error
+      await databases.createDocument(DB, C.activities, ID.unique(), basePayload)
+    }
+  } catch {
+    // Never fail the parent operation
+  }
+}
+
+export async function getActivities(params?: ListParams): Promise<Activity[]> {
+  try {
+    const { databases } = await createStaffClient()
+    const q = buildQueries(params)
+    if (!q.some((x) => x.includes("orderDesc") || x.includes("orderAsc"))) {
+      q.push(Query.orderDesc("$createdAt"))
+    }
+    const res = await databases.listDocuments(DB, C.activities, q)
+    return res.documents as unknown as Activity[]
+  } catch (error) {
+    throw toActionError(error)
+  }
+}
+
+// ============================================================================
+// ROLES & USER ROLES
+// ============================================================================
+
+export async function getRoles(): Promise<Role[]> {
+  try {
+    const { databases } = await createStaffClient()
+    const res = await databases.listDocuments(DB, C.roles, [Query.orderAsc("name")])
+    return res.documents as unknown as Role[]
+  } catch (error) {
+    throw toActionError(error)
+  }
+}
+
+export async function assignUserRole(userId: string, roleId: string) {
+  const user = await requireStaff()
+  const isAdmin = await checkRole(user.$id, ["super_admin", "admin"])
+  if (!isAdmin) throw new Error("Forbidden: only admins can assign roles")
+
+  const { databases } = await createStaffClient()
+
+  const existing = await databases.listDocuments(DB, C.userRoles, [
+    Query.equal("userId", userId),
+    Query.limit(1),
+  ])
+
+  if (existing.documents.length > 0) {
+    await databases.updateDocument(DB, C.userRoles, existing.documents[0].$id, { role: roleId })
+  } else {
+    await databases.createDocument(DB, C.userRoles, ID.unique(), { userId, role: roleId })
+  }
+
+  await logActivity("updated", userId, "role", "Role assigned")
+  revalidatePath("/team")
+}
+
+export async function getUserRoleByUserId(userId: string): Promise<UserRole | null> {
+  try {
+    const { databases } = await createStaffClient()
+    const res = await databases.listDocuments(DB, C.userRoles, [
+      Query.equal("userId", userId),
+      Query.limit(1),
+    ])
+    return res.documents.length > 0 ? (res.documents[0] as unknown as UserRole) : null
+  } catch (error) {
+    if (isNotFoundError(error)) return null
+    throw toActionError(error)
+  }
+}
+
+// ============================================================================
+// CLIENTS
+// ============================================================================
+
+export async function getClients(params?: ListParams): Promise<Client[]> {
+  try {
+    const { databases } = await createStaffClient()
+    const q = buildQueries(params)
+    if (!q.some((x) => x.includes("orderDesc") || x.includes("orderAsc"))) {
+      q.push(Query.orderDesc("$createdAt"))
+    }
+    const res = await databases.listDocuments(DB, C.clients, q)
+    return res.documents as unknown as Client[]
+  } catch (error) {
+    throw toActionError(error)
+  }
+}
+
+export async function getClient(id: string): Promise<Client | null> {
+  try {
+    const { databases } = await createStaffClient()
+    return (await databases.getDocument(DB, C.clients, id)) as unknown as Client
+  } catch (error) {
+    if (isNotFoundError(error)) return null
+    throw toActionError(error)
+  }
+}
+
+export async function createClient(data: {
+  name: string
+  industry?: string
+  description?: string
+  email?: string
+  phone?: string
+  website?: string
+  address?: string
+  status?: string
+}) {
+  const user = await requireStaff()
+  const { databases } = await createStaffClient()
+
+  const doc = await databases.createDocument(DB, C.clients, ID.unique(), {
+    name: data.name,
+    industry: data.industry || null,
+    description: data.description || null,
+    email: data.email || null,
+    phone: data.phone || null,
+    website: data.website || null,
+    address: data.address || null,
+    status: data.status || "active",
+    createdBy: user.$id,
+  })
+
+  await logActivity("created", data.name, "client", "New client added", doc.$id)
+  revalidatePath("/clients")
+  revalidatePath("/dashboard")
+  return doc as unknown as Client
+}
+
+export async function updateClient(id: string, data: Record<string, unknown>) {
+  await requireStaff()
+  const { databases } = await createStaffClient()
+  const doc = await databases.updateDocument(DB, C.clients, id, data)
+  await logActivity("updated", doc.name, "client", "Client updated", id)
+  revalidatePath("/clients")
+  revalidatePath("/dashboard")
+  return doc as unknown as Client
+}
+
+export async function deleteClient(id: string) {
+  await requireStaff()
+  const { databases } = await createStaffClient()
+  const client = await databases.getDocument(DB, C.clients, id)
+  await databases.deleteDocument(DB, C.clients, id)
+  await logActivity("deleted", client.name, "client", "Client removed", id)
+  revalidatePath("/clients")
+  revalidatePath("/dashboard")
+}
+
+// ── Client Users ────────────────────────────────────────────────────────
+
+export async function getClientUsers(clientId: string): Promise<ClientUser[]> {
+  try {
+    const { databases } = await createStaffClient()
+    const res = await databases.listDocuments(DB, C.clientUsers, [
+      Query.equal("client", clientId),
+      Query.limit(50),
+    ])
+    return res.documents as unknown as ClientUser[]
+  } catch (error) {
+    throw toActionError(error)
+  }
+}
+
+export async function addClientUser(clientId: string, userId: string, role: string = "contact") {
+  try {
+    await requireStaff()
+    const { databases } = await createStaffClient()
+    const doc = await databases.createDocument(DB, C.clientUsers, ID.unique(), {
+      userId,
+      role,
+      client: clientId,
     })
-  } catch {
-    // Don't fail the main operation if activity logging fails
+    revalidatePath("/clients")
+    return doc
+  } catch (e) {
+    console.error("addClientUser failed:", e)
+    throw e
   }
 }
 
-// ============ DASHBOARD STATS ============
-
-export async function getDashboardStats() {
-  try {
-    const [clients, projects, expenses] = await Promise.all([getClients(), getProjects(), getExpenses()])
-
-    const totalRevenue = clients.reduce((sum, c) => sum + (c.totalSpend || 0), 0)
-    const activeProjects = projects.filter((p) => p.status !== "done").length
-    const totalExpenses = expenses.reduce((sum, e) => sum + e.amount, 0)
-
-    const projectsByStatus = {
-      todo: projects.filter((p) => p.status === "todo").length,
-      "in-progress": projects.filter((p) => p.status === "in-progress").length,
-      review: projects.filter((p) => p.status === "review").length,
-      done: projects.filter((p) => p.status === "done").length,
-    }
-
-    return {
-      totalRevenue,
-      totalClients: clients.length,
-      activeProjects,
-      totalExpenses,
-      projectsByStatus,
-    }
-  } catch {
-    return {
-      totalRevenue: 0,
-      totalClients: 0,
-      activeProjects: 0,
-      totalExpenses: 0,
-      projectsByStatus: { todo: 0, "in-progress": 0, review: 0, done: 0 },
-    }
-  }
+export async function removeClientUser(id: string) {
+  await requireStaff()
+  const { databases } = await createStaffClient()
+  await databases.deleteDocument(DB, C.clientUsers, id)
+  revalidatePath("/clients")
 }
 
 // ============================================================================
-// INVOICES - Invoice and billing management functions
+// PROJECTS
 // ============================================================================
 
-export async function createInvoice(formData: FormData) {
+export async function getProjects(params?: ListParams): Promise<Project[]> {
   try {
-    const user = await getLoggedInUser()
-    if (!user) throw new Error("Unauthorized")
-
-    const { databases } = await createAdminClient()
-
-    const items = formData.getAll("items") as string[]
-    const parsedItems = items.map((item) => JSON.parse(item))
-    const expenseIds = formData.getAll("relatedExpenses") as string[]
-    const quoteIds = formData.getAll("relatedQuotes") as string[]
-
-    const data = {
-      clientId: formData.get("clientId") as string,
-      projectId: formData.get("projectId") as string,
-      invoiceNumber: formData.get("invoiceNumber") as string,
-      items: JSON.stringify(parsedItems),
-      subtotal: Number.parseFloat(formData.get("subtotal") as string) || 0,
-      tax: Number.parseFloat(formData.get("tax") as string) || 0,
-      total: Number.parseFloat(formData.get("total") as string) || 0,
-      status: "draft",
-      issueDate: formData.get("issueDate") as string,
-      dueDate: formData.get("dueDate") as string,
-      paymentMethod: (formData.get("paymentMethod") as string) || "",
-      upi: (formData.get("upi") as string) || "", // Optional override for default UPI ID
-      notes: (formData.get("notes") as string) || "",
-      relatedExpenses: expenseIds,
-      relatedQuotes: quoteIds,
-      createdBy: user.name,
+    const { databases } = await createStaffClient()
+    const q = buildQueries(params)
+    if (!q.some((x) => x.includes("orderDesc") || x.includes("orderAsc"))) {
+      q.push(Query.orderDesc("$createdAt"))
     }
-
-    await databases.createDocument(appwriteConfig.databaseId, appwriteConfig.collections.invoices, ID.unique(), data)
-    await logActivity("created", data.invoiceNumber, "invoice", `New invoice created`)
-    revalidatePath("/invoices")
-    return { success: true }
-  } catch (error: any) {
-    console.error("Error creating invoice:", error)
-    return { success: false, error: error.message || "Failed to create invoice" }
+    const res = await databases.listDocuments(DB, C.projects, q)
+    return res.documents as unknown as Project[]
+  } catch (error) {
+    throw toActionError(error)
   }
 }
 
-export async function getInvoices() {
-  const { databases } = await createAdminClient()
-
+export async function getProject(id: string): Promise<Project | null> {
   try {
-    const response = await databases.listDocuments(appwriteConfig.databaseId, appwriteConfig.collections.invoices)
-    return (response.documents as any[]).map((doc) => ({
-      ...doc,
-      items: typeof doc.items === "string" ? JSON.parse(doc.items) : doc.items,
-    }))
-  } catch {
-    return []
+    const { databases } = await createStaffClient()
+    return (await databases.getDocument(DB, C.projects, id)) as unknown as Project
+  } catch (error) {
+    if (isNotFoundError(error)) return null
+    throw toActionError(error)
   }
 }
 
-export async function updateInvoiceStatus(id: string, status: string) {
-  const user = await getLoggedInUser()
-  if (!user) throw new Error("Unauthorized")
+export async function createProject(data: {
+  name: string
+  description?: string
+  clientId?: string
+  status?: string
+  priority?: string
+  startDate?: string
+  expectedEndDate?: string
+}) {
+  const user = await requireStaff()
+  const { databases } = await createStaffClient()
 
-  const { databases } = await createAdminClient()
+  const doc = await databases.createDocument(DB, C.projects, ID.unique(), {
+    name: data.name,
+    description: data.description || null,
+    client: data.clientId || null,
+    status: data.status || "draft",
+    priority: data.priority || "medium",
+    startDate: data.startDate || null,
+    expectedEndDate: data.expectedEndDate || null,
+    actualEndDate: null,
+    createdBy: user.$id,
+  })
 
-  const data: Record<string, any> = {
-    status,
+  await logActivity("created", data.name, "project", "New project created", doc.$id)
+  revalidatePath("/projects")
+  revalidatePath("/dashboard")
+  return doc as unknown as Project
+}
+
+export async function updateProject(id: string, data: Record<string, unknown>) {
+  await requireStaff()
+  const { databases } = await createStaffClient()
+  // The `client` attribute is a relationship; callers pass the friendlier `clientId`.
+  const { clientId, ...rest } = data
+  const payload = clientId === undefined ? rest : { ...rest, client: clientId || null }
+  const doc = await databases.updateDocument(DB, C.projects, id, payload)
+  await logActivity("updated", doc.name, "project", data.status ? `Status → ${data.status}` : "Project updated", id)
+  revalidatePath("/projects")
+  revalidatePath("/dashboard")
+  return doc as unknown as Project
+}
+
+export async function deleteProject(id: string) {
+  await requireStaff()
+  const { databases } = await createStaffClient()
+  const project = await databases.getDocument(DB, C.projects, id)
+  await databases.deleteDocument(DB, C.projects, id)
+  await logActivity("deleted", project.name, "project", "Project removed", id, id)
+  revalidatePath("/projects")
+  revalidatePath("/dashboard")
+}
+
+// ============================================================================
+// MILESTONES
+// ============================================================================
+
+export async function getMilestones(projectId: string): Promise<Milestone[]> {
+  try {
+    const { databases } = await createStaffClient()
+    const res = await databases.listDocuments(DB, C.milestones, [
+      Query.equal("project", projectId),
+      Query.orderAsc("sortOrder"),
+      Query.limit(100),
+    ])
+    return res.documents as unknown as Milestone[]
+  } catch (error) {
+    throw toActionError(error)
+  }
+}
+
+export async function createMilestone(data: {
+  projectId: string
+  name: string
+  description?: string
+  dueDate?: string
+  sortOrder?: number
+}) {
+  await requireStaff()
+  const { databases } = await createStaffClient()
+
+  const doc = await databases.createDocument(DB, C.milestones, ID.unique(), {
+    project: data.projectId,
+    name: data.name,
+    description: data.description || null,
+    status: "pending",
+    dueDate: data.dueDate || null,
+    sortOrder: data.sortOrder ?? 0,
+  })
+
+  await logActivity("created", data.name, "milestone", "Milestone added", doc.$id)
+  revalidatePath("/projects")
+  return doc as unknown as Milestone
+}
+
+export async function updateMilestone(id: string, data: Record<string, unknown>) {
+  await requireStaff()
+  const { databases } = await createStaffClient()
+  const doc = await databases.updateDocument(DB, C.milestones, id, data)
+  await logActivity("updated", doc.name, "milestone", data.status ? `Status → ${data.status}` : "Milestone updated", id)
+  revalidatePath("/projects")
+  return doc as unknown as Milestone
+}
+
+export async function deleteMilestone(id: string) {
+  await requireStaff()
+  const { databases } = await createStaffClient()
+  const ms = await databases.getDocument(DB, C.milestones, id)
+  await databases.deleteDocument(DB, C.milestones, id)
+  await logActivity("deleted", ms.name, "milestone", "Milestone removed", id, relationId(ms.project))
+  revalidatePath("/projects")
+}
+
+// ============================================================================
+// TEAMS & TEAM MEMBERS
+// ============================================================================
+
+export async function getTeams(projectId: string): Promise<Team[]> {
+  try {
+    const { databases } = await createStaffClient()
+    const res = await databases.listDocuments(DB, C.teams, [
+      Query.equal("project", projectId),
+      Query.limit(50),
+    ])
+    return res.documents as unknown as Team[]
+  } catch (error) {
+    throw toActionError(error)
+  }
+}
+
+export async function createTeam(data: { projectId: string; name: string; description?: string }) {
+  await requireStaff()
+  const { databases } = await createStaffClient()
+  const doc = await databases.createDocument(DB, C.teams, ID.unique(), {
+    project: data.projectId,
+    name: data.name,
+    description: data.description || null,
+  })
+  await logActivity("created", data.name, "team", "Team created", doc.$id)
+  revalidatePath("/projects")
+  revalidatePath("/team")
+  return doc as unknown as Team
+}
+
+export async function deleteTeam(id: string) {
+  await requireStaff()
+  const { databases } = await createStaffClient()
+  const team = await databases.getDocument(DB, C.teams, id)
+  await databases.deleteDocument(DB, C.teams, id)
+  await logActivity("deleted", team.name, "team", "Team removed", id, relationId(team.project))
+  revalidatePath("/projects")
+  revalidatePath("/team")
+}
+
+// ── Team Members ───────────────────────────────────────────────────────
+
+export async function getTeamMembers(teamId: string): Promise<TeamMember[]> {
+  try {
+    const { databases } = await createStaffClient()
+    const res = await databases.listDocuments(DB, C.teamMembers, [
+      Query.equal("team", teamId),
+      Query.limit(100),
+    ])
+    return res.documents as unknown as TeamMember[]
+  } catch (error) {
+    throw toActionError(error)
+  }
+}
+
+export async function getAllTeamMembers(): Promise<TeamMember[]> {
+  try {
+    const { databases } = await createStaffClient()
+    const res = await databases.listDocuments(DB, C.teamMembers, [
+      Query.orderAsc("userName"),
+      Query.limit(200),
+    ])
+    return res.documents as unknown as TeamMember[]
+  } catch (error) {
+    throw toActionError(error)
+  }
+}
+
+export async function addTeamMember(data: {
+  teamId: string
+  userId: string
+  userName: string
+  userEmail: string
+  role?: string
+}) {
+  await requireStaff()
+  const { databases } = await createStaffClient()
+  const doc = await databases.createDocument(DB, C.teamMembers, ID.unique(), {
+    team: data.teamId,
+    userId: data.userId,
+    userName: data.userName,
+    userEmail: data.userEmail,
+    role: data.role || "member",
+    joinedAt: new Date().toISOString(),
+  })
+  await logActivity("created", data.userName, "team", "Member added to team", doc.$id)
+  revalidatePath("/team")
+  revalidatePath("/projects")
+  return doc as unknown as TeamMember
+}
+
+export async function updateTeamMember(id: string, data: Record<string, unknown>) {
+  await requireStaff()
+  const { databases } = await createStaffClient()
+  const doc = await databases.updateDocument(DB, C.teamMembers, id, data)
+  await logActivity("updated", doc.userName || "Member", "team", "Team member updated", id)
+  revalidatePath("/team")
+  return doc as unknown as TeamMember
+}
+
+export async function removeTeamMember(id: string) {
+  await requireStaff()
+  const { databases } = await createStaffClient()
+  const member = await databases.getDocument(DB, C.teamMembers, id)
+  await databases.deleteDocument(DB, C.teamMembers, id)
+  await logActivity("deleted", member.userName || "Member", "team", "Removed from team", id)
+  revalidatePath("/team")
+  revalidatePath("/projects")
+}
+
+// ============================================================================
+// TASKS
+// ============================================================================
+
+export async function getTasks(params?: ListParams): Promise<Task[]> {
+  try {
+    const { databases } = await createStaffClient()
+    const q = buildQueries(params)
+    if (!q.some((x) => x.includes("orderDesc") || x.includes("orderAsc"))) {
+      q.push(Query.orderDesc("$createdAt"))
+    }
+    const res = await databases.listDocuments(DB, C.tasks, q)
+    return res.documents as unknown as Task[]
+  } catch (error) {
+    throw toActionError(error)
+  }
+}
+
+export async function getTasksByProject(projectId: string): Promise<Task[]> {
+  try {
+    const { databases } = await createStaffClient()
+    const res = await databases.listDocuments(DB, C.tasks, [
+      Query.equal("projectId", projectId),
+      Query.orderAsc("sortOrder"),
+      Query.limit(500),
+    ])
+    return res.documents as unknown as Task[]
+  } catch (error) {
+    throw toActionError(error)
+  }
+}
+
+export async function getTask(id: string): Promise<Task | null> {
+  try {
+    const { databases } = await createStaffClient()
+    return (await databases.getDocument(DB, C.tasks, id)) as unknown as Task
+  } catch (error) {
+    if (isNotFoundError(error)) return null
+    throw toActionError(error)
+  }
+}
+
+export async function createTask(data: {
+  projectId: string
+  milestoneId?: string
+  name: string
+  description?: string
+  assigneeId?: string
+  priority?: string
+  dueDate?: string
+  startDate?: string
+  estimatedHours?: number
+  sortOrder?: number
+}) {
+  await requireStaff()
+  const { databases } = await createStaffClient()
+
+  const doc = await databases.createDocument(DB, C.tasks, ID.unique(), {
+    projectId: data.projectId,
+    milestoneId: data.milestoneId || null,
+    name: data.name,
+    description: data.description || null,
+    assigneeId: data.assigneeId || null,
+    status: "todo",
+    priority: data.priority || "medium",
+    dueDate: data.dueDate || null,
+    startDate: data.startDate || null,
+    estimatedHours: data.estimatedHours ?? null,
+    sortOrder: data.sortOrder ?? 0,
+  })
+
+  await logActivity("created", data.name, "task", "New task added", doc.$id)
+  revalidatePath("/tasks")
+  revalidatePath("/projects")
+  return doc as unknown as Task
+}
+
+export async function updateTask(id: string, data: Record<string, unknown>) {
+  await requireStaff()
+  const { databases } = await createStaffClient()
+  const doc = await databases.updateDocument(DB, C.tasks, id, data)
+
+  const detail = data.status ? `Status → ${data.status}` : data.assigneeId ? "Task reassigned" : "Task updated"
+  await logActivity("updated", doc.name, "task", detail, id)
+  revalidatePath("/tasks")
+  revalidatePath("/projects")
+  return doc as unknown as Task
+}
+
+export async function deleteTask(id: string) {
+  await requireStaff()
+  const { databases } = await createStaffClient()
+  const task = await databases.getDocument(DB, C.tasks, id)
+  await databases.deleteDocument(DB, C.tasks, id)
+  await logActivity("deleted", task.name, "task", "Task removed", id, task.projectId)
+  revalidatePath("/tasks")
+  revalidatePath("/projects")
+}
+
+// ── Task Dependencies ────────────────────────────────────────────────────
+
+export async function getTaskDependencies(taskId: string): Promise<TaskDependency[]> {
+  try {
+    const { databases } = await createStaffClient()
+    const res = await databases.listDocuments(DB, C.taskDependencies, [
+      Query.equal("taskId", taskId),
+      Query.limit(50),
+    ])
+    return res.documents as unknown as TaskDependency[]
+  } catch (error) {
+    throw toActionError(error)
+  }
+}
+
+export async function addTaskDependency(data: {
+  taskId: string
+  dependsOnTaskId: string
+  type?: string
+}) {
+  try {
+    await requireStaff()
+    const { databases } = await createStaffClient()
+    const doc = await databases.createDocument(DB, C.taskDependencies, ID.unique(), {
+      taskId: data.taskId,
+      dependsOnTaskId: data.dependsOnTaskId,
+      type: data.type || "blocks",
+    })
+    revalidatePath("/tasks")
+    return doc
+  } catch (e) {
+    console.error("addTaskDependency failed:", e)
+    throw e
+  }
+}
+
+export async function removeTaskDependency(id: string) {
+  try {
+    await requireStaff()
+    const { databases } = await createStaffClient()
+    await databases.deleteDocument(DB, C.taskDependencies, id)
+    revalidatePath("/tasks")
+  } catch (e) {
+    console.error("removeTaskDependency failed:", e)
+    throw e
+  }
+}
+
+// ── Task Comments ────────────────────────────────────────────────────────
+
+export async function getTaskComments(taskId: string): Promise<TaskComment[]> {
+  try {
+    const { databases } = await createStaffClient()
+    const res = await databases.listDocuments(DB, C.taskComments, [
+      Query.equal("taskId", taskId),
+      Query.orderAsc("$createdAt"),
+      Query.limit(200),
+    ])
+    return res.documents as unknown as TaskComment[]
+  } catch (error) {
+    throw toActionError(error)
+  }
+}
+
+export async function addTaskComment(taskId: string, content: string) {
+  const user = await requireStaff()
+  const { databases } = await createStaffClient()
+
+  const doc = await databases.createDocument(DB, C.taskComments, ID.unique(), {
+    taskId,
+    userId: user.$id,
+    userName: user.name,
+    content,
+  })
+
+  await logActivity("commented", content.substring(0, 50), "task", "Comment added", taskId)
+  revalidatePath("/tasks")
+  return doc as unknown as TaskComment
+}
+
+export async function deleteTaskComment(id: string) {
+  await requireStaff()
+  const { databases } = await createStaffClient()
+  await databases.deleteDocument(DB, C.taskComments, id)
+  revalidatePath("/tasks")
+}
+
+// ── Time Logs ────────────────────────────────────────────────────────────
+
+export async function getTimeLogs(params?: ListParams & { taskId?: string; userId?: string }): Promise<TimeLog[]> {
+  try {
+    const { databases } = await createStaffClient()
+    const extraQueries: string[] = []
+    if (params?.taskId) extraQueries.push(Query.equal("taskId", params.taskId))
+    if (params?.userId) extraQueries.push(Query.equal("userId", params.userId))
+    const q = buildQueries({ ...params, queries: [...(params?.queries || []), ...extraQueries] })
+    if (!q.some((x) => x.includes("orderDesc") || x.includes("orderAsc"))) {
+      q.push(Query.orderDesc("logDate"))
+    }
+    const res = await databases.listDocuments(DB, C.timeLogs, q)
+    return res.documents as unknown as TimeLog[]
+  } catch (error) {
+    throw toActionError(error)
+  }
+}
+
+export async function getTimeLogsForRange(startDate: string, endDate: string): Promise<TimeLog[]> {
+  try {
+    const { databases } = await createStaffClient()
+    const res = await databases.listDocuments(DB, C.timeLogs, [
+      Query.between("logDate", startDate, endDate),
+      Query.limit(500),
+    ])
+    return res.documents as unknown as TimeLog[]
+  } catch (error) {
+    throw toActionError(error)
+  }
+}
+
+export async function logTime(data: {
+  taskId: string
+  hours: number
+  description?: string
+  logDate?: string
+}) {
+  const user = await requireStaff()
+  const { databases } = await createStaffClient()
+
+  const doc = await databases.createDocument(DB, C.timeLogs, ID.unique(), {
+    taskId: data.taskId,
+    userId: user.$id,
+    userName: user.name,
+    hours: data.hours,
+    description: data.description || null,
+    logDate: data.logDate || new Date().toISOString(),
+  })
+
+  await logActivity("logged_time", `${data.hours}h`, "time_log", "Time logged on task", doc.$id)
+  revalidatePath("/tasks")
+  revalidatePath("/projects")
+  return doc as unknown as TimeLog
+}
+
+export async function deleteTimeLog(id: string) {
+  await requireStaff()
+  const { databases } = await createStaffClient()
+  await databases.deleteDocument(DB, C.timeLogs, id)
+  revalidatePath("/tasks")
+}
+
+// ============================================================================
+// BUDGETS & INSTALLMENTS
+// ============================================================================
+
+export async function getBudgets(projectId: string): Promise<Budget[]> {
+  try {
+    const { databases } = await createStaffClient()
+    const res = await databases.listDocuments(DB, C.budgets, [
+      Query.equal("project", projectId),
+      Query.limit(50),
+    ])
+    return res.documents as unknown as Budget[]
+  } catch (error) {
+    throw toActionError(error)
+  }
+}
+
+export async function getAllBudgets(): Promise<Budget[]> {
+  try {
+    const { databases } = await createStaffClient()
+    const res = await databases.listDocuments(DB, C.budgets, [Query.limit(500)])
+    return res.documents as unknown as Budget[]
+  } catch (error) {
+    throw toActionError(error)
+  }
+}
+
+export async function createBudget(data: {
+  projectId: string
+  totalAmount: number
+  currency?: string
+  notes?: string
+}) {
+  await requireStaff()
+  const { databases } = await createStaffClient()
+  const doc = await databases.createDocument(DB, C.budgets, ID.unique(), {
+    project: data.projectId,
+    totalAmount: data.totalAmount,
+    currency: data.currency || "INR",
+    notes: data.notes || null,
+  })
+  await logActivity("created", `₹${data.totalAmount.toLocaleString()}`, "budget", "Budget created", doc.$id)
+  revalidatePath("/projects")
+  return doc as unknown as Budget
+}
+
+export async function updateBudget(id: string, data: Record<string, unknown>) {
+  await requireStaff()
+  const { databases } = await createStaffClient()
+  const doc = await databases.updateDocument(DB, C.budgets, id, data)
+  revalidatePath("/projects")
+  return doc as unknown as Budget
+}
+
+export async function deleteBudget(id: string) {
+  await requireStaff()
+  const { databases } = await createStaffClient()
+  await databases.deleteDocument(DB, C.budgets, id)
+  revalidatePath("/projects")
+}
+
+// ── Installments ─────────────────────────────────────────────────────────
+
+export async function getInstallments(budgetId: string): Promise<BudgetInstallment[]> {
+  try {
+    const { databases } = await createStaffClient()
+    const res = await databases.listDocuments(DB, C.budgetInstallments, [
+      Query.equal("budget", budgetId),
+      Query.orderAsc("dueDate"),
+      Query.limit(50),
+    ])
+    return res.documents as unknown as BudgetInstallment[]
+  } catch (error) {
+    throw toActionError(error)
+  }
+}
+
+export async function createInstallment(data: {
+  budgetId: string
+  amount: number
+  dueDate: string
+  notes?: string
+}) {
+  try {
+    await requireStaff()
+    const { databases } = await createStaffClient()
+    const doc = await databases.createDocument(DB, C.budgetInstallments, ID.unique(), {
+      budget: data.budgetId,
+      amount: data.amount,
+      dueDate: data.dueDate,
+      status: "pending",
+      paidDate: null,
+      notes: data.notes || null,
+    })
+    revalidatePath("/projects")
+    return doc
+  } catch (e) {
+    console.error("createInstallment failed:", e)
+    throw e
+  }
+}
+
+export async function updateInstallment(id: string, data: Record<string, unknown>) {
+  await requireStaff()
+  const { databases } = await createStaffClient()
+  const doc = await databases.updateDocument(DB, C.budgetInstallments, id, data)
+  revalidatePath("/projects")
+  return doc
+}
+
+export async function deleteInstallment(id: string) {
+  await requireStaff()
+  const { databases } = await createStaffClient()
+  await databases.deleteDocument(DB, C.budgetInstallments, id)
+  revalidatePath("/projects")
+}
+
+// ============================================================================
+// EXPENSES
+// ============================================================================
+
+export async function getExpenses(params?: ListParams): Promise<Expense[]> {
+  try {
+    const { databases } = await createStaffClient()
+    const q = buildQueries(params)
+    if (!q.some((x) => x.includes("orderDesc") || x.includes("orderAsc"))) {
+      q.push(Query.orderDesc("$createdAt"))
+    }
+    const res = await databases.listDocuments(DB, C.expenses, q)
+    return res.documents as unknown as Expense[]
+  } catch (error) {
+    throw toActionError(error)
+  }
+}
+
+export async function getExpensesByProject(projectId: string): Promise<Expense[]> {
+  try {
+    const { databases } = await createStaffClient()
+    const res = await databases.listDocuments(DB, C.expenses, [
+      Query.equal("projectId", projectId),
+      Query.orderDesc("$createdAt"),
+      Query.limit(200),
+    ])
+    return res.documents as unknown as Expense[]
+  } catch (error) {
+    throw toActionError(error)
+  }
+}
+
+export async function createExpense(data: {
+  projectId: string
+  taskId?: string
+  category: string
+  amount: number
+  description?: string
+  receiptFileId?: string
+  expenseDate?: string
+}) {
+  const user = await requireStaff()
+  const { databases } = await createStaffClient()
+
+  const doc = await databases.createDocument(DB, C.expenses, ID.unique(), {
+    projectId: data.projectId,
+    taskId: data.taskId || null,
+    category: data.category,
+    amount: data.amount,
+    description: data.description || null,
+    addedBy: user.$id,
+    receiptFileId: data.receiptFileId || null,
+    expenseDate: data.expenseDate || new Date().toISOString(),
+  })
+
+  await logActivity("created", `₹${data.amount.toLocaleString()}`, "expense", data.category, doc.$id)
+  revalidatePath("/expenses")
+  revalidatePath("/projects")
+  revalidatePath("/dashboard")
+  return doc as unknown as Expense
+}
+
+export async function updateExpense(id: string, data: Record<string, unknown>) {
+  await requireStaff()
+  const { databases } = await createStaffClient()
+  const doc = await databases.updateDocument(DB, C.expenses, id, data)
+  revalidatePath("/expenses")
+  revalidatePath("/projects")
+  return doc as unknown as Expense
+}
+
+export async function deleteExpense(id: string) {
+  await requireStaff()
+  const { databases } = await createStaffClient()
+  const expense = await databases.getDocument(DB, C.expenses, id)
+  await databases.deleteDocument(DB, C.expenses, id)
+  await logActivity("deleted", "Expense", "expense", "Expense removed", id, expense.projectId)
+  revalidatePath("/expenses")
+  revalidatePath("/projects")
+}
+
+// ============================================================================
+// QUOTATIONS
+// ============================================================================
+
+export async function getQuotations(params?: ListParams): Promise<Quotation[]> {
+  try {
+    const { databases } = await createStaffClient()
+    const q = buildQueries(params)
+    if (!q.some((x) => x.includes("orderDesc") || x.includes("orderAsc"))) {
+      q.push(Query.orderDesc("$createdAt"))
+    }
+    const res = await databases.listDocuments(DB, C.quotations, q)
+    return res.documents as unknown as Quotation[]
+  } catch (error) {
+    throw toActionError(error)
+  }
+}
+
+export async function getQuotation(id: string): Promise<Quotation | null> {
+  try {
+    const { databases } = await createStaffClient()
+    return (await databases.getDocument(DB, C.quotations, id)) as unknown as Quotation
+  } catch (error) {
+    if (isNotFoundError(error)) return null
+    throw toActionError(error)
+  }
+}
+
+export async function createQuotation(data: {
+  clientId: string
+  projectId?: string
+  quotationNumber: string
+  items: Array<{ serviceId?: string; description: string; quantity: number; unitPrice: number }>
+  taxRate?: number
+  discount?: number
+  validUntil?: string
+  notes?: string
+}) {
+  const user = await requireStaff()
+  const { databases } = await createStaffClient()
+
+  const subtotal = data.items.reduce((sum, i) => sum + i.quantity * i.unitPrice, 0)
+  const taxAmount = subtotal * ((data.taxRate || 0) / 100)
+  const total = subtotal + taxAmount - (data.discount || 0)
+
+  const doc = await databases.createDocument(DB, C.quotations, ID.unique(), {
+    client: data.clientId,
+    projectId: data.projectId || null,
+    quotationNumber: data.quotationNumber,
+    status: "draft",
+    subtotal,
+    taxRate: data.taxRate || 0,
+    taxAmount,
+    discount: data.discount || 0,
+    total,
+    validUntil: data.validUntil || null,
+    notes: data.notes || null,
+    createdBy: user.$id,
+  })
+
+  for (let i = 0; i < data.items.length; i++) {
+    const item = data.items[i]
+    await databases.createDocument(DB, C.quotationItems, ID.unique(), {
+      quotation: doc.$id,
+      serviceId: item.serviceId || null,
+      description: item.description,
+      quantity: item.quantity,
+      unitPrice: item.unitPrice,
+      amount: item.quantity * item.unitPrice,
+      sortOrder: i,
+    })
   }
 
-  if (status === "paid") {
-    data.paidDate = new Date().toISOString()
+  await logActivity("created", data.quotationNumber, "quotation", `₹${total.toLocaleString()} quotation created`, doc.$id)
+  revalidatePath("/quotes")
+  revalidatePath("/dashboard")
+  return doc as unknown as Quotation
+}
+
+export async function updateQuotation(id: string, data: Record<string, unknown>) {
+  await requireStaff()
+  const { databases } = await createStaffClient()
+  const doc = await databases.updateDocument(DB, C.quotations, id, data)
+  await logActivity("updated", doc.quotationNumber, "quotation", data.status ? `Status → ${data.status}` : "Quotation updated", id)
+  revalidatePath("/quotes")
+  return doc as unknown as Quotation
+}
+
+export async function deleteQuotation(id: string) {
+  await requireStaff()
+  const { databases } = await createStaffClient()
+  const q = await databases.getDocument(DB, C.quotations, id)
+  await databases.deleteDocument(DB, C.quotations, id)
+  await logActivity("deleted", q.quotationNumber, "quotation", "Quotation removed", id, q.projectId)
+  revalidatePath("/quotes")
+}
+
+// ── Quotation Items ─────────────────────────────────────────────────────
+
+export async function getQuotationItems(quotationId: string): Promise<QuotationItem[]> {
+  try {
+    const { databases } = await createStaffClient()
+    const res = await databases.listDocuments(DB, C.quotationItems, [
+      Query.equal("quotation", quotationId),
+      Query.orderAsc("sortOrder"),
+      Query.limit(100),
+    ])
+    return res.documents as unknown as QuotationItem[]
+  } catch (error) {
+    throw toActionError(error)
+  }
+}
+
+export async function addQuotationItem(quotationId: string, data: {
+  serviceId?: string
+  description: string
+  quantity: number
+  unitPrice: number
+  sortOrder?: number
+}) {
+  try {
+    await requireStaff()
+    const { databases } = await createStaffClient()
+    const doc = await databases.createDocument(DB, C.quotationItems, ID.unique(), {
+      quotation: quotationId,
+      serviceId: data.serviceId || null,
+      description: data.description,
+      quantity: data.quantity,
+      unitPrice: data.unitPrice,
+      amount: data.quantity * data.unitPrice,
+      sortOrder: data.sortOrder ?? 0,
+    })
+    revalidatePath("/quotes")
+    return doc
+  } catch (e) {
+    console.error("addQuotationItem failed:", e)
+    throw e
+  }
+}
+
+export async function deleteQuotationItem(id: string) {
+  await requireStaff()
+  const { databases } = await createStaffClient()
+  await databases.deleteDocument(DB, C.quotationItems, id)
+  revalidatePath("/quotes")
+}
+
+// ============================================================================
+// INVOICES
+// ============================================================================
+
+export async function getInvoices(params?: ListParams): Promise<Invoice[]> {
+  try {
+    const { databases } = await createStaffClient()
+    const q = buildQueries(params)
+    if (!q.some((x) => x.includes("orderDesc") || x.includes("orderAsc"))) {
+      q.push(Query.orderDesc("$createdAt"))
+    }
+    const res = await databases.listDocuments(DB, C.invoices, q)
+    return res.documents as unknown as Invoice[]
+  } catch (error) {
+    throw toActionError(error)
+  }
+}
+
+export async function getInvoice(id: string): Promise<Invoice | null> {
+  try {
+    const { databases } = await createStaffClient()
+    return (await databases.getDocument(DB, C.invoices, id)) as unknown as Invoice
+  } catch (error) {
+    if (isNotFoundError(error)) return null
+    throw toActionError(error)
+  }
+}
+
+export async function getInvoicesByProject(projectId: string): Promise<Invoice[]> {
+  try {
+    const { databases } = await createStaffClient()
+    const res = await databases.listDocuments(DB, C.invoices, [
+      Query.equal("projectId", projectId),
+      Query.orderDesc("$createdAt"),
+      Query.limit(100),
+    ])
+    return res.documents as unknown as Invoice[]
+  } catch (error) {
+    throw toActionError(error)
+  }
+}
+
+export async function getInvoicesByClient(clientId: string): Promise<Invoice[]> {
+  try {
+    const { databases } = await createStaffClient()
+    const res = await databases.listDocuments(DB, C.invoices, [
+      Query.equal("client", clientId),
+      Query.orderDesc("$createdAt"),
+      Query.limit(100),
+    ])
+    return res.documents as unknown as Invoice[]
+  } catch (error) {
+    throw toActionError(error)
+  }
+}
+
+export async function createInvoice(data: {
+  clientId: string
+  projectId?: string
+  quotationId?: string
+  installmentId?: string
+  invoiceNumber: string
+  items: Array<{ description: string; quantity: number; unitPrice: number }>
+  taxRate?: number
+  discount?: number
+  issueDate: string
+  dueDate: string
+  notes?: string
+  upiId?: string
+}) {
+  const user = await requireStaff()
+  const { databases } = await createStaffClient()
+
+  const subtotal = data.items.reduce((sum, i) => sum + i.quantity * i.unitPrice, 0)
+  const taxAmount = subtotal * ((data.taxRate || 0) / 100)
+  const total = subtotal + taxAmount - (data.discount || 0)
+
+  const doc = await databases.createDocument(DB, C.invoices, ID.unique(), {
+    client: data.clientId,
+    projectId: data.projectId || null,
+    quotationId: data.quotationId || null,
+    installmentId: data.installmentId || null,
+    invoiceNumber: data.invoiceNumber,
+    status: "draft",
+    subtotal,
+    taxRate: data.taxRate || 0,
+    taxAmount,
+    discount: data.discount || 0,
+    total,
+    issueDate: data.issueDate,
+    dueDate: data.dueDate,
+    notes: data.notes || null,
+    upiId: data.upiId || null,
+    createdBy: user.$id,
+  })
+
+  for (let i = 0; i < data.items.length; i++) {
+    const item = data.items[i]
+    await databases.createDocument(DB, C.invoiceItems, ID.unique(), {
+      invoice: doc.$id,
+      description: item.description,
+      quantity: item.quantity,
+      unitPrice: item.unitPrice,
+      amount: item.quantity * item.unitPrice,
+      sortOrder: i,
+    })
   }
 
-  await databases.updateDocument(appwriteConfig.databaseId, appwriteConfig.collections.invoices, id, data)
-
-  await logActivity("updated", `Invoice status to ${status}`, "invoice", `Status changed`)
-
+  await logActivity("created", data.invoiceNumber, "invoice", `₹${total.toLocaleString()} invoice created`, doc.$id)
   revalidatePath("/invoices")
+  revalidatePath("/dashboard")
+  return doc as unknown as Invoice
+}
+
+export async function updateInvoice(id: string, data: Record<string, unknown>) {
+  await requireStaff()
+  const { databases } = await createStaffClient()
+  const doc = await databases.updateDocument(DB, C.invoices, id, data)
+  await logActivity("updated", doc.invoiceNumber, "invoice", data.status ? `Status → ${data.status}` : "Invoice updated", id)
+  revalidatePath("/invoices")
+  revalidatePath("/dashboard")
+  return doc as unknown as Invoice
 }
 
 export async function deleteInvoice(id: string) {
-  const user = await getLoggedInUser()
-  if (!user) throw new Error("Unauthorized")
-
-  const { databases } = await createAdminClient()
-
-  await databases.deleteDocument(appwriteConfig.databaseId, appwriteConfig.collections.invoices, id)
-
-  await logActivity("deleted", "Invoice", "invoice", `Invoice deleted`)
-
+  await requireStaff()
+  const { databases } = await createStaffClient()
+  const inv = await databases.getDocument(DB, C.invoices, id)
+  await databases.deleteDocument(DB, C.invoices, id)
+  await logActivity("deleted", inv.invoiceNumber, "invoice", "Invoice removed", id, inv.projectId)
   revalidatePath("/invoices")
 }
 
-export async function updateInvoiceExpenses(invoiceId: string, expenseIds: string[]) {
-  const { databases } = await createAdminClient()
+// ── Invoice Items ─────────────────────────────────────────────────────────
 
-  await databases.updateDocument(appwriteConfig.databaseId, appwriteConfig.collections.invoices, invoiceId, {
-    relatedExpenses: expenseIds,
-  })
-
-  revalidatePath("/invoices")
-}
-
-export async function updateInvoiceQuotes(invoiceId: string, quoteIds: string[]) {
-  const { databases } = await createAdminClient()
-
-  await databases.updateDocument(appwriteConfig.databaseId, appwriteConfig.collections.invoices, invoiceId, {
-    relatedQuotes: quoteIds,
-  })
-
-  revalidatePath("/invoices")
-}
-
-export async function getInvoicesByProject(projectId: string) {
-  const { databases } = await createAdminClient()
-
+export async function getInvoiceItems(invoiceId: string): Promise<InvoiceItem[]> {
   try {
-    const response = await databases.listDocuments(appwriteConfig.databaseId, appwriteConfig.collections.invoices, [
-      Query.equal("projectId", projectId),
+    const { databases } = await createStaffClient()
+    const res = await databases.listDocuments(DB, C.invoiceItems, [
+      Query.equal("invoice", invoiceId),
+      Query.orderAsc("sortOrder"),
+      Query.limit(100),
     ])
-    return (response.documents as any[]).map((doc) => ({
-      ...doc,
-      items: typeof doc.items === "string" ? JSON.parse(doc.items) : doc.items,
-    }))
-  } catch {
-    return []
+    return res.documents as unknown as InvoiceItem[]
+  } catch (error) {
+    throw toActionError(error)
   }
 }
 
-export async function getInvoicesByClient(clientId: string) {
-  const { databases } = await createAdminClient()
-
+export async function addInvoiceItem(invoiceId: string, data: {
+  description: string
+  quantity: number
+  unitPrice: number
+  sortOrder?: number
+}) {
   try {
-    const response = await databases.listDocuments(appwriteConfig.databaseId, appwriteConfig.collections.invoices, [
-      Query.equal("clientId", clientId),
-    ])
-    return (response.documents as any[]).map((doc) => ({
-      ...doc,
-      items: typeof doc.items === "string" ? JSON.parse(doc.items) : doc.items,
-    }))
-  } catch {
-    return []
+    await requireStaff()
+    const { databases } = await createStaffClient()
+    const doc = await databases.createDocument(DB, C.invoiceItems, ID.unique(), {
+      invoice: invoiceId,
+      description: data.description,
+      quantity: data.quantity,
+      unitPrice: data.unitPrice,
+      amount: data.quantity * data.unitPrice,
+      sortOrder: data.sortOrder ?? 0,
+    })
+    revalidatePath("/invoices")
+    return doc
+  } catch (e) {
+    console.error("addInvoiceItem failed:", e)
+    throw e
   }
 }
 
-export async function updateInvoice(id: string, formData: FormData) {
+export async function deleteInvoiceItem(id: string) {
+  await requireStaff()
+  const { databases } = await createStaffClient()
+  await databases.deleteDocument(DB, C.invoiceItems, id)
+  revalidatePath("/invoices")
+}
+
+// ── Invoice Payments ──────────────────────────────────────────────────────
+
+export async function getInvoicePayments(invoiceId: string): Promise<InvoicePayment[]> {
   try {
-    const user = await getLoggedInUser()
-    if (!user) throw new Error("Unauthorized")
+    const { databases } = await createStaffClient()
+    const res = await databases.listDocuments(DB, C.invoicePayments, [
+      Query.equal("invoice", invoiceId),
+      Query.orderDesc("paymentDate"),
+      Query.limit(50),
+    ])
+    return res.documents as unknown as InvoicePayment[]
+  } catch (error) {
+    throw toActionError(error)
+  }
+}
 
-    const { databases } = await createAdminClient()
+export async function recordPayment(data: {
+  invoiceId: string
+  amount: number
+  paymentDate: string
+  paymentMethod: string
+  reference?: string
+  notes?: string
+}) {
+  await requireStaff()
+  const { databases } = await createStaffClient()
 
-    const items = formData.getAll("items") as string[]
-    const parsedItems = items.map((item) => JSON.parse(item))
+  const doc = await databases.createDocument(DB, C.invoicePayments, ID.unique(), {
+    invoice: data.invoiceId,
+    amount: data.amount,
+    paymentDate: data.paymentDate,
+    paymentMethod: data.paymentMethod,
+    reference: data.reference || null,
+    notes: data.notes || null,
+  })
 
-    const data = {
-      clientId: formData.get("clientId") as string,
-      projectId: formData.get("projectId") as string,
-      items: JSON.stringify(parsedItems),
-      subtotal: Number.parseFloat(formData.get("subtotal") as string) || 0,
-      tax: Number.parseFloat(formData.get("tax") as string) || 0,
-      total: Number.parseFloat(formData.get("total") as string) || 0,
-      issueDate: formData.get("issueDate") as string,
-      dueDate: formData.get("dueDate") as string,
-      paymentMethod: (formData.get("paymentMethod") as string) || "",
-      upi: (formData.get("upi") as string) || "", // Optional override for default UPI ID
-      notes: (formData.get("notes") as string) || "",
+  // Auto-update invoice status based on total paid
+  const invoice = await databases.getDocument(DB, C.invoices, data.invoiceId)
+  const payments = await databases.listDocuments(DB, C.invoicePayments, [
+    Query.equal("invoice", data.invoiceId),
+  ])
+  const totalPaid = (payments.documents as unknown as InvoicePayment[]).reduce((sum, p) => sum + p.amount, 0)
+
+  if (totalPaid >= invoice.total) {
+    await databases.updateDocument(DB, C.invoices, data.invoiceId, { status: "paid" })
+  } else if (totalPaid > 0) {
+    await databases.updateDocument(DB, C.invoices, data.invoiceId, { status: "partially_paid" })
+  }
+
+  await logActivity("created", `₹${data.amount.toLocaleString()}`, "invoice", "Payment recorded", data.invoiceId)
+  revalidatePath("/invoices")
+  revalidatePath("/dashboard")
+  return doc as unknown as InvoicePayment
+}
+
+export async function deletePayment(id: string) {
+  await requireStaff()
+  const { databases } = await createStaffClient()
+  await databases.deleteDocument(DB, C.invoicePayments, id)
+  revalidatePath("/invoices")
+}
+
+// ============================================================================
+// DOCUMENTS
+// ============================================================================
+
+export async function getDocuments(params?: ListParams): Promise<AMSDocument[]> {
+  try {
+    const { databases } = await createStaffClient()
+    const q = buildQueries(params)
+    if (!q.some((x) => x.includes("orderDesc") || x.includes("orderAsc"))) {
+      q.push(Query.orderDesc("$createdAt"))
+    }
+    const res = await databases.listDocuments(DB, C.documents, q)
+    return res.documents as unknown as AMSDocument[]
+  } catch (error) {
+    throw toActionError(error)
+  }
+}
+
+export async function createDocument(data: {
+  name: string
+  fileId: string
+  bucketId: string
+  mimeType?: string
+  size?: number
+}) {
+  try {
+    const user = await requireStaff()
+    const { databases } = await createStaffClient()
+
+    const doc = await databases.createDocument(DB, C.documents, ID.unique(), {
+      name: data.name,
+      fileId: data.fileId,
+      bucketId: data.bucketId,
+      mimeType: data.mimeType || null,
+      size: data.size || null,
+      uploadedBy: user.$id,
+    })
+
+    await logActivity("uploaded", data.name, "document", "Document uploaded", doc.$id)
+    revalidatePath("/projects")
+    return doc as unknown as AMSDocument
+  } catch (e) {
+    console.error("createDocument failed:", e)
+    throw e
+  }
+}
+
+export async function deleteDocument(id: string) {
+  await requireStaff()
+  const { databases } = await createStaffClient()
+  const d = await databases.getDocument(DB, C.documents, id)
+  await databases.deleteDocument(DB, C.documents, id)
+  await logActivity("deleted", d.name, "document", "Document removed", id)
+  revalidatePath("/projects")
+}
+
+// ── Document Links ──────────────────────────────────────────────────────
+
+export async function linkDocument(documentId: string, entityType: string, entityId: string) {
+  try {
+    await requireStaff()
+    const { databases } = await createStaffClient()
+    const doc = await databases.createDocument(DB, C.documentLinks, ID.unique(), {
+      document: documentId,
+      entityType,
+      entityId,
+    })
+    revalidatePath("/projects")
+    return doc
+  } catch (e) {
+    console.error("linkDocument failed:", e)
+    throw e
+  }
+}
+
+export async function getDocumentLinks(entityType: string, entityId: string): Promise<DocumentLink[]> {
+  try {
+    const { databases } = await createStaffClient()
+    const res = await databases.listDocuments(DB, C.documentLinks, [
+      Query.equal("entityType", entityType),
+      Query.equal("entityId", entityId),
+      Query.limit(100),
+    ])
+    return res.documents as unknown as DocumentLink[]
+  } catch (error) {
+    throw toActionError(error)
+  }
+}
+
+export async function unlinkDocument(id: string) {
+  await requireStaff()
+  const { databases } = await createStaffClient()
+  await databases.deleteDocument(DB, C.documentLinks, id)
+  revalidatePath("/projects")
+}
+
+// ============================================================================
+// SERVICES & DELIVERABLES
+// ============================================================================
+
+export async function getServices(params?: ListParams): Promise<Service[]> {
+  try {
+    const { databases } = await createStaffClient()
+    const q = buildQueries(params)
+    if (!q.some((x) => x.includes("orderDesc") || x.includes("orderAsc"))) {
+      q.push(Query.orderAsc("name"))
+    }
+    const res = await databases.listDocuments(DB, C.services, q)
+    return res.documents as unknown as Service[]
+  } catch (error) {
+    throw toActionError(error)
+  }
+}
+
+export async function createService(data: {
+  name: string
+  description?: string
+  category?: string
+  defaultPrice?: number
+}) {
+  await requireStaff()
+  const { databases } = await createStaffClient()
+  const doc = await databases.createDocument(DB, C.services, ID.unique(), {
+    name: data.name,
+    description: data.description || null,
+    category: data.category || null,
+    defaultPrice: data.defaultPrice ?? null,
+    isActive: true,
+  })
+  await logActivity("created", data.name, "service", "Service added", doc.$id)
+  revalidatePath("/dashboard")
+  return doc as unknown as Service
+}
+
+export async function updateService(id: string, data: Record<string, unknown>) {
+  await requireStaff()
+  const { databases } = await createStaffClient()
+  const doc = await databases.updateDocument(DB, C.services, id, data)
+  revalidatePath("/dashboard")
+  return doc as unknown as Service
+}
+
+export async function deleteService(id: string) {
+  await requireStaff()
+  const { databases } = await createStaffClient()
+  await databases.deleteDocument(DB, C.services, id)
+  revalidatePath("/dashboard")
+}
+
+// ── Deliverables ─────────────────────────────────────────────────────────
+
+export async function getDeliverables(serviceId: string): Promise<Deliverable[]> {
+  try {
+    const { databases } = await createStaffClient()
+    const res = await databases.listDocuments(DB, C.deliverables, [
+      Query.equal("service", serviceId),
+      Query.limit(100),
+    ])
+    return res.documents as unknown as Deliverable[]
+  } catch (error) {
+    throw toActionError(error)
+  }
+}
+
+export async function createDeliverable(data: {
+  serviceId: string
+  name: string
+  description?: string
+  estimatedHours?: number
+}) {
+  await requireStaff()
+  const { databases } = await createStaffClient()
+  const doc = await databases.createDocument(DB, C.deliverables, ID.unique(), {
+    service: data.serviceId,
+    name: data.name,
+    description: data.description || null,
+    estimatedHours: data.estimatedHours ?? null,
+  })
+  revalidatePath("/dashboard")
+  return doc
+}
+
+export async function deleteDeliverable(id: string) {
+  await requireStaff()
+  const { databases } = await createStaffClient()
+  await databases.deleteDocument(DB, C.deliverables, id)
+  revalidatePath("/dashboard")
+}
+
+// ============================================================================
+// CASE STUDIES
+// ============================================================================
+
+export async function getCaseStudies(params?: ListParams): Promise<CaseStudy[]> {
+  try {
+    const { databases } = await createStaffClient()
+    const q = buildQueries(params)
+    if (!q.some((x) => x.includes("orderDesc") || x.includes("orderAsc"))) {
+      q.push(Query.orderDesc("$createdAt"))
+    }
+    const res = await databases.listDocuments(DB, C.caseStudies, q)
+    return res.documents as unknown as CaseStudy[]
+  } catch (error) {
+    throw toActionError(error)
+  }
+}
+
+export async function createCaseStudy(data: {
+  projectId?: string
+  title: string
+  description?: string
+  industry?: string
+  liveUrl?: string
+  featuredImageId?: string
+}) {
+  await requireStaff()
+  const { databases } = await createStaffClient()
+  const doc = await databases.createDocument(DB, C.caseStudies, ID.unique(), {
+    projectId: data.projectId || null,
+    title: data.title,
+    description: data.description || null,
+    industry: data.industry || null,
+    liveUrl: data.liveUrl || null,
+    featuredImageId: data.featuredImageId || null,
+    status: "draft",
+    publishedAt: null,
+  })
+  await logActivity("created", data.title, "case_study", "Case study created", doc.$id)
+  revalidatePath("/dashboard")
+  return doc as unknown as CaseStudy
+}
+
+export async function updateCaseStudy(id: string, data: Record<string, unknown>) {
+  await requireStaff()
+  const { databases } = await createStaffClient()
+  const doc = await databases.updateDocument(DB, C.caseStudies, id, data)
+  await logActivity("updated", doc.title, "case_study", data.status ? `Status → ${data.status}` : "Case study updated", id)
+  revalidatePath("/dashboard")
+  return doc as unknown as CaseStudy
+}
+
+export async function deleteCaseStudy(id: string) {
+  await requireStaff()
+  const { databases } = await createStaffClient()
+  const cs = await databases.getDocument(DB, C.caseStudies, id)
+  await databases.deleteDocument(DB, C.caseStudies, id)
+  await logActivity("deleted", cs.title, "case_study", "Case study removed", id)
+  revalidatePath("/dashboard")
+}
+
+// ============================================================================
+// DASHBOARD STATS
+// ============================================================================
+
+export async function getDashboardStats() {
+  try {
+    const [clients, projects, expenses, invoices, quotations] = await Promise.all([
+      getClients({ limit: 500 }),
+      getProjects({ limit: 500 }),
+      getExpenses({ limit: 500 }),
+      getInvoices({ limit: 500 }),
+      getQuotations({ limit: 500 }),
+    ])
+
+    const activeProjects = projects.filter((p) => p.status === "active").length
+    const totalExpenses = expenses.reduce((sum, e) => sum + e.amount, 0)
+    const totalInvoiced = invoices.reduce((sum, i) => sum + i.total, 0)
+    const totalPaid = invoices
+      .filter((i) => i.status === "paid")
+      .reduce((sum, i) => sum + i.total, 0)
+    const totalOverdue = invoices
+      .filter((i) => i.status === "overdue")
+      .reduce((sum, i) => sum + i.total, 0)
+
+    const projectsByStatus = {
+      draft: projects.filter((p) => p.status === "draft").length,
+      active: projects.filter((p) => p.status === "active").length,
+      on_hold: projects.filter((p) => p.status === "on_hold").length,
+      completed: projects.filter((p) => p.status === "completed").length,
+      cancelled: projects.filter((p) => p.status === "cancelled").length,
     }
 
-    await databases.updateDocument(appwriteConfig.databaseId, appwriteConfig.collections.invoices, id, data)
-    await logActivity("updated", `Invoice ${formData.get("invoiceNumber")}`, "invoice", `Invoice updated`)
-    revalidatePath("/invoices")
-    return { success: true }
-  } catch (error: any) {
-    console.error("Error updating invoice:", error)
-    return { success: false, error: error.message || "Failed to update invoice" }
+    return {
+      totalClients: clients.length,
+      activeProjects,
+      totalExpenses,
+      totalInvoiced,
+      totalPaid,
+      totalOverdue,
+      projectsByStatus,
+      totalQuotations: quotations.length,
+      pendingQuotations: quotations.filter((q) => q.status === "sent").length,
+    }
+  } catch (error) {
+    throw toActionError(error)
+  }
+}
+
+// ============================================================================
+// CLIENT PORTAL — scoped queries for external client users
+// ============================================================================
+
+/** Find the client record linked to the current authenticated user */
+export async function getMyClient(): Promise<Client | null> {
+  try {
+    const user = await requireUser()
+    const { databases } = await createAdminClient()
+    const links = await databases.listDocuments(DB, C.clientUsers, [
+      Query.equal("userId", user.$id),
+      Query.limit(1),
+    ])
+    if (links.documents.length === 0) return null
+    const cu = links.documents[0] as unknown as ClientUser
+    const clientId = typeof cu.client === "object" ? (cu.client as unknown as Client).$id : cu.client
+    return (await databases.getDocument(DB, C.clients, clientId)) as unknown as Client
+  } catch (error) {
+    if (isNotFoundError(error)) return null
+    throw toActionError(error)
+  }
+}
+
+/** Projects that belong to this client */
+export async function getPortalProjects(): Promise<Project[]> {
+  try {
+    const client = await getMyClient()
+    if (!client) return []
+    const { databases } = await createAdminClient()
+    const res = await databases.listDocuments(DB, C.projects, [
+      Query.equal("client", client.$id),
+      Query.orderDesc("$createdAt"),
+      Query.limit(100),
+    ])
+    return res.documents as unknown as Project[]
+  } catch (error) {
+    throw toActionError(error)
+  }
+}
+
+/** Invoices for this client */
+export async function getPortalInvoices(): Promise<Invoice[]> {
+  try {
+    const client = await getMyClient()
+    if (!client) return []
+    const { databases } = await createAdminClient()
+    const res = await databases.listDocuments(DB, C.invoices, [
+      Query.equal("client", client.$id),
+      Query.orderDesc("$createdAt"),
+      Query.limit(100),
+    ])
+    return res.documents as unknown as Invoice[]
+  } catch (error) {
+    throw toActionError(error)
+  }
+}
+
+/** Quotations for this client */
+export async function getPortalQuotations(): Promise<Quotation[]> {
+  try {
+    const client = await getMyClient()
+    if (!client) return []
+    const { databases } = await createAdminClient()
+    const res = await databases.listDocuments(DB, C.quotations, [
+      Query.equal("client", client.$id),
+      Query.orderDesc("$createdAt"),
+      Query.limit(100),
+    ])
+    return res.documents as unknown as Quotation[]
+  } catch (error) {
+    throw toActionError(error)
   }
 }

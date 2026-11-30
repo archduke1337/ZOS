@@ -5,18 +5,44 @@ import {
   getClients,
   getProjects,
   getTasks,
-  getTeam,
-  getQuotes,
+  getTasksByProject,
+  getAllTeamMembers,
+  getQuotations,
   getExpenses,
+  getExpensesByProject,
   getInvoices,
   getActivities,
+  getMilestones,
+  getServices,
+  getCaseStudies,
+  getDashboardStats,
+  getTimeLogs,
+  getTimeLogsForRange,
+  getBudgets,
+  getAllBudgets,
+  getMyClient,
+  getPortalProjects,
+  getPortalInvoices,
+  getPortalQuotations,
 } from "@/lib/appwrite/data-actions"
-import type { Client, Project, Task, TeamMember, Quote, Expense, Invoice, Activity } from "@/lib/appwrite/types"
+import type {
+  Client,
+  Project,
+  Task,
+  TeamMember,
+  Quotation,
+  Expense,
+  Invoice,
+  Activity,
+  Milestone,
+  Service,
+  CaseStudy,
+  TimeLog,
+  Budget,
+} from "@/lib/appwrite/types"
 
-// Refresh interval for real-time updates (30 seconds)
 const REFRESH_INTERVAL = 30000
 
-// Common SWR options for real-time syncing
 const realtimeOptions = {
   revalidateOnFocus: true,
   revalidateOnReconnect: true,
@@ -24,222 +50,244 @@ const realtimeOptions = {
   dedupingInterval: 5000,
 }
 
-// Clients hook
+// ── Budgets ─────────────────────────────────────────────────────────────
+
+// ── Time Logs ───────────────────────────────────────────────────────────
+
+export function useTimeLogsForRange(startDate: string, endDate: string) {
+  const { data, error, isLoading } = useSWR<TimeLog[]>(
+    ["timeLogs", "range", startDate, endDate],
+    () => getTimeLogsForRange(startDate, endDate),
+    realtimeOptions,
+  )
+  return { timeLogs: data || [], isLoading, isError: error }
+}
+
+export function useAllBudgets() {
+  const { data, error, isLoading, mutate } = useSWR<Budget[]>(
+    ["budgets", "all"],
+    () => getAllBudgets(),
+    realtimeOptions,
+  )
+  return { budgets: data || [], isLoading, isError: error, mutate, refresh: () => mutate() }
+}
+
+// ── Clients ─────────────────────────────────────────────────────────────
+
 export function useClients() {
   const { data, error, isLoading, mutate, isValidating } = useSWR<Client[]>(
     ["clients"],
     () => getClients(),
     realtimeOptions,
   )
-
-  return {
-    clients: data || [],
-    isLoading,
-    isValidating,
-    isError: error,
-    mutate,
-    refresh: () => mutate(),
-  }
+  return { clients: data || [], isLoading, isValidating, isError: error, mutate, refresh: () => mutate() }
 }
 
-// Projects hook
+// ── Projects ────────────────────────────────────────────────────────────
+
 export function useProjects() {
   const { data, error, isLoading, mutate, isValidating } = useSWR<Project[]>(
     ["projects"],
-    async () => {
-      const projects = await getProjects()
-      // Parse JSON fields
-      return projects.map((project) => ({
-        ...project,
-        services: typeof project.services === "string" ? JSON.parse(project.services) : (project.services || []),
-      }))
-    },
+    () => getProjects(),
     realtimeOptions,
   )
-
-  return {
-    projects: data || [],
-    isLoading,
-    isValidating,
-    isError: error,
-    mutate,
-    refresh: () => mutate(),
-  }
+  return { projects: data || [], isLoading, isValidating, isError: error, mutate, refresh: () => mutate() }
 }
 
-// Tasks hook
+// ── Milestones ──────────────────────────────────────────────────────────
+
+export function useMilestones(projectId: string | undefined) {
+  const { data, error, isLoading, mutate } = useSWR<Milestone[]>(
+    projectId ? ["milestones", projectId] : null,
+    () => getMilestones(projectId!),
+    realtimeOptions,
+  )
+  return { milestones: data || [], isLoading, isError: error, mutate, refresh: () => mutate() }
+}
+
+// ── Tasks ───────────────────────────────────────────────────────────────
+
 export function useTasks(projectId?: string) {
   const { data, error, isLoading, mutate, isValidating } = useSWR<Task[]>(
-    ["tasks", projectId],
-    async () => {
-      const tasks = await getTasks()
-      // Filter by projectId if provided
-      const filtered = projectId ? tasks.filter((t) => t.projectId === projectId) : tasks
-      // Parse JSON fields
-      return filtered.map((task) => ({
-        ...task,
-        checklist: typeof task.checklist === "string" ? JSON.parse(task.checklist) : (task.checklist || []),
-      }))
-    },
+    ["tasks", projectId || "all"],
+    () => projectId ? getTasksByProject(projectId) : getTasks(),
     realtimeOptions,
   )
-
-  return {
-    tasks: data || [],
-    isLoading,
-    isValidating,
-    isError: error,
-    mutate,
-    refresh: () => mutate(),
-  }
+  return { tasks: data || [], isLoading, isValidating, isError: error, mutate, refresh: () => mutate() }
 }
 
-// Team hook
-export function useTeam() {
+// ── Team Members ────────────────────────────────────────────────────────
+
+export function useTeamMembers() {
   const { data, error, isLoading, mutate, isValidating } = useSWR<TeamMember[]>(
-    ["team"],
-    () => getTeam(),
+    ["teamMembers"],
+    () => getAllTeamMembers(),
     realtimeOptions,
   )
-
-  return {
-    team: data || [],
-    isLoading,
-    isValidating,
-    isError: error,
-    mutate,
-    refresh: () => mutate(),
-  }
+  return { teamMembers: data || [], isLoading, isValidating, isError: error, mutate, refresh: () => mutate() }
 }
 
-// Quotes hook
+// Alias
+export function useTeam() {
+  const { teamMembers, isLoading, isValidating, isError, mutate, refresh } = useTeamMembers()
+  return { team: teamMembers, isLoading, isValidating, isError, mutate, refresh }
+}
+
+// ── Quotations ──────────────────────────────────────────────────────────
+
+export function useQuotations() {
+  const { data, error, isLoading, mutate, isValidating } = useSWR<Quotation[]>(
+    ["quotations"],
+    () => getQuotations(),
+    realtimeOptions,
+  )
+  return { quotations: data || [], isLoading, isValidating, isError: error, mutate, refresh: () => mutate() }
+}
+
+// Legacy alias
 export function useQuotes() {
-  const { data, error, isLoading, mutate, isValidating } = useSWR<Quote[]>(
-    ["quotes"],
-    async () => {
-      const quotes = await getQuotes()
-      // Parse JSON fields
-      return quotes.map((quote) => {
-        try {
-          return {
-            ...quote,
-            services: typeof quote.services === "string" ? JSON.parse(quote.services) : (quote.services || []),
-          }
-        } catch {
-          // Return empty services array on parse error
-          return {
-            ...quote,
-            services: [],
-          }
-        }
-      })
-    },
-    realtimeOptions,
-  )
-
-  return {
-    quotes: data || [],
-    isLoading,
-    isValidating,
-    isError: error,
-    mutate,
-    refresh: () => mutate(),
-  }
+  const { quotations, ...rest } = useQuotations()
+  return { quotes: quotations, ...rest }
 }
 
-// Expenses hook
+// ── Expenses ────────────────────────────────────────────────────────────
+
 export function useExpenses(projectId?: string) {
   const { data, error, isLoading, mutate, isValidating } = useSWR<Expense[]>(
-    ["expenses", projectId],
-    async () => {
-      const expenses = await getExpenses()
-      // Filter by projectId if provided
-      return projectId ? expenses.filter((e) => e.projectId === projectId) : expenses
-    },
+    ["expenses", projectId || "all"],
+    () => projectId ? getExpensesByProject(projectId) : getExpenses(),
     realtimeOptions,
   )
-
-  return {
-    expenses: data || [],
-    isLoading,
-    isValidating,
-    isError: error,
-    mutate,
-    refresh: () => mutate(),
-  }
+  return { expenses: data || [], isLoading, isValidating, isError: error, mutate, refresh: () => mutate() }
 }
 
-// Activities hook
-export function useActivities(limit = 50) {
-  const { data, error, isLoading, mutate, isValidating } = useSWR<Activity[]>(
-    ["activities", limit],
-    () => getActivities(limit),
-    realtimeOptions,
-  )
+// ── Invoices ────────────────────────────────────────────────────────────
 
-  return {
-    activities: data || [],
-    isLoading,
-    isValidating,
-    isError: error,
-    mutate,
-    refresh: () => mutate(),
-  }
-}
-
-// Alias for useTeamMembers to match imports in other components
-export function useTeamMembers() {
-  const { team, isLoading, isError, mutate, isValidating, refresh } = useTeam()
-  return {
-    teamMembers: team,
-    isLoading,
-    isValidating,
-    isError,
-    mutate,
-    refresh,
-  }
-}
-
-// Invoices hook
 export function useInvoices() {
   const { data, error, isLoading, mutate, isValidating } = useSWR<Invoice[]>(
     ["invoices"],
     () => getInvoices(),
     realtimeOptions,
   )
+  return { invoices: data || [], isLoading, isValidating, isError: error, mutate, refresh: () => mutate() }
+}
+
+// ── Activities ──────────────────────────────────────────────────────────
+
+export function useActivities(limit = 50) {
+  const { data, error, isLoading, mutate, isValidating } = useSWR<Activity[]>(
+    ["activities", limit],
+    () => getActivities({ limit }),
+    realtimeOptions,
+  )
+  return { activities: data || [], isLoading, isValidating, isError: error, mutate, refresh: () => mutate() }
+}
+
+// ── Services ────────────────────────────────────────────────────────────
+
+export function useServices() {
+  const { data, error, isLoading, mutate } = useSWR<Service[]>(
+    ["services"],
+    () => getServices(),
+    realtimeOptions,
+  )
+  return { services: data || [], isLoading, isError: error, mutate, refresh: () => mutate() }
+}
+
+// ── Case Studies ────────────────────────────────────────────────────────
+
+export function useCaseStudies() {
+  const { data, error, isLoading, mutate } = useSWR<CaseStudy[]>(
+    ["caseStudies"],
+    () => getCaseStudies(),
+    realtimeOptions,
+  )
+  return { caseStudies: data || [], isLoading, isError: error, mutate, refresh: () => mutate() }
+}
+
+// ── Time Logs ───────────────────────────────────────────────────────────
+
+export function useTimeLogs(taskId?: string) {
+  const { data, error, isLoading, mutate } = useSWR<TimeLog[]>(
+    taskId ? ["timeLogs", taskId] : null,
+    () => getTimeLogs({ taskId }),
+    realtimeOptions,
+  )
+  return { timeLogs: data || [], isLoading, isError: error, mutate, refresh: () => mutate() }
+}
+
+// ── Budgets ─────────────────────────────────────────────────────────────
+
+export function useBudgets(projectId: string | undefined) {
+  const { data, error, isLoading, mutate } = useSWR<Budget[]>(
+    projectId ? ["budgets", projectId] : null,
+    () => getBudgets(projectId!),
+    realtimeOptions,
+  )
+  return { budgets: data || [], isLoading, isError: error, mutate, refresh: () => mutate() }
+}
+
+// ── Dashboard Stats ─────────────────────────────────────────────────────
+
+export function useDashboardStats() {
+  const { data, error, isLoading, isValidating } = useSWR(
+    ["dashboardStats"],
+    () => getDashboardStats(),
+    realtimeOptions,
+  )
 
   return {
-    invoices: data || [],
+    stats: data || {
+      totalClients: 0,
+      activeProjects: 0,
+      totalExpenses: 0,
+      totalInvoiced: 0,
+      totalPaid: 0,
+      totalOverdue: 0,
+      projectsByStatus: { draft: 0, active: 0, on_hold: 0, completed: 0, cancelled: 0 },
+      totalQuotations: 0,
+      pendingQuotations: 0,
+    },
     isLoading,
     isValidating,
     isError: error,
-    mutate,
-    refresh: () => mutate(),
   }
 }
 
-// Combined dashboard stats hook for efficient loading
-export function useDashboardStats() {
-  const { projects, isLoading: projectsLoading, isValidating: projectsValidating } = useProjects()
-  const { tasks, isLoading: tasksLoading, isValidating: tasksValidating } = useTasks()
-  const { clients, isLoading: clientsLoading, isValidating: clientsValidating } = useClients()
-  const { expenses, isLoading: expensesLoading, isValidating: expensesValidating } = useExpenses()
-  const { invoices, isLoading: invoicesLoading, isValidating: invoicesValidating } = useInvoices()
-  const { quotes, isLoading: quotesLoading, isValidating: quotesValidating } = useQuotes()
-  const { team, isLoading: teamLoading, isValidating: teamValidating } = useTeam()
+// ── Portal (Client-facing) ──────────────────────────────────────────────
 
-  const isLoading = projectsLoading || tasksLoading || clientsLoading || expensesLoading || invoicesLoading || quotesLoading || teamLoading
-  const isValidating = projectsValidating || tasksValidating || clientsValidating || expensesValidating || invoicesValidating || quotesValidating || teamValidating
+export function usePortalClient() {
+  const { data, error, isLoading, mutate } = useSWR<Client | null>(
+    ["portalClient"],
+    () => getMyClient(),
+    realtimeOptions,
+  )
+  return { client: data ?? null, isLoading, isError: error, mutate }
+}
 
-  return {
-    projects,
-    tasks,
-    clients,
-    expenses,
-    invoices,
-    quotes,
-    team,
-    isLoading,
-    isValidating,
-  }
+export function usePortalProjects() {
+  const { data, error, isLoading, mutate } = useSWR<Project[]>(
+    ["portalProjects"],
+    () => getPortalProjects(),
+    realtimeOptions,
+  )
+  return { projects: data || [], isLoading, isError: error, mutate }
+}
+
+export function usePortalInvoices() {
+  const { data, error, isLoading, mutate } = useSWR<Invoice[]>(
+    ["portalInvoices"],
+    () => getPortalInvoices(),
+    realtimeOptions,
+  )
+  return { invoices: data || [], isLoading, isError: error, mutate }
+}
+
+export function usePortalQuotations() {
+  const { data, error, isLoading, mutate } = useSWR<Quotation[]>(
+    ["portalQuotations"],
+    () => getPortalQuotations(),
+    realtimeOptions,
+  )
+  return { quotations: data || [], isLoading, isError: error, mutate }
 }
