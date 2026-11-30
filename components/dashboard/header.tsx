@@ -1,7 +1,6 @@
 "use client"
 import { useTransition } from "react"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -13,18 +12,19 @@ import {
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
 import { MobileSidebar } from "./sidebar"
+import { SearchDialog } from "./search-dialog"
 import { useAuth } from "@/components/auth/auth-provider"
 import { signOut } from "@/lib/appwrite/auth-actions"
 import { ThemeSwitcher } from "@/components/theme-switcher"
 import { useActivities } from "@/hooks/use-data"
 import { Search, Bell, Wifi, WifiOff, Loader2, LogOut, UserIcon, RefreshCw, CheckCircle2 } from "lucide-react"
-import { useState, useEffect } from "react"
+import { useState, useEffect, useCallback } from "react"
 
 export function Header() {
   const { user } = useAuth()
   const { activities } = useActivities(5)
   const [isOnline, setIsOnline] = useState(true)
-  const [searchQuery, setSearchQuery] = useState("")
+  const [searchOpen, setSearchOpen] = useState(false)
   const [isPending, startTransition] = useTransition()
 
   useEffect(() => {
@@ -41,6 +41,19 @@ export function Header() {
       window.removeEventListener("offline", handleOffline)
     }
   }, [])
+
+  // Ctrl+K / Cmd+K keyboard shortcut
+  const handleKeyDown = useCallback((e: KeyboardEvent) => {
+    if ((e.metaKey || e.ctrlKey) && e.key === "k") {
+      e.preventDefault()
+      setSearchOpen(true)
+    }
+  }, [])
+
+  useEffect(() => {
+    document.addEventListener("keydown", handleKeyDown)
+    return () => document.removeEventListener("keydown", handleKeyDown)
+  }, [handleKeyDown])
 
   const handleSignOut = () => {
     startTransition(async () => {
@@ -63,15 +76,18 @@ export function Header() {
     >
       <MobileSidebar />
 
-      <div className="relative flex-1 max-w-md" suppressHydrationWarning>
-        <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-        <Input
-          placeholder="Search projects, clients, tasks..."
-          className="pl-9 bg-secondary border-0"
-          value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
-        />
-      </div>
+      <button
+        onClick={() => setSearchOpen(true)}
+        className="relative flex-1 max-w-md flex items-center gap-2 rounded-md bg-secondary px-3 py-2 text-sm text-muted-foreground hover:bg-secondary/80 transition-colors"
+      >
+        <Search className="h-4 w-4" />
+        <span>Search projects, clients, tasks...</span>
+        <kbd className="ml-auto hidden sm:inline-flex h-5 items-center gap-1 rounded border bg-muted px-1.5 font-mono text-[10px]">
+          Ctrl K
+        </kbd>
+      </button>
+
+      <SearchDialog open={searchOpen} onOpenChange={setSearchOpen} />
 
       <div className="flex items-center gap-2 ml-auto" suppressHydrationWarning>
         {!isOnline && (
@@ -107,8 +123,8 @@ export function Header() {
                 <DropdownMenuItem key={activity.$id} className="flex flex-col items-start gap-1 py-3 cursor-default">
                   <div className="flex items-center gap-2">
                     {activity.action === "updated" && <RefreshCw className="h-3 w-3 text-blue-500" />}
-                    {activity.action === "completed" && <CheckCircle2 className="h-3 w-3 text-green-500" />}
-                    <p className="text-sm font-medium">{activity.action === "updated" ? "Updated" : "Completed"}: {activity.target}</p>
+                    {activity.action === "status_changed" && <CheckCircle2 className="h-3 w-3 text-green-500" />}
+                    <p className="text-sm font-medium">{activity.action}: {activity.target}</p>
                   </div>
                   <p className="text-xs text-muted-foreground">
                     by {activity.userName} • {new Date(activity.$createdAt).toLocaleDateString()}

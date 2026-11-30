@@ -1,0 +1,139 @@
+"use client"
+
+import { useState, useEffect, useMemo, useCallback } from "react"
+import { useRouter } from "next/navigation"
+import { Dialog, DialogContent } from "@/components/ui/dialog"
+import { Input } from "@/components/ui/input"
+import { useClients, useProjects, useTasks, useInvoices, useQuotations } from "@/hooks/use-data"
+import {
+  FolderKanban, Users, CheckSquare, Receipt, FileText, Search,
+} from "lucide-react"
+
+interface SearchResult {
+  id: string
+  title: string
+  subtitle: string
+  href: string
+  icon: React.ElementType
+  type: string
+}
+
+export function SearchDialog({
+  open,
+  onOpenChange,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+}) {
+  const router = useRouter()
+  const [query, setQuery] = useState("")
+
+  const { clients } = useClients()
+  const { projects } = useProjects()
+  const { tasks } = useTasks()
+  const { invoices } = useInvoices()
+  const { quotations } = useQuotations()
+
+  // Reset query when dialog opens
+  useEffect(() => {
+    if (open) setQuery("")
+  }, [open])
+
+  const results: SearchResult[] = useMemo(() => {
+    const q = query.toLowerCase().trim()
+    if (!q) return []
+
+    const items: SearchResult[] = []
+
+    for (const c of clients) {
+      if (c.name.toLowerCase().includes(q) || (c.email && c.email.toLowerCase().includes(q))) {
+        items.push({ id: c.$id, title: c.name, subtitle: c.email || c.status, href: "/clients", icon: Users, type: "Client" })
+      }
+    }
+
+    for (const p of projects) {
+      if (p.name.toLowerCase().includes(q) || (p.description && p.description.toLowerCase().includes(q))) {
+        items.push({ id: p.$id, title: p.name, subtitle: p.status, href: "/projects", icon: FolderKanban, type: "Project" })
+      }
+    }
+
+    for (const t of tasks) {
+      if (t.name.toLowerCase().includes(q) || (t.description && t.description.toLowerCase().includes(q))) {
+        items.push({ id: t.$id, title: t.name, subtitle: t.status, href: "/tasks", icon: CheckSquare, type: "Task" })
+      }
+    }
+
+    for (const inv of invoices) {
+      if (inv.invoiceNumber.toLowerCase().includes(q)) {
+        items.push({ id: inv.$id, title: inv.invoiceNumber, subtitle: `${inv.status} — ₹${inv.total}`, href: "/invoices", icon: Receipt, type: "Invoice" })
+      }
+    }
+
+    for (const qt of quotations) {
+      if (qt.quotationNumber.toLowerCase().includes(q)) {
+        items.push({ id: qt.$id, title: qt.quotationNumber, subtitle: `${qt.status} — ₹${qt.total}`, href: "/quotes", icon: FileText, type: "Quote" })
+      }
+    }
+
+    return items.slice(0, 20)
+  }, [query, clients, projects, tasks, invoices, quotations])
+
+  const navigate = useCallback(
+    (href: string) => {
+      onOpenChange(false)
+      router.push(href)
+    },
+    [onOpenChange, router],
+  )
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-lg p-0 gap-0 overflow-hidden">
+        <div className="flex items-center border-b px-3">
+          <Search className="h-4 w-4 text-muted-foreground shrink-0" />
+          <Input
+            placeholder="Search projects, clients, tasks, invoices..."
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            className="border-0 focus-visible:ring-0 focus-visible:ring-offset-0 h-12"
+            autoFocus
+          />
+          <kbd className="hidden sm:inline-flex h-5 items-center gap-1 rounded border bg-muted px-1.5 font-mono text-[10px] text-muted-foreground">
+            ESC
+          </kbd>
+        </div>
+
+        <div className="max-h-80 overflow-y-auto">
+          {query && results.length === 0 && (
+            <div className="py-10 text-center text-sm text-muted-foreground">
+              No results for &quot;{query}&quot;
+            </div>
+          )}
+          {results.length > 0 && (
+            <div className="p-2 space-y-0.5">
+              {results.map((r) => (
+                <button
+                  key={`${r.type}-${r.id}`}
+                  onClick={() => navigate(r.href)}
+                  className="w-full flex items-center gap-3 rounded-md px-3 py-2 text-left hover:bg-accent transition-colors"
+                >
+                  <r.icon className="h-4 w-4 text-muted-foreground shrink-0" />
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-medium truncate">{r.title}</p>
+                    <p className="text-xs text-muted-foreground truncate">{r.subtitle}</p>
+                  </div>
+                  <span className="text-xs text-muted-foreground shrink-0">{r.type}</span>
+                </button>
+              ))}
+            </div>
+          )}
+          {!query && (
+            <div className="py-10 text-center text-sm text-muted-foreground">
+              Start typing to search...
+            </div>
+          )}
+        </div>
+      </DialogContent>
+    </Dialog>
+  )
+}
