@@ -1,0 +1,428 @@
+"use client"
+
+import { useState, useTransition, useMemo } from "react"
+import { Card, CardContent } from "@/components/ui/card"
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import { Badge } from "@/components/ui/badge"
+import { Textarea } from "@/components/ui/textarea"
+import {
+  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger,
+} from "@/components/ui/dialog"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
+import { TableSkeleton } from "@/components/dashboard/loading-skeleton"
+import { useBudgets, useProjects } from "@/hooks/use-data"
+import {
+  createBudget, updateBudget, deleteBudget,
+  getInstallments, createInstallment, updateInstallment, deleteInstallment,
+} from "@/lib/appwrite/data-actions"
+import type { Budget, BudgetInstallment } from "@/lib/appwrite/types"
+import { useToast } from "@/hooks/use-toast"
+import {
+  Plus, Wallet, Trash2, MoreHorizontal, Pencil, ChevronRight, DollarSign, Calendar, CheckCircle2, Clock, AlertCircle,
+} from "lucide-react"
+
+function formatCurrency(amount: number, currency = "INR") {
+  return new Intl.NumberFormat("en-IN", { style: "currency", currency, maximumFractionDigits: 0 }).format(amount)
+}
+
+const installmentStatusConfig: Record<string, { label: string; variant: "default" | "secondary" | "destructive" | "outline" }> = {
+  pending: { label: "Pending", variant: "outline" },
+  paid: { label: "Paid", variant: "secondary" },
+  overdue: { label: "Overdue", variant: "destructive" },
+}
+
+interface BudgetForm {
+  projectId: string
+  totalAmount: string
+  currency: string
+  notes: string
+}
+
+interface InstallmentForm {
+  amount: string
+  dueDate: string
+  notes: string
+}
+
+const emptyBudgetForm: BudgetForm = { projectId: "", totalAmount: "", currency: "INR", notes: "" }
+const emptyInstallmentForm: InstallmentForm = { amount: "", dueDate: "", notes: "" }
+
+export function BudgetsPage() {
+  const { projects } = useProjects()
+  const [selectedProject, setSelectedProject] = useState<string>("")
+  const { budgets, isLoading, mutate } = useBudgets(selectedProject || undefined)
+  const { toast } = useToast()
+
+  const [createOpen, setCreateOpen] = useState(false)
+  const [editingBudget, setEditingBudget] = useState<Budget | null>(null)
+  const [form, setForm] = useState<BudgetForm>({ ...emptyBudgetForm })
+  const [isPending, startTransition] = useTransition()
+
+  // Installments
+  const [selectedBudget, setSelectedBudget] = useState<Budget | null>(null)
+  const [installments, setInstallments] = useState<BudgetInstallment[]>([])
+  const [loadingInstallments, setLoadingInstallments] = useState(false)
+  const [addInstallmentOpen, setAddInstallmentOpen] = useState(false)
+  const [installmentForm, setInstallmentForm] = useState<InstallmentForm>({ ...emptyInstallmentForm })
+
+  const stats = useMemo(() => {
+    const total = budgets.reduce((s, b) => s + b.totalAmount, 0)
+    const paid = installments.filter(i => i.status === "paid").reduce((s, i) => s + i.amount, 0)
+    const pending = installments.filter(i => i.status === "pending").reduce((s, i) => s + i.amount, 0)
+    return { total, paid, pending }
+  }, [budgets, installments])
+
+  async function loadInstallments(budget: Budget) {
+    setSelectedBudget(budget)
+    setLoadingInstallments(true)
+    try {
+      const result = await getInstallments(budget.$id)
+      setInstallments(result)
+    } catch {
+      setInstallments([])
+    }
+    setLoadingInstallments(false)
+  }
+
+  function openEdit(b: Budget) {
+    setEditingBudget(b)
+    setForm({
+      projectId: b.project,
+      totalAmount: String(b.totalAmount),
+      currency: b.currency,
+      notes: b.notes || "",
+    })
+  }
+
+  function handleCreate() {
+    if (!selectedProject || !form.totalAmount) {
+      toast({ title: "Validation Error", description: "Project and amount are required", variant: "destructive" })
+      return
+    }
+    startTransition(async () => {
+      try {
+        await createBudget({
+          projectId: selectedProject,
+          totalAmount: Number(form.totalAmount),
+          currency: form.currency || "INR",
+          notes: form.notes || undefined,
+        })
+        toast({ title: "Budget created" })
+        setCreateOpen(false)
+        setForm({ ...emptyBudgetForm })
+        mutate()
+      } catch {
+        toast({ title: "Error", description: "Failed to create budget", variant: "destructive" })
+      }
+    })
+  }
+
+  function handleUpdate() {
+    if (!editingBudget || !form.totalAmount) return
+    startTransition(async () => {
+      try {
+        await updateBudget(editingBudget.$id, {
+          totalAmount: Number(form.totalAmount),
+          currency: form.currency || "INR",
+          notes: form.notes || null,
+        })
+        toast({ title: "Budget updated" })
+        setEditingBudget(null)
+        setForm({ ...emptyBudgetForm })
+        mutate()
+      } catch {
+        toast({ title: "Error", description: "Failed to update budget", variant: "destructive" })
+      }
+    })
+  }
+
+  function handleDelete(id: string) {
+    startTransition(async () => {
+      try {
+        await deleteBudget(id)
+        toast({ title: "Deleted", description: "Budget removed" })
+        if (selectedBudget?.$id === id) { setSelectedBudget(null); setInstallments([]) }
+        mutate()
+      } catch {
+        toast({ title: "Error", description: "Failed to delete budget", variant: "destructive" })
+      }
+    })
+  }
+
+  function handleAddInstallment() {
+    if (!selectedBudget || !installmentForm.amount || !installmentForm.dueDate) {
+      toast({ title: "Validation Error", description: "Amount and due date are required", variant: "destructive" })
+      return
+    }
+    startTransition(async () => {
+      try {
+        await createInstallment({
+          budgetId: selectedBudget.$id,
+          amount: Number(installmentForm.amount),
+          dueDate: installmentForm.dueDate,
+          notes: installmentForm.notes || undefined,
+        })
+        toast({ title: "Installment added" })
+        setAddInstallmentOpen(false)
+        setInstallmentForm({ ...emptyInstallmentForm })
+        loadInstallments(selectedBudget)
+      } catch {
+        toast({ title: "Error", description: "Failed to add installment", variant: "destructive" })
+      }
+    })
+  }
+
+  function handleMarkPaid(inst: BudgetInstallment) {
+    startTransition(async () => {
+      try {
+        await updateInstallment(inst.$id, { status: "paid", paidDate: new Date().toISOString() })
+        toast({ title: "Marked as paid" })
+        if (selectedBudget) loadInstallments(selectedBudget)
+      } catch {
+        toast({ title: "Error", description: "Failed to update installment", variant: "destructive" })
+      }
+    })
+  }
+
+  function handleDeleteInstallment(id: string) {
+    startTransition(async () => {
+      try {
+        await deleteInstallment(id)
+        toast({ title: "Deleted" })
+        if (selectedBudget) loadInstallments(selectedBudget)
+      } catch {
+        toast({ title: "Error", description: "Failed to delete", variant: "destructive" })
+      }
+    })
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-3xl font-bold tracking-tight">Budgets</h1>
+          <p className="text-muted-foreground">Manage project budgets and payment installments</p>
+        </div>
+      </div>
+
+      {/* Project Selector */}
+      <Card>
+        <CardContent className="pt-6">
+          <div className="flex items-center gap-4">
+            <Label>Project</Label>
+            <Select value={selectedProject} onValueChange={v => { setSelectedProject(v); setSelectedBudget(null); setInstallments([]) }}>
+              <SelectTrigger className="w-[300px]">
+                <SelectValue placeholder="Select a project" />
+              </SelectTrigger>
+              <SelectContent>
+                {projects.map(p => <SelectItem key={p.$id} value={p.$id}>{p.name}</SelectItem>)}
+              </SelectContent>
+            </Select>
+            {selectedProject && (
+              <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+                <DialogTrigger asChild>
+                  <Button><Plus className="h-4 w-4 mr-2" />Add Budget</Button>
+                </DialogTrigger>
+                <DialogContent>
+                  <DialogHeader>
+                    <DialogTitle>New Budget</DialogTitle>
+                    <DialogDescription>Add a budget for this project.</DialogDescription>
+                  </DialogHeader>
+                  <div className="space-y-4">
+                    <div className="grid grid-cols-2 gap-4">
+                      <div><Label>Total Amount *</Label><Input type="number" value={form.totalAmount} onChange={e => setForm(f => ({ ...f, totalAmount: e.target.value }))} /></div>
+                      <div><Label>Currency</Label><Input value={form.currency} onChange={e => setForm(f => ({ ...f, currency: e.target.value }))} placeholder="INR" /></div>
+                    </div>
+                    <div><Label>Notes</Label><Textarea value={form.notes} onChange={e => setForm(f => ({ ...f, notes: e.target.value }))} /></div>
+                  </div>
+                  <DialogFooter>
+                    <Button variant="outline" onClick={() => setCreateOpen(false)}>Cancel</Button>
+                    <Button onClick={handleCreate} disabled={isPending}>{isPending ? "Creating..." : "Create"}</Button>
+                  </DialogFooter>
+                </DialogContent>
+              </Dialog>
+            )}
+          </div>
+        </CardContent>
+      </Card>
+
+      {!selectedProject ? (
+        <Card><CardContent className="py-12 text-center text-muted-foreground">Select a project to manage its budgets.</CardContent></Card>
+      ) : isLoading ? (
+        <TableSkeleton />
+      ) : (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          {/* Budgets List */}
+          <Card>
+            <CardContent className="p-0">
+              {budgets.length === 0 ? (
+                <div className="py-12 text-center text-muted-foreground">No budgets yet for this project.</div>
+              ) : (
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Amount</TableHead>
+                      <TableHead>Currency</TableHead>
+                      <TableHead>Notes</TableHead>
+                      <TableHead className="w-12"></TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {budgets.map(b => (
+                      <TableRow
+                        key={b.$id}
+                        className={`cursor-pointer ${selectedBudget?.$id === b.$id ? "bg-muted" : ""}`}
+                        onClick={() => loadInstallments(b)}
+                      >
+                        <TableCell className="font-semibold">{formatCurrency(b.totalAmount, b.currency)}</TableCell>
+                        <TableCell><Badge variant="secondary">{b.currency}</Badge></TableCell>
+                        <TableCell className="max-w-[150px] truncate text-muted-foreground">{b.notes || "—"}</TableCell>
+                        <TableCell>
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" onClick={e => e.stopPropagation()}><MoreHorizontal className="h-4 w-4" /></Button></DropdownMenuTrigger>
+                            <DropdownMenuContent align="end">
+                              <DropdownMenuItem onClick={() => openEdit(b)}><Pencil className="h-4 w-4 mr-2" />Edit</DropdownMenuItem>
+                              <DropdownMenuItem className="text-destructive" onClick={() => handleDelete(b.$id)}><Trash2 className="h-4 w-4 mr-2" />Delete</DropdownMenuItem>
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Installments Panel */}
+          <Card>
+            <CardContent className="pt-6">
+              {!selectedBudget ? (
+                <div className="py-12 text-center text-muted-foreground">
+                  <ChevronRight className="h-8 w-8 mx-auto mb-2 opacity-50" />
+                  Select a budget to view installments
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <h3 className="font-semibold text-lg">{formatCurrency(selectedBudget.totalAmount, selectedBudget.currency)}</h3>
+                      <p className="text-sm text-muted-foreground">Installments</p>
+                    </div>
+                    <Dialog open={addInstallmentOpen} onOpenChange={setAddInstallmentOpen}>
+                      <DialogTrigger asChild>
+                        <Button size="sm"><Plus className="h-4 w-4 mr-1" />Add</Button>
+                      </DialogTrigger>
+                      <DialogContent>
+                        <DialogHeader>
+                          <DialogTitle>Add Installment</DialogTitle>
+                          <DialogDescription>Add a payment installment to this budget.</DialogDescription>
+                        </DialogHeader>
+                        <div className="space-y-4">
+                          <div className="grid grid-cols-2 gap-4">
+                            <div><Label>Amount *</Label><Input type="number" value={installmentForm.amount} onChange={e => setInstallmentForm(f => ({ ...f, amount: e.target.value }))} /></div>
+                            <div><Label>Due Date *</Label><Input type="date" value={installmentForm.dueDate} onChange={e => setInstallmentForm(f => ({ ...f, dueDate: e.target.value }))} /></div>
+                          </div>
+                          <div><Label>Notes</Label><Textarea value={installmentForm.notes} onChange={e => setInstallmentForm(f => ({ ...f, notes: e.target.value }))} /></div>
+                        </div>
+                        <DialogFooter>
+                          <Button variant="outline" onClick={() => setAddInstallmentOpen(false)}>Cancel</Button>
+                          <Button onClick={handleAddInstallment} disabled={isPending}>{isPending ? "Adding..." : "Add"}</Button>
+                        </DialogFooter>
+                      </DialogContent>
+                    </Dialog>
+                  </div>
+
+                  {/* Stats row */}
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="flex items-center gap-2 p-3 rounded-lg border">
+                      <CheckCircle2 className="h-4 w-4 text-green-500" />
+                      <div>
+                        <p className="text-sm font-medium">{formatCurrency(stats.paid, selectedBudget.currency)}</p>
+                        <p className="text-xs text-muted-foreground">Paid</p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 p-3 rounded-lg border">
+                      <Clock className="h-4 w-4 text-yellow-500" />
+                      <div>
+                        <p className="text-sm font-medium">{formatCurrency(stats.pending, selectedBudget.currency)}</p>
+                        <p className="text-xs text-muted-foreground">Pending</p>
+                      </div>
+                    </div>
+                  </div>
+
+                  {loadingInstallments ? (
+                    <div className="py-8 text-center text-muted-foreground">Loading...</div>
+                  ) : installments.length === 0 ? (
+                    <div className="py-8 text-center text-muted-foreground">No installments yet.</div>
+                  ) : (
+                    <div className="space-y-2">
+                      {installments.map(inst => {
+                        const cfg = installmentStatusConfig[inst.status] || installmentStatusConfig.pending
+                        return (
+                          <div key={inst.$id} className="flex items-center justify-between p-3 rounded-lg border">
+                            <div className="flex items-center gap-3">
+                              <div>
+                                <p className="font-medium">{formatCurrency(inst.amount, selectedBudget.currency)}</p>
+                                <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                                  <Calendar className="h-3 w-3" />
+                                  Due: {new Date(inst.dueDate).toLocaleDateString()}
+                                  {inst.paidDate && ` · Paid: ${new Date(inst.paidDate).toLocaleDateString()}`}
+                                </div>
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <Badge variant={cfg.variant}>{cfg.label}</Badge>
+                              <DropdownMenu>
+                                <DropdownMenuTrigger asChild><Button variant="ghost" size="icon"><MoreHorizontal className="h-4 w-4" /></Button></DropdownMenuTrigger>
+                                <DropdownMenuContent align="end">
+                                  {inst.status !== "paid" && (
+                                    <DropdownMenuItem onClick={() => handleMarkPaid(inst)}>
+                                      <CheckCircle2 className="h-4 w-4 mr-2" />Mark Paid
+                                    </DropdownMenuItem>
+                                  )}
+                                  <DropdownMenuItem className="text-destructive" onClick={() => handleDeleteInstallment(inst.$id)}>
+                                    <Trash2 className="h-4 w-4 mr-2" />Delete
+                                  </DropdownMenuItem>
+                                </DropdownMenuContent>
+                              </DropdownMenu>
+                            </div>
+                          </div>
+                        )
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </div>
+      )}
+
+      {/* Edit Budget Dialog */}
+      <Dialog open={!!editingBudget} onOpenChange={open => { if (!open) { setEditingBudget(null); setForm({ ...emptyBudgetForm }) } }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Edit Budget</DialogTitle>
+            <DialogDescription>Update budget details.</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div className="grid grid-cols-2 gap-4">
+              <div><Label>Total Amount *</Label><Input type="number" value={form.totalAmount} onChange={e => setForm(f => ({ ...f, totalAmount: e.target.value }))} /></div>
+              <div><Label>Currency</Label><Input value={form.currency} onChange={e => setForm(f => ({ ...f, currency: e.target.value }))} /></div>
+            </div>
+            <div><Label>Notes</Label><Textarea value={form.notes} onChange={e => setForm(f => ({ ...f, notes: e.target.value }))} /></div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => { setEditingBudget(null); setForm({ ...emptyBudgetForm }) }}>Cancel</Button>
+            <Button onClick={handleUpdate} disabled={isPending}>{isPending ? "Saving..." : "Save"}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  )
+}
