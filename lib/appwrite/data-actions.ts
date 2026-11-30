@@ -36,6 +36,7 @@ import type {
 import type { Document as AMSDocument } from "./types"
 import { createStaffClient, requireStaff, requireUser } from "@/lib/auth/guards"
 import { isNotFoundError, toActionError } from "@/lib/errors"
+import { relationId, resolveActivityProjectId } from "./activity-project"
 
 // ============================================================================
 // HELPERS
@@ -89,65 +90,6 @@ function buildQueries(params?: ListParams): string[] {
 // ACTIVITY LOGGING
 // ============================================================================
 
-function relationId(value: unknown): string | null {
-  if (typeof value === "string") return value || null
-  if (typeof value === "object" && value !== null) {
-    const id = (value as { $id?: unknown }).$id
-    return typeof id === "string" ? id : null
-  }
-  return null
-}
-
-/** Derive the project an activity belongs to when the caller did not supply it. */
-async function resolveActivityProjectId(
-  databases: Awaited<ReturnType<typeof createAdminClient>>["databases"],
-  targetType: ActivityTargetType,
-  targetId?: string,
-): Promise<string | null> {
-  if (!targetId) return null
-
-  try {
-    switch (targetType) {
-      case "project":
-        return targetId
-      case "task": {
-        const task = await databases.getDocument(DB, C.tasks, targetId)
-        return typeof task.projectId === "string" ? task.projectId : null
-      }
-      case "invoice": {
-        const invoice = await databases.getDocument(DB, C.invoices, targetId)
-        return typeof invoice.projectId === "string" ? invoice.projectId : null
-      }
-      case "quotation": {
-        const quotation = await databases.getDocument(DB, C.quotations, targetId)
-        return typeof quotation.projectId === "string" ? quotation.projectId : null
-      }
-      case "expense": {
-        const expense = await databases.getDocument(DB, C.expenses, targetId)
-        return typeof expense.projectId === "string" ? expense.projectId : null
-      }
-      case "milestone": {
-        const milestone = await databases.getDocument(DB, C.milestones, targetId)
-        return relationId(milestone.project)
-      }
-      case "budget": {
-        const budget = await databases.getDocument(DB, C.budgets, targetId)
-        return relationId(budget.project)
-      }
-      case "time_log": {
-        const log = await databases.getDocument(DB, C.timeLogs, targetId)
-        if (typeof log.taskId !== "string") return null
-        const task = await databases.getDocument(DB, C.tasks, log.taskId)
-        return typeof task.projectId === "string" ? task.projectId : null
-      }
-      default:
-        return null
-    }
-  } catch {
-    return null
-  }
-}
-
 async function logActivity(
   action: ActivityAction,
   target: string,
@@ -162,7 +104,13 @@ async function logActivity(
 
     const { databases } = await createAdminClient()
     const resolvedProjectId =
-      projectId ?? (await resolveActivityProjectId(databases, targetType, targetId))
+      projectId ??
+      (await resolveActivityProjectId(
+        databases,
+        { databaseId: DB, collections: C },
+        targetType,
+        targetId,
+      ))
 
     const basePayload = {
       userId: user.$id,

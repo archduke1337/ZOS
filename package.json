@@ -9,7 +9,8 @@
     "start": "next start",
     "setup-db": "tsx scripts/setup-database.ts",
     "setup-db:reset": "tsx scripts/setup-database.ts --reset",
-    "migrate:activity-projects": "tsx scripts/migrate-activities-project-id.ts"
+    "migrate:activity-projects": "tsx scripts/migrate-activities-project-id.ts",
+    "backfill:activity-projects": "tsx scripts/backfill-activity-projects.ts"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.10.0",
