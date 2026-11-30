@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button"
 import { Progress } from "@/components/ui/progress"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { KPICardSkeleton, TableSkeleton } from "./loading-skeleton"
-import { useProjects, useTasks, useTeam, useClients, useExpenses, useInvoices, useQuotes } from "@/hooks/use-data"
+import { useProjects, useTasks, useTeam, useClients, useExpenses, useInvoices, useQuotations, useAllBudgets } from "@/hooks/use-data"
 import {
   FolderKanban,
   AlertTriangle,
@@ -51,7 +51,8 @@ export function DashboardOverview() {
   const { clients, isLoading: clientsLoading, isValidating: clientsValidating } = useClients()
   const { expenses, isLoading: expensesLoading, isValidating: expensesValidating } = useExpenses()
   const { invoices, isLoading: invoicesLoading, isValidating: invoicesValidating, refresh: refreshInvoices } = useInvoices()
-  const { quotes, isLoading: quotesLoading, isValidating: quotesValidating } = useQuotes()
+  const { quotations, isLoading: quotesLoading, isValidating: quotesValidating } = useQuotations()
+  const { budgets } = useAllBudgets()
 
   const loading = projectsLoading || tasksLoading || teamLoading || clientsLoading || expensesLoading || invoicesLoading || quotesLoading
   const isValidating = projectsValidating || tasksValidating || teamValidating || clientsValidating || expensesValidating || invoicesValidating || quotesValidating
@@ -63,7 +64,7 @@ export function DashboardOverview() {
     if (!isValidating && !loading) {
       setLastUpdated(new Date())
     }
-  }, [projects.length, tasks.length, invoices.length, expenses.length, isValidating, loading])
+  }, [projects.length, tasks.length, invoices.length, expenses.length, quotations.length, isValidating, loading])
 
   const handleRefresh = () => {
     refreshProjects()
@@ -79,10 +80,10 @@ export function DashboardOverview() {
   }
 
   const stats = useMemo(() => {
-    const activeProjects = projects.filter((p) => p.status !== "done").length
-    const completedProjects = projects.filter((p) => p.status === "done").length
+    const activeProjects = projects.filter((p) => p.status === "active" || p.status === "on_hold").length
+    const completedProjects = projects.filter((p) => p.status === "completed").length
     const overdueTasks = tasks.filter(
-      (t) => t.dueDate && new Date(t.dueDate) < new Date() && t.status !== "done",
+      (t) => t.dueDate && new Date(t.dueDate) < new Date() && t.status !== "done" && t.status !== "cancelled",
     ).length
     const completedTasks = tasks.filter((t) => t.status === "done").length
     const totalTasks = tasks.length
@@ -92,12 +93,12 @@ export function DashboardOverview() {
     const totalExpenses = expenses.reduce((acc, e) => acc + e.amount, 0)
     const netProfit = totalRevenue - totalExpenses
 
-    const totalBudget = projects.reduce((acc, p) => acc + (p.budget || 0), 0)
-    const totalSpent = projects.reduce((acc, p) => acc + (p.spent || 0), 0)
+    const totalBudget = invoices.reduce((acc, i) => acc + (i.total || 0), 0)
+    const totalSpent = totalExpenses
 
-    const signedQuotes = quotes.filter(q => q.status === "signed").length
-    const pendingQuotes = quotes.filter(q => q.status === "pending").length
-    const quoteConversion = quotes.length > 0 ? (signedQuotes / quotes.length) * 100 : 0
+    const acceptedQuotes = quotations.filter(q => q.status === "accepted").length
+    const pendingQuotes = quotations.filter(q => q.status === "sent" || q.status === "draft").length
+    const quoteConversion = quotations.length > 0 ? (acceptedQuotes / quotations.length) * 100 : 0
 
     return {
       activeProjects,
@@ -113,13 +114,25 @@ export function DashboardOverview() {
       totalBudget,
       totalSpent,
       budgetUtilization: totalBudget > 0 ? (totalSpent / totalBudget) * 100 : 0,
-      signedQuotes,
+      acceptedQuotes,
       pendingQuotes,
       quoteConversion,
     }
-  }, [projects, tasks, expenses, invoices, quotes])
+  }, [projects, tasks, expenses, invoices, quotations])
 
-  // Revenue trend data (last 7 days simulation based on real data)
+  // Sum of all budgets attached to each project.
+  const budgetByProject = useMemo(() => {
+    const totals = new Map<string, number>()
+    for (const budget of budgets) {
+      const projectId = typeof budget.project === "object" && budget.project !== null
+        ? (budget.project as unknown as { $id: string }).$id
+        : budget.project
+      if (!projectId) continue
+      totals.set(projectId, (totals.get(projectId) ?? 0) + (budget.totalAmount || 0))
+    }
+    return totals
+  }, [budgets])
+
   const revenueTrend = useMemo(() => {
     const days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
     const baseRevenue = stats.totalRevenue / 30 // Average daily
@@ -132,15 +145,17 @@ export function DashboardOverview() {
 
   // Task distribution
   const taskDistribution = useMemo(() => {
+    const backlog = tasks.filter(t => t.status === "backlog").length
     const todo = tasks.filter(t => t.status === "todo").length
-    const inProgress = tasks.filter(t => t.status === "in-progress").length
-    const review = tasks.filter(t => t.status === "review").length
+    const inProgress = tasks.filter(t => t.status === "in_progress").length
+    const inReview = tasks.filter(t => t.status === "in_review").length
     const done = tasks.filter(t => t.status === "done").length
 
     return [
+      { name: "Backlog", value: backlog, fill: "#9CA3AF" },
       { name: "To Do", value: todo, fill: "#6B7280" },
       { name: "In Progress", value: inProgress, fill: "#3B82F6" },
-      { name: "Review", value: review, fill: "#F59E0B" },
+      { name: "In Review", value: inReview, fill: "#F59E0B" },
       { name: "Done", value: done, fill: "#22C55E" },
     ].filter(item => item.value > 0)
   }, [tasks])
@@ -148,12 +163,12 @@ export function DashboardOverview() {
   const upcomingDeadlines = useMemo(() => {
     const today = new Date()
     return projects
-      .filter(p => p.deadline && new Date(p.deadline) >= today && p.status !== "done")
-      .sort((a, b) => new Date(a.deadline).getTime() - new Date(b.deadline).getTime())
+      .filter(p => p.expectedEndDate && new Date(p.expectedEndDate) >= today && p.status !== "completed" && p.status !== "cancelled")
+      .sort((a, b) => new Date(a.expectedEndDate!).getTime() - new Date(b.expectedEndDate!).getTime())
       .slice(0, 5)
       .map(p => ({
         ...p,
-        daysLeft: Math.ceil((new Date(p.deadline).getTime() - today.getTime()) / (1000 * 60 * 60 * 24)),
+        daysLeft: Math.ceil((new Date(p.expectedEndDate!).getTime() - today.getTime()) / (1000 * 60 * 60 * 24)),
       }))
   }, [projects])
 
@@ -198,12 +213,12 @@ export function DashboardOverview() {
     })
 
     // Recent quotes
-    quotes.filter(q => q.status === "signed").slice(0, 1).forEach(quote => {
+    quotations.filter(q => q.status === "accepted").slice(0, 1).forEach(quote => {
       activities.push({
         id: quote.$id,
         type: "quote",
-        action: "signed",
-        title: `Quote signed`,
+        action: "accepted",
+        title: `Quote ${quote.quotationNumber} accepted`,
         time: "Recently",
         icon: FileText,
         color: "text-blue-500",
@@ -211,22 +226,25 @@ export function DashboardOverview() {
     })
 
     return activities.slice(0, 4)
-  }, [tasks, invoices, quotes])
+  }, [tasks, invoices, quotations])
 
   const getStatusColor = (status: string) => {
     switch (status) {
-      case "done":
+      case "completed":
         return "bg-green-500/10 text-green-500 border-green-500/20"
-      case "in-progress":
+      case "active":
         return "bg-primary/10 text-primary border-primary/20"
-      case "review":
+      case "on_hold":
         return "bg-yellow-500/10 text-yellow-500 border-yellow-500/20"
+      case "cancelled":
+        return "bg-red-500/10 text-red-500 border-red-500/20"
       default:
         return "bg-muted text-muted-foreground border-border"
     }
   }
 
-  const getClientName = (clientId: string) => {
+  const getClientName = (clientId: string | null) => {
+    if (!clientId) return "No Client"
     const client = clients.find((c) => c.$id === clientId)
     return client?.name || "Unknown Client"
   }
@@ -430,16 +448,16 @@ export function DashboardOverview() {
                   <Wallet className="h-4 w-4 text-purple-500" />
                 </div>
                 <div>
-                  <p className="text-sm text-muted-foreground">Budget Used</p>
+                  <p className="text-sm text-muted-foreground">Expense Ratio</p>
                   <p className="text-lg font-bold">{stats.budgetUtilization.toFixed(0)}%</p>
                 </div>
               </div>
               <div className="text-right">
                 <p className="text-xs text-muted-foreground">{formatCurrency(stats.totalSpent)}</p>
-                <p className="text-xs text-muted-foreground">of {formatCurrency(stats.totalBudget)}</p>
+                <p className="text-xs text-muted-foreground">of {formatCurrency(stats.totalBudget)} invoiced</p>
               </div>
             </div>
-            <Progress value={stats.budgetUtilization} className="h-1.5 mt-3" />
+            <Progress value={Math.min(stats.budgetUtilization, 100)} className="h-1.5 mt-3" />
           </CardContent>
         </Card>
 
@@ -458,7 +476,7 @@ export function DashboardOverview() {
               </div>
               <div className="flex items-center gap-2">
                 <Badge variant="outline" className="text-xs">
-                  {stats.signedQuotes} signed
+                  {stats.acceptedQuotes} accepted
                 </Badge>
                 <Badge variant="secondary" className="text-xs">
                   {stats.pendingQuotes} pending
@@ -611,7 +629,7 @@ export function DashboardOverview() {
                   <thead>
                     <tr className="border-b border-border">
                       <th className="text-left py-3 px-2 text-sm font-medium text-muted-foreground">Project</th>
-                      <th className="text-left py-3 px-2 text-sm font-medium text-muted-foreground">Progress</th>
+                      <th className="text-left py-3 px-2 text-sm font-medium text-muted-foreground">Priority</th>
                       <th className="text-left py-3 px-2 text-sm font-medium text-muted-foreground">Status</th>
                       <th className="text-right py-3 px-2 text-sm font-medium text-muted-foreground">Budget</th>
                     </tr>
@@ -621,23 +639,23 @@ export function DashboardOverview() {
                       <tr key={project.$id} className="border-b border-border/50 hover:bg-muted/50 transition-colors">
                         <td className="py-3 px-2">
                           <div className="font-medium text-foreground">{project.name}</div>
-                          <div className="text-xs text-muted-foreground">{getClientName(project.clientId)}</div>
+                          <div className="text-xs text-muted-foreground">{getClientName(project.client)}</div>
                         </td>
                         <td className="py-3 px-2">
-                          <div className="flex items-center gap-2">
-                            <Progress value={project.progress || 0} className="h-2 w-20" />
-                            <span className="text-xs text-muted-foreground">{project.progress || 0}%</span>
-                          </div>
+                          <Badge variant="outline" className={`${project.priority === 'urgent' ? 'text-red-500' : project.priority === 'high' ? 'text-orange-500' : project.priority === 'medium' ? 'text-yellow-500' : 'text-green-500'}`}>
+                            {project.priority}
+                          </Badge>
                         </td>
                         <td className="py-3 px-2">
                           <Badge variant="outline" className={getStatusColor(project.status)}>
-                            {project.status.replace("-", " ")}
+                            {project.status.replace("_", " ")}
                           </Badge>
                         </td>
                         <td className="py-3 px-2 text-right">
-                          <div className="text-sm font-medium">{formatCurrency(project.budget || 0)}</div>
-                          <div className="text-xs text-muted-foreground">
-                            {formatCurrency(project.spent || 0)} spent
+                          <div className="text-sm font-medium">
+                            {budgetByProject.has(project.$id)
+                              ? formatCurrency(budgetByProject.get(project.$id) ?? 0)
+                              : "—"}
                           </div>
                         </td>
                       </tr>
@@ -660,18 +678,14 @@ export function DashboardOverview() {
                     <div className="flex items-start justify-between mb-2">
                       <div>
                         <div className="font-medium text-foreground">{project.name}</div>
-                        <div className="text-xs text-muted-foreground">{getClientName(project.clientId)}</div>
+                        <div className="text-xs text-muted-foreground">{getClientName(project.client)}</div>
                       </div>
                       <Badge variant="outline" className={getStatusColor(project.status)}>
-                        {project.status.replace("-", " ")}
+                        {project.status.replace("_", " ")}
                       </Badge>
                     </div>
-                    <div className="flex items-center gap-2 mb-2">
-                      <Progress value={project.progress || 0} className="h-2 flex-1" />
-                      <span className="text-xs text-muted-foreground">{project.progress || 0}%</span>
-                    </div>
                     <div className="flex items-center justify-between text-xs text-muted-foreground">
-                      <span>{formatCurrency(project.budget || 0)}</span>
+                      <span>{project.startDate ? new Date(project.startDate).toLocaleDateString() : "-"}</span>
                       <span className={getPriorityColor(project.priority)}>{project.priority} priority</span>
                     </div>
                   </div>
@@ -699,7 +713,7 @@ export function DashboardOverview() {
                   <div key={project.$id} className="flex items-center justify-between p-3 rounded-lg bg-muted/50 hover:bg-muted transition-colors">
                     <div className="flex-1 min-w-0">
                       <p className="font-medium text-sm truncate">{project.name}</p>
-                      <p className="text-xs text-muted-foreground">{getClientName(project.clientId)}</p>
+                      <p className="text-xs text-muted-foreground">{getClientName(project.client)}</p>
                     </div>
                     <Badge
                       variant="outline"
@@ -733,16 +747,16 @@ export function DashboardOverview() {
             <CardContent className="space-y-4">
               {team.length > 0 ? (
                 team.slice(0, 4).map((member) => {
-                  const memberTasks = tasks.filter((t) => t.assigneeId === member.$id)
-                  const completedTasks = memberTasks.filter(t => t.status === "done").length
-                  const activeTasks = memberTasks.filter(t => t.status !== "done").length
+                  const memberTasks = tasks.filter((t) => t.assigneeId === member.userId)
+                  const activeTasks = memberTasks.filter(t => t.status !== "done" && t.status !== "cancelled").length
+                  const displayName = member.userName || member.userEmail || "Unknown"
 
                   return (
                     <div key={member.$id} className="flex items-center gap-3">
                       <Avatar className="h-9 w-9">
-                        <AvatarImage src="/placeholder.svg" alt={member.name} />
+                        <AvatarImage src="/placeholder.svg" alt={displayName} />
                         <AvatarFallback className="bg-primary/10 text-primary text-xs">
-                          {member.name
+                          {displayName
                             .split(" ")
                             .map((n) => n[0])
                             .join("")}
@@ -750,7 +764,7 @@ export function DashboardOverview() {
                       </Avatar>
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center justify-between mb-1">
-                          <span className="text-sm font-medium text-foreground truncate">{member.name}</span>
+                          <span className="text-sm font-medium text-foreground truncate">{displayName}</span>
                           <span className="text-xs text-muted-foreground">{activeTasks} active</span>
                         </div>
                         <div className="flex gap-1">
