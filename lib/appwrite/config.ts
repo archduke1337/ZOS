@@ -1,113 +1,72 @@
-// Appwrite configuration with validation
-const endpoint = process.env.NEXT_PUBLIC_APPWRITE_ENDPOINT || ""
-const projectId = process.env.NEXT_PUBLIC_APPWRITE_PROJECT || ""
-const databaseId = process.env.NEXT_PUBLIC_APPWRITE_DATABASE_ID || ""
+/**
+ * AMS Appwrite Configuration
+ * ==========================
+ * Central config for all Appwrite resource IDs.
+ * Collection IDs match those defined in schema.ts and created by setup-database.ts.
+ */
+
+const endpoint = process.env.NEXT_PUBLIC_APPWRITE_ENDPOINT || "";
+const projectId = process.env.NEXT_PUBLIC_APPWRITE_PROJECT || "";
+const databaseId = process.env.NEXT_PUBLIC_APPWRITE_DATABASE_ID || "";
 
 export const appwriteConfig = {
   endpoint,
   projectId,
   databaseId,
 
-  // Collection IDs
+  // ── Collection IDs ──────────────────────────────────────────────────────
   collections: {
-    clients: process.env.NEXT_PUBLIC_APPWRITE_CLIENTS_COLLECTION_ID || "clients",
-    projects: process.env.NEXT_PUBLIC_APPWRITE_PROJECTS_COLLECTION_ID || "projects",
-    tasks: process.env.NEXT_PUBLIC_APPWRITE_TASKS_COLLECTION_ID || "tasks",
-    team: process.env.NEXT_PUBLIC_APPWRITE_TEAM_COLLECTION_ID || "team",
-    quotes: process.env.NEXT_PUBLIC_APPWRITE_QUOTES_COLLECTION_ID || "quotes",
-    invoices: process.env.NEXT_PUBLIC_APPWRITE_INVOICES_COLLECTION_ID || "invoices",
-    expenses: process.env.NEXT_PUBLIC_APPWRITE_EXPENSES_COLLECTION_ID || "expenses",
-    activities: process.env.NEXT_PUBLIC_APPWRITE_ACTIVITIES_COLLECTION_ID || "activities",
+    // Identity & Access Management
+    roles: process.env.NEXT_PUBLIC_AMS_ROLES_COLLECTION_ID || "roles",
+    userRoles: process.env.NEXT_PUBLIC_AMS_USER_ROLES_COLLECTION_ID || "user_roles",
+
+    // Client Management
+    clients: process.env.NEXT_PUBLIC_AMS_CLIENTS_COLLECTION_ID || "clients",
+    clientUsers: process.env.NEXT_PUBLIC_AMS_CLIENT_USERS_COLLECTION_ID || "client_users",
+
+    // Project & Team Orchestration
+    projects: process.env.NEXT_PUBLIC_AMS_PROJECTS_COLLECTION_ID || "projects",
+    milestones: process.env.NEXT_PUBLIC_AMS_MILESTONES_COLLECTION_ID || "milestones",
+    teams: process.env.NEXT_PUBLIC_AMS_TEAMS_COLLECTION_ID || "teams",
+    teamMembers: process.env.NEXT_PUBLIC_AMS_TEAM_MEMBERS_COLLECTION_ID || "team_members",
+
+    // Task Management & Time Tracking
+    tasks: process.env.NEXT_PUBLIC_AMS_TASKS_COLLECTION_ID || "tasks",
+    taskDependencies: process.env.NEXT_PUBLIC_AMS_TASK_DEPS_COLLECTION_ID || "task_dependencies",
+    taskComments: process.env.NEXT_PUBLIC_AMS_TASK_COMMENTS_COLLECTION_ID || "task_comments",
+    timeLogs: process.env.NEXT_PUBLIC_AMS_TIME_LOGS_COLLECTION_ID || "time_logs",
+
+    // Financials & Billing
+    budgets: process.env.NEXT_PUBLIC_AMS_BUDGETS_COLLECTION_ID || "budgets",
+    budgetInstallments: process.env.NEXT_PUBLIC_AMS_BUDGET_INSTALLMENTS_COLLECTION_ID || "budget_installments",
+    expenses: process.env.NEXT_PUBLIC_AMS_EXPENSES_COLLECTION_ID || "expenses",
+    quotations: process.env.NEXT_PUBLIC_AMS_QUOTATIONS_COLLECTION_ID || "quotations",
+    quotationItems: process.env.NEXT_PUBLIC_AMS_QUOTATION_ITEMS_COLLECTION_ID || "quotation_items",
+    invoices: process.env.NEXT_PUBLIC_AMS_INVOICES_COLLECTION_ID || "invoices",
+    invoiceItems: process.env.NEXT_PUBLIC_AMS_INVOICE_ITEMS_COLLECTION_ID || "invoice_items",
+    invoicePayments: process.env.NEXT_PUBLIC_AMS_INVOICE_PAYMENTS_COLLECTION_ID || "invoice_payments",
+
+    // Document Management
+    documents: process.env.NEXT_PUBLIC_AMS_DOCUMENTS_COLLECTION_ID || "documents",
+    documentLinks: process.env.NEXT_PUBLIC_AMS_DOCUMENT_LINKS_COLLECTION_ID || "document_links",
+
+    // Catalog & Portfolio
+    services: process.env.NEXT_PUBLIC_AMS_SERVICES_COLLECTION_ID || "services",
+    deliverables: process.env.NEXT_PUBLIC_AMS_DELIVERABLES_COLLECTION_ID || "deliverables",
+    caseStudies: process.env.NEXT_PUBLIC_AMS_CASE_STUDIES_COLLECTION_ID || "case_studies",
+
+    // System
+    activities: process.env.NEXT_PUBLIC_AMS_ACTIVITIES_COLLECTION_ID || "activities",
   },
 
-  // Storage bucket IDs
+  // ── Storage Bucket IDs ──────────────────────────────────────────────────
   buckets: {
-    avatars: process.env.NEXT_PUBLIC_APPWRITE_AVATARS_BUCKET_ID || "avatars",
-    files: process.env.NEXT_PUBLIC_APPWRITE_FILES_BUCKET_ID || "files",
+    avatars: process.env.NEXT_PUBLIC_AMS_AVATARS_BUCKET_ID || "avatars",
+    documents: process.env.NEXT_PUBLIC_AMS_DOCUMENTS_BUCKET_ID || "documents",
+    receipts: process.env.NEXT_PUBLIC_AMS_RECEIPTS_BUCKET_ID || "receipts",
   },
-}
+} as const;
 
-// Collection attribute definitions for reference
-export const collectionSchemas = {
-  clients: {
-    name: "string",
-    industry: "string",
-    totalSpend: "float",
-    lastContact: "datetime",
-    satisfaction: "integer",
-    email: "email",
-    phone: "string",
-    lastUpdatedBy: "string",
-  },
-  projects: {
-    name: "string",
-    clientId: "string",
-    description: "string",
-    services: "string[]",
-    teamMemberIds: "string[]",
-    budget: "float",
-    spent: "float",
-    priority: "string", // low, medium, high
-    status: "string", // todo, in-progress, review, done
-    deadline: "datetime",
-    progress: "integer",
-    lastUpdatedBy: "string",
-  },
-  tasks: {
-    projectId: "string",
-    name: "string",
-    assigneeId: "string",
-    dueDate: "datetime",
-    priority: "string", // low, medium, high
-    status: "string", // todo, in-progress, review, done
-    checklist: "string", // JSON string
-    timeLogged: "float",
-    comments: "integer",
-  },
-  team: {
-    name: "string",
-    role: "string",
-    email: "email",
-    avatarId: "string",
-    userId: "string", // Links to Appwrite auth user
-  },
-  quotes: {
-    clientId: "string",
-    services: "string", // JSON string
-    total: "float",
-    status: "string", // pending, signed, expired
-    createdBy: "string",
-    expiresAt: "datetime",
-  },
-  expenses: {
-    projectId: "string",
-    category: "string",
-    amount: "float",
-    addedBy: "string",
-  },
-  invoices: {
-    clientId: "string",
-    projectId: "string",
-    invoiceNumber: "string",
-    items: "string", // JSON string with line items
-    subtotal: "float",
-    tax: "float",
-    total: "float",
-    status: "string", // draft, sent, paid, overdue
-    issueDate: "datetime",
-    dueDate: "datetime",
-    paidDate: "datetime",
-    paymentMethod: "string",
-    notes: "string",
-    relatedExpenses: "string[]", // Array of expense IDs
-    relatedQuotes: "string[]", // Array of quote IDs
-    createdBy: "string",
-  },
-  activities: {
-    userId: "string",
-    action: "string",
-    target: "string",
-    targetType: "string",
-    details: "string",
-  },
-}
+// Type for collection keys
+export type CollectionKey = keyof typeof appwriteConfig.collections;
+export type BucketKey = keyof typeof appwriteConfig.buckets;
