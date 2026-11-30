@@ -7,22 +7,32 @@ import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Progress } from "@/components/ui/progress"
-import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
 import { TableSkeleton } from "@/components/dashboard/loading-skeleton"
-import { useTeam, useTasks, useProjects } from "@/hooks/use-data"
-import { updateTeamMember } from "@/lib/appwrite/data-actions"
+import { useTeam, useTasks, useProjects, useTimeLogsForRange } from "@/hooks/use-data"
+import { updateTeamMember, updateTask } from "@/lib/appwrite/data-actions"
 import type { TeamMember, Task } from "@/lib/appwrite/types"
-import { Mail, AlertTriangle, ChevronLeft, ChevronRight, GripVertical, Users, Edit2, Save, X, Loader2 } from "lucide-react"
+import { Mail, AlertTriangle, ChevronLeft, ChevronRight, Users, Edit2, Save, X, Loader2 } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
 
 const weekDays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+const WEEKLY_HOURS_TARGET = 40
+const DAILY_HOURS_TARGET = 8
 
-const generateWeekCalendar = () => {
+const generateWeekCalendar = (weekOffset = 0) => {
   const today = new Date()
   const startOfWeek = new Date(today)
-  startOfWeek.setDate(today.getDate() - today.getDay() + 1)
+  // Monday-first week; offset moves the whole window forward/back by weeks.
+  const daysSinceMonday = (today.getDay() + 6) % 7
+  startOfWeek.setDate(today.getDate() - daysSinceMonday + weekOffset * 7)
 
   return weekDays.map((day, index) => {
     const date = new Date(startOfWeek)
@@ -31,33 +41,45 @@ const generateWeekCalendar = () => {
       day,
       date: date.getDate(),
       isToday: date.toDateString() === today.toDateString(),
-      fullDate: date.toISOString().split("T")[0],
+      // Local calendar date; toISOString() can shift the day in non-UTC zones.
+      fullDate: `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`,
     }
   })
 }
 
 export function TeamPage() {
   const { team, isLoading, mutate } = useTeam()
-  const { tasks } = useTasks()
+  const { tasks, mutate: mutateTasks } = useTasks()
   const { projects } = useProjects()
   const { toast } = useToast()
 
   const [weekOffset, setWeekOffset] = useState(0)
   const [editingMember, setEditingMember] = useState<string | null>(null)
-  const [editFormData, setEditFormData] = useState<Partial<TeamMember>>({})
+  const [editRole, setEditRole] = useState<string>("member")
   const [isPending, startTransition] = useTransition()
   const [draggedTask, setDraggedTask] = useState<Task | null>(null)
 
-  const weekCalendar = generateWeekCalendar()
+  const weekCalendar = generateWeekCalendar(weekOffset)
+  const { timeLogs: weekTimeLogs } = useTimeLogsForRange(
+    `${weekCalendar[0].fullDate}T00:00:00.000Z`,
+    `${weekCalendar[6].fullDate}T23:59:59.999Z`,
+  )
 
-  const getMemberTasks = (memberId: string) => {
-    return tasks.filter((t) => t.assigneeId === memberId)
+  const getMemberTasks = (userId: string) => {
+    return tasks.filter((t) => t.assigneeId === userId)
   }
 
-  const getMemberLoad = (memberId: string) => {
-    const memberTasks = getMemberTasks(memberId)
-    return Math.min(100, memberTasks.length * 15 + 20)
+  const hoursByMemberDay = new Map<string, number>()
+  const hoursByMember = new Map<string, number>()
+  for (const log of weekTimeLogs) {
+    const day = (log.logDate || "").slice(0, 10)
+    if (!day) continue
+    const dayKey = `${log.userId}|${day}`
+    hoursByMemberDay.set(dayKey, (hoursByMemberDay.get(dayKey) ?? 0) + (log.hours || 0))
+    hoursByMember.set(log.userId, (hoursByMember.get(log.userId) ?? 0) + (log.hours || 0))
   }
+  const getMemberDayHours = (userId: string, day: string) => hoursByMemberDay.get(`${userId}|${day}`) ?? 0
+  const getMemberWeekHours = (userId: string) => hoursByMember.get(userId) ?? 0
 
   const getLoadColor = (load: number) => {
     if (load > 85) return "text-destructive"
@@ -81,12 +103,17 @@ export function TeamPage() {
     e.dataTransfer.dropEffect = "move"
   }
 
-  const handleDrop = (e: React.DragEvent, memberId: string) => {
+  const handleDrop = (e: React.DragEvent, userId: string) => {
     e.preventDefault()
     if (draggedTask) {
       startTransition(async () => {
-        // TODO: Call updateTask server action to change assigneeId
-        mutate()
+        try {
+          await updateTask(draggedTask.$id, { assigneeId: userId })
+          await mutateTasks()
+          toast({ title: "Success", description: "Task reassigned" })
+        } catch {
+          toast({ title: "Error", description: "Failed to reassign task", variant: "destructive" })
+        }
       })
       setDraggedTask(null)
     }
@@ -94,34 +121,20 @@ export function TeamPage() {
 
   const handleEditStart = (member: TeamMember) => {
     setEditingMember(member.$id)
-    setEditFormData({
-      name: member.name,
-      role: member.role,
-      email: member.email,
-    })
+    setEditRole(member.role)
   }
 
   const handleSaveEdit = (memberId: string) => {
     startTransition(async () => {
       try {
-        const formData = new FormData()
-        if (editFormData.name) formData.append("name", editFormData.name)
-        if (editFormData.role) formData.append("role", editFormData.role)
-
-        await updateTeamMember(memberId, formData)
-        
-        toast({
-          title: "Success",
-          description: "Team member updated successfully",
-        })
-        
+        await updateTeamMember(memberId, { role: editRole })
+        toast({ title: "Success", description: "Team member updated successfully" })
         setEditingMember(null)
         mutate()
       } catch (error) {
-        console.error("Error updating team member:", error)
         toast({
           title: "Error",
-          description: "Failed to update team member",
+          description: error instanceof Error ? error.message : "Failed to update team member",
           variant: "destructive",
         })
       }
@@ -130,12 +143,25 @@ export function TeamPage() {
 
   const handleCancelEdit = () => {
     setEditingMember(null)
-    setEditFormData({})
   }
 
   const getProjectName = (projectId: string) => {
-    const project = projects.find((p) => p.$id === projectId)
-    return project?.name || "Unknown"
+    return projects.find((p) => p.$id === projectId)?.name || "Unknown"
+  }
+
+  const getMemberDisplayName = (member: TeamMember) => member.userName || member.userEmail || "Unknown"
+
+  const getMemberInitials = (member: TeamMember) => {
+    const name = getMemberDisplayName(member)
+    return name
+      .split(" ")
+      .map((n) => n[0])
+      .join("")
+      .toUpperCase()
+  }
+
+  const roleLabel = (role: string) => {
+    return role === "lead" ? "Lead" : role === "viewer" ? "Viewer" : "Member"
   }
 
   if (isLoading) {
@@ -217,40 +243,41 @@ export function TeamPage() {
                   <React.Fragment key={member.$id}>
                     <div className="flex items-center gap-2 p-2">
                       <Avatar className="h-8 w-8">
-                        <AvatarImage src="/placeholder.svg" alt={member.name} />
+                        <AvatarImage src="/placeholder.svg" alt={getMemberDisplayName(member)} />
                         <AvatarFallback className="bg-primary/10 text-primary text-xs">
-                          {member.name
-                            .split(" ")
-                            .map((n) => n[0])
-                            .join("")}
+                          {getMemberInitials(member)}
                         </AvatarFallback>
                       </Avatar>
                       <div className="min-w-0">
-                        <p className="text-sm font-medium truncate">{member.name}</p>
-                        <p className="text-xs text-muted-foreground truncate">{member.role}</p>
+                        <p className="text-sm font-medium truncate">{getMemberDisplayName(member)}</p>
+                        <p className="text-xs text-muted-foreground truncate">{roleLabel(member.role)}</p>
                       </div>
                     </div>
                     {weekCalendar.map((day) => {
-                      const capacity = getMemberLoad(member.$id)
-                      const isOverloaded = capacity > 85
+                      const hours = getMemberDayHours(member.userId, day.fullDate)
+                      const dayLoad = Math.min(100, (hours / DAILY_HOURS_TARGET) * 100)
+                      const isDayOverloaded = hours > DAILY_HOURS_TARGET
 
                       return (
                         <Tooltip key={`${member.$id}-${day.day}`}>
                           <TooltipTrigger asChild>
                             <div
-                              className={`p-2 rounded-lg ${day.isToday ? "bg-primary/5" : "bg-muted/30"} ${isOverloaded ? "ring-1 ring-destructive/50" : ""}`}
+                              className={`p-2 rounded-lg ${day.isToday ? "bg-primary/5" : "bg-muted/30"} ${isDayOverloaded ? "ring-1 ring-destructive/50" : ""}`}
                             >
                               <div className="h-6 bg-secondary rounded overflow-hidden">
                                 <div
-                                  className={`h-full transition-all ${capacity > 85 ? "bg-destructive" : capacity > 70 ? "bg-yellow-500" : "bg-green-500"}`}
-                                  style={{ width: `${Math.min(capacity, 100)}%` }}
+                                  className={`h-full transition-all ${isDayOverloaded ? "bg-destructive" : dayLoad > 70 ? "bg-yellow-500" : "bg-green-500"}`}
+                                  style={{ width: `${dayLoad}%` }}
                                 />
+                              </div>
+                              <div className="text-[10px] text-center mt-1 text-muted-foreground min-h-[14px]">
+                                {hours > 0 ? `${hours}h` : ""}
                               </div>
                             </div>
                           </TooltipTrigger>
                           <TooltipContent>
                             <p>
-                              {member.name}: {Math.round(capacity)}% capacity
+                              {getMemberDisplayName(member)}: {hours}h on {day.day}
                             </p>
                           </TooltipContent>
                         </Tooltip>
@@ -266,50 +293,56 @@ export function TeamPage() {
         {/* Team Members List with Drag-Drop */}
         <div className="grid gap-4 lg:grid-cols-2">
           {team.map((member) => {
-            const memberTasks = getMemberTasks(member.$id)
-            const load = getMemberLoad(member.$id)
-            const isOverloaded = load > 85
+            const memberTasks = getMemberTasks(member.userId)
+            const weekHours = getMemberWeekHours(member.userId)
+            const weeklyLoad = Math.min(100, (weekHours / WEEKLY_HOURS_TARGET) * 100)
+            const isOverloaded = weekHours > WEEKLY_HOURS_TARGET
             const isEditing = editingMember === member.$id
 
             return (
-              <Card key={member.$id} className={`${isOverloaded ? "border-destructive/50" : ""}`}>
+              <Card
+                key={member.$id}
+                className={isOverloaded ? "border-destructive/50" : ""}
+                onDragOver={handleDragOver}
+                onDrop={(e) => handleDrop(e, member.userId)}
+              >
                 <CardContent className="p-4">
                   {/* Header */}
                   <div className="flex items-start justify-between mb-4">
                     <div className="flex items-center gap-3 flex-1">
                       <Avatar className="h-12 w-12">
-                        <AvatarImage src="/placeholder.svg" alt={member.name} />
+                        <AvatarImage src="/placeholder.svg" alt={getMemberDisplayName(member)} />
                         <AvatarFallback className="bg-primary/10 text-primary">
-                          {member.name
-                            .split(" ")
-                            .map((n) => n[0])
-                            .join("")}
+                          {getMemberInitials(member)}
                         </AvatarFallback>
                       </Avatar>
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-2">
-                          <h3 className="font-semibold text-foreground">{member.name}</h3>
+                          <h3 className="font-semibold text-foreground">{getMemberDisplayName(member)}</h3>
                           {isOverloaded && (
                             <Tooltip>
                               <TooltipTrigger>
-                                <AlertTriangle className="h-4 w-4 text-destructive flex-shrink-0" />
+                                <AlertTriangle className="h-4 w-4 text-destructive shrink-0" />
                               </TooltipTrigger>
                               <TooltipContent>Overloaded - Consider reassigning tasks</TooltipContent>
                             </Tooltip>
                           )}
                         </div>
-                        <p className="text-sm text-muted-foreground">{member.role}</p>
-                        <div className="flex items-center gap-1 text-xs text-muted-foreground mt-1">
-                          <Mail className="h-3 w-3 flex-shrink-0" />
-                          <span className="truncate">{member.email}</span>
-                        </div>
+                        <Badge variant="outline" className="text-xs mt-1">{roleLabel(member.role)}</Badge>
+                        {member.userEmail && (
+                          <div className="flex items-center gap-1 text-xs text-muted-foreground mt-1">
+                            <Mail className="h-3 w-3 shrink-0" />
+                            <span className="truncate">{member.userEmail}</span>
+                          </div>
+                        )}
                       </div>
                     </div>
-                    <div className="text-right flex-shrink-0 ml-2">
+                    <div className="text-right shrink-0 ml-2">
                       <div className="flex items-center gap-2 mb-1">
-                        <span className={`text-lg font-bold ${getLoadColor(load)}`}>{load}%</span>
+                        <span className={`text-lg font-bold ${getLoadColor(weeklyLoad)}`}>{weekHours}h</span>
+                        <span className="text-[10px] text-muted-foreground">/ {WEEKLY_HOURS_TARGET}h</span>
                       </div>
-                      <Progress value={load} className={`h-2 w-20 ${getLoadBg(load)}`} />
+                      <Progress value={weeklyLoad} className={`h-2 w-20 ${getLoadBg(weeklyLoad)}`} />
                     </div>
                   </div>
 
@@ -317,22 +350,17 @@ export function TeamPage() {
                   {isEditing ? (
                     <div className="space-y-3 mb-4 p-4 rounded-lg bg-muted/50 border">
                       <div className="space-y-1.5">
-                        <Label className="text-xs">Name</Label>
-                        <Input
-                          value={editFormData.name || ""}
-                          onChange={(e) => setEditFormData({ ...editFormData, name: e.target.value })}
-                          placeholder="Member name"
-                          className="h-8 text-sm"
-                        />
-                      </div>
-                      <div className="space-y-1.5">
                         <Label className="text-xs">Role</Label>
-                        <Input
-                          value={editFormData.role || ""}
-                          onChange={(e) => setEditFormData({ ...editFormData, role: e.target.value })}
-                          placeholder="e.g. Designer, Developer"
-                          className="h-8 text-sm"
-                        />
+                        <Select value={editRole} onValueChange={setEditRole}>
+                          <SelectTrigger className="h-8 text-sm">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="lead">Lead</SelectItem>
+                            <SelectItem value="member">Member</SelectItem>
+                            <SelectItem value="viewer">Viewer</SelectItem>
+                          </SelectContent>
+                        </Select>
                       </div>
                       <div className="flex gap-2 pt-2">
                         <Button
@@ -384,11 +412,13 @@ export function TeamPage() {
                         {memberTasks.slice(0, 5).map((task) => (
                           <div
                             key={task.$id}
-                            className="flex items-center gap-2 p-2 rounded-lg bg-muted/50 hover:bg-muted transition-colors"
+                            draggable
+                            onDragStart={(e) => handleDragStart(e, task)}
+                            className="flex items-center gap-2 p-2 rounded-lg bg-muted/50 hover:bg-muted transition-colors cursor-grab active:cursor-grabbing"
                           >
                             <div
-                              className={`h-2 w-2 rounded-full flex-shrink-0 ${
-                                task.priority === "high"
+                              className={`h-2 w-2 rounded-full shrink-0 ${
+                                task.priority === "high" || task.priority === "urgent"
                                   ? "bg-destructive"
                                   : task.priority === "medium"
                                     ? "bg-yellow-500"
@@ -396,7 +426,7 @@ export function TeamPage() {
                               }`}
                             />
                             <span className="text-xs flex-1 truncate">{task.name}</span>
-                            <Badge variant="secondary" className="text-[10px] flex-shrink-0">
+                            <Badge variant="secondary" className="text-[10px] shrink-0">
                               {getProjectName(task.projectId)}
                             </Badge>
                           </div>
@@ -423,7 +453,7 @@ export function TeamPage() {
                       className="w-full h-8 text-xs"
                     >
                       <Edit2 className="h-3 w-3 mr-1" />
-                      Edit Member
+                      Edit Role
                     </Button>
                   )}
                 </CardContent>
