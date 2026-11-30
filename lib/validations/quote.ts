@@ -1,16 +1,26 @@
 import { z } from "zod"
 
-export const quoteServiceSchema = z.object({
-  name: z.string().min(1, "Service name is required"),
-  description: z.string().optional(),
-  price: z.number().min(0, "Price must be greater than or equal to 0"),
-  quantity: z.number().min(1, "Quantity must be at least 1"),
+// ── Quotation Item ──────────────────────────────────────────────────────
+
+export const quotationItemSchema = z.object({
+  serviceId: z.string().optional(),
+  description: z.string().min(1, "Description is required"),
+  quantity: z.coerce.number().min(1, "Quantity must be at least 1"),
+  unitPrice: z.coerce.number().min(0, "Unit price must be positive"),
 })
 
-export const quoteSchema = z.object({
+// ── Quotation ───────────────────────────────────────────────────────────
+
+export const quotationSchema = z.object({
   clientId: z.string().min(1, "Client is required"),
-  services: z.array(quoteServiceSchema).min(1, "At least one service is required"),
+  projectId: z.string().optional(),
+  quotationNumber: z.string().min(1, "Quotation number is required"),
+  items: z.array(quotationItemSchema).min(1, "At least one item is required"),
+  taxRate: z.coerce.number().min(0).default(0),
+  discount: z.coerce.number().min(0).default(0),
+  validUntil: z.string().optional(),
+  notes: z.string().optional(),
 })
 
-export type QuoteFormData = z.infer<typeof quoteSchema>
-export type QuoteServiceData = z.infer<typeof quoteServiceSchema>
+export type QuotationItemInput = z.infer<typeof quotationItemSchema>
+export type QuotationInput = z.infer<typeof quotationSchema>
