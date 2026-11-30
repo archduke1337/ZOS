@@ -1,45 +1,48 @@
 import { z } from "zod"
 
+// ── Invoice Item ────────────────────────────────────────────────────────
+
 export const invoiceItemSchema = z.object({
-    description: z.string().min(1, "Description is required"),
-    quantity: z.coerce.number().min(1, "Quantity must be at least 1"),
-    rate: z.coerce.number().min(0, "Rate must be positive"),
-    amount: z.coerce.number().min(0, "Amount must be positive"),
+  description: z.string().min(1, "Description is required"),
+  quantity: z.coerce.number().min(1, "Quantity must be at least 1"),
+  unitPrice: z.coerce.number().min(0, "Unit price must be positive"),
 })
 
+// ── Invoice ─────────────────────────────────────────────────────────────
+
 export const createInvoiceSchema = z.object({
-    clientId: z.string().min(1, "Client is required"),
-    projectId: z.string().min(1, "Project is required"),
-    invoiceNumber: z.string().min(1, "Invoice number is required"),
-    items: z.array(invoiceItemSchema).min(1, "At least one item is required"),
-    subtotal: z.coerce.number().min(0, "Subtotal must be positive"),
-    tax: z.coerce.number().min(0, "Tax must be non-negative").default(0),
-    total: z.coerce.number().min(0, "Total must be positive"),
-    issueDate: z.string().min(1, "Issue date is required"),
-    dueDate: z.string().min(1, "Due date is required"),
-    notes: z.string().optional(),
-    upi: z.string().optional(),
+  clientId: z.string().min(1, "Client is required"),
+  projectId: z.string().optional(),
+  quotationId: z.string().optional(),
+  installmentId: z.string().optional(),
+  invoiceNumber: z.string().min(1, "Invoice number is required"),
+  items: z.array(invoiceItemSchema).min(1, "At least one item is required"),
+  taxRate: z.coerce.number().min(0).default(0),
+  discount: z.coerce.number().min(0).default(0),
+  issueDate: z.string().min(1, "Issue date is required"),
+  dueDate: z.string().min(1, "Due date is required"),
+  notes: z.string().optional(),
+  upiId: z.string().optional(),
 })
 
 export const updateInvoiceSchema = z.object({
-    clientId: z.string().min(1, "Client is required").optional(),
-    projectId: z.string().min(1, "Project is required").optional(),
-    invoiceNumber: z.string().min(1, "Invoice number is required").optional(),
-    items: z.array(invoiceItemSchema).optional(),
-    subtotal: z.coerce.number().min(0, "Subtotal must be positive").optional(),
-    tax: z.coerce.number().min(0, "Tax must be non-negative").optional(),
-    total: z.coerce.number().min(0, "Total must be positive").optional(),
-    status: z.enum(["draft", "sent", "paid", "overdue"]).optional(),
-    issueDate: z.string().optional(),
-    dueDate: z.string().optional(),
-    paidDate: z.string().optional(),
-    paymentMethod: z.string().optional(),
-    notes: z.string().optional(),
-    upi: z.string().optional(),
-    relatedExpenses: z.array(z.string()).optional(),
-    relatedQuotes: z.array(z.string()).optional(),
+  status: z.enum(["draft", "sent", "paid", "partially_paid", "overdue", "cancelled"]).optional(),
+  notes: z.string().optional(),
+  dueDate: z.string().optional(),
 })
 
-export type InvoiceItemFormData = z.infer<typeof invoiceItemSchema>
-export type CreateInvoiceFormData = z.infer<typeof createInvoiceSchema>
-export type UpdateInvoiceFormData = z.infer<typeof updateInvoiceSchema>
+// ── Payment ─────────────────────────────────────────────────────────────
+
+export const paymentSchema = z.object({
+  invoiceId: z.string().min(1, "Invoice is required"),
+  amount: z.coerce.number().min(0.01, "Amount must be greater than 0"),
+  paymentDate: z.string().min(1, "Payment date is required"),
+  paymentMethod: z.enum(["bank_transfer", "upi", "cash", "cheque", "card", "other"]),
+  reference: z.string().optional(),
+  notes: z.string().optional(),
+})
+
+export type InvoiceItemInput = z.infer<typeof invoiceItemSchema>
+export type CreateInvoiceInput = z.infer<typeof createInvoiceSchema>
+export type UpdateInvoiceInput = z.infer<typeof updateInvoiceSchema>
+export type PaymentInput = z.infer<typeof paymentSchema>
