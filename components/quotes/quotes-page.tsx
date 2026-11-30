@@ -1,13 +1,18 @@
 "use client"
 
-import { useState, useTransition, useEffect } from "react"
+import { useState, useTransition } from "react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Badge } from "@/components/ui/badge"
 import { Label } from "@/components/ui/label"
-import { Checkbox } from "@/components/ui/checkbox"
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuSeparator } from "@/components/ui/dropdown-menu"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+  DropdownMenuSeparator,
+} from "@/components/ui/dropdown-menu"
 import {
   Dialog,
   DialogContent,
@@ -18,11 +23,9 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog"
 import { KanbanSkeleton } from "@/components/dashboard/loading-skeleton"
-import { useQuotes, useClients } from "@/hooks/use-data"
-import { createQuote, updateQuoteStatus, deleteQuote } from "@/lib/appwrite/data-actions"
-import { generateQuotePDF } from "@/lib/pdf-generator"
-import { QuotePreviewEditor } from "@/components/quotes/quote-preview-editor"
-import type { QuoteService } from "@/lib/appwrite/types"
+import { useQuotations, useClients, useProjects } from "@/hooks/use-data"
+import { createQuotation, updateQuotation, deleteQuotation } from "@/lib/appwrite/data-actions"
+import type { Quotation } from "@/lib/appwrite/types"
 import { useToast } from "@/hooks/use-toast"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import {
@@ -30,243 +33,179 @@ import {
   MoreHorizontal,
   FileText,
   Calendar,
-  DollarSign,
-  User,
   AlertTriangle,
-  Download,
-  Upload,
   Trash2,
   Loader2,
+  Eye,
 } from "lucide-react"
 
-type QuoteStatus = "signed" | "pending" | "expired"
+type QuotationStatusType = "draft" | "sent" | "accepted" | "rejected" | "expired"
 
-const DEFAULT_SERVICE_RATES = {
-  "Web Dev": 5000,
-  "App Dev": 10000,
-  "Mobile Dev": 8000,
-  "UI/UX Design": 4000,
-  "Content Production": 3500,
-  "Social Media Management": 3000,
-  SEO: 4500,
-  "Email Marketing": 2500,
-  Analytics: 3000,
-  "Brand Strategy": 5000,
-}
-
-interface ServiceItem {
-  name: string
-  price: number
-  selected: boolean
-}
-
-const statusColumns: { id: QuoteStatus; title: string; color: string }[] = [
-  { id: "signed", title: "Signed", color: "bg-green-500" },
-  { id: "pending", title: "Pending", color: "bg-yellow-500" },
-  { id: "expired", title: "Expired", color: "bg-destructive" },
+const statusColumns: { id: QuotationStatusType; title: string; color: string }[] = [
+  { id: "draft", title: "Draft", color: "bg-muted" },
+  { id: "sent", title: "Sent", color: "bg-blue-500" },
+  { id: "accepted", title: "Accepted", color: "bg-green-500" },
+  { id: "rejected", title: "Rejected", color: "bg-destructive" },
+  { id: "expired", title: "Expired", color: "bg-yellow-500" },
 ]
 
+interface LineItem {
+  description: string
+  quantity: number
+  unitPrice: number
+}
+
 export function QuotesPage() {
-  const { quotes, isLoading, mutate } = useQuotes()
+  const { quotations, isLoading, mutate } = useQuotations()
   const { clients } = useClients()
+  const { projects } = useProjects()
   const { toast } = useToast()
 
-  useEffect(() => {
-    // Debug removed for production
-  }, [quotes, isLoading])
-
   const [builderOpen, setBuilderOpen] = useState(false)
-  const [previewQuoteId, setPreviewQuoteId] = useState<string | null>(null)
-  const [previewEditorOpen, setPreviewEditorOpen] = useState(false)
-  const [selectedClientId, setSelectedClientId] = useState<string>("")
-  const [services, setServices] = useState<ServiceItem[]>(
-    Object.entries(DEFAULT_SERVICE_RATES).map(([name, price]) => ({
-      name,
-      price,
-      selected: false,
-    }))
-  )
-  const [customLines, setCustomLines] = useState<{ description: string; price: number }[]>([])
+  const [viewingQuotation, setViewingQuotation] = useState<Quotation | null>(null)
+  const [viewModalOpen, setViewModalOpen] = useState(false)
   const [isPending, startTransition] = useTransition()
 
-  const calculateTotal = () => {
-    const servicesTotal = services.filter((s) => s.selected).reduce((acc, s) => acc + s.price, 0)
-    const customTotal = customLines.reduce((acc, l) => acc + l.price, 0)
-    return servicesTotal + customTotal
+  // Create form state
+  const [selectedClientId, setSelectedClientId] = useState("")
+  const [selectedProjectId, setSelectedProjectId] = useState("")
+  const [quotationNumber, setQuotationNumber] = useState("")
+  const [validUntil, setValidUntil] = useState("")
+  const [taxRate, setTaxRate] = useState("")
+  const [discount, setDiscount] = useState("")
+  const [notes, setNotes] = useState("")
+  const [lineItems, setLineItems] = useState<LineItem[]>([{ description: "", quantity: 1, unitPrice: 0 }])
+
+  const addLineItem = () => {
+    setLineItems([...lineItems, { description: "", quantity: 1, unitPrice: 0 }])
   }
 
-  const toggleService = (serviceName: string) => {
-    setServices((prev) => prev.map((s) => (s.name === serviceName ? { ...s, selected: !s.selected } : s)))
+  const removeLineItem = (index: number) => {
+    if (lineItems.length > 1) {
+      setLineItems(lineItems.filter((_, i) => i !== index))
+    }
   }
 
-  const updateServicePrice = (serviceName: string, newPrice: number) => {
-    setServices((prev) => prev.map((s) => (s.name === serviceName ? { ...s, price: newPrice } : s)))
+  const updateLineItem = (index: number, field: keyof LineItem, value: string | number) => {
+    setLineItems(lineItems.map((item, i) => (i === index ? { ...item, [field]: value } : item)))
   }
 
-  const addCustomLine = () => {
-    setCustomLines([...customLines, { description: "", price: 0 }])
-  }
-
-  const removeCustomLine = (index: number) => {
-    setCustomLines(customLines.filter((_, i) => i !== index))
-  }
-
-  const updateCustomLine = (index: number, field: "description" | "price", value: string | number) => {
-    setCustomLines(customLines.map((line, i) => (i === index ? { ...line, [field]: value } : line)))
-  }
+  const calculateSubtotal = () => lineItems.reduce((sum, item) => sum + item.quantity * item.unitPrice, 0)
+  const calculateTax = () => calculateSubtotal() * (parseFloat(taxRate) || 0) / 100
+  const calculateTotal = () => calculateSubtotal() + calculateTax() - (parseFloat(discount) || 0)
 
   const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(
-      amount,
-    )
+    return new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(amount)
   }
 
-  const getDaysUntilExpiry = (expiresAt: string) => {
-    const diff = Math.ceil((new Date(expiresAt).getTime() - new Date().getTime()) / (1000 * 60 * 60 * 24))
-    return diff
+  const getDaysUntilExpiry = (validUntilDate: string | null) => {
+    if (!validUntilDate) return null
+    return Math.ceil((new Date(validUntilDate).getTime() - new Date().getTime()) / (1000 * 60 * 60 * 24))
   }
 
-  const isExpiringSoon = (expiresAt: string) => {
-    const days = getDaysUntilExpiry(expiresAt)
-    return days > 0 && days <= 7
-  }
-
-  const getClientName = (clientId: string) => {
+  const getClientName = (clientId: string | null) => {
+    if (!clientId) return "No Client"
     return clients.find((c) => c.$id === clientId)?.name || "Unknown Client"
   }
 
-  const handleCreateQuote = async () => {
-    // Validate required fields
+  const getProjectName = (projectId: string | null) => {
+    if (!projectId) return null
+    return projects.find((p) => p.$id === projectId)?.name || null
+  }
+
+  const generateQuotationNumber = () => {
+    const prefix = "QTN"
+    const date = new Date().toISOString().slice(2, 10).replace(/-/g, "")
+    const rand = Math.random().toString(36).substring(2, 6).toUpperCase()
+    return `${prefix}-${date}-${rand}`
+  }
+
+  const resetForm = () => {
+    setSelectedClientId("")
+    setSelectedProjectId("")
+    setQuotationNumber("")
+    setValidUntil("")
+    setTaxRate("")
+    setDiscount("")
+    setNotes("")
+    setLineItems([{ description: "", quantity: 1, unitPrice: 0 }])
+  }
+
+  const handleCreateQuotation = async () => {
     if (!selectedClientId) {
-      toast({
-        title: "Validation Error",
-        description: "Please select a client",
-        variant: "destructive",
-      })
+      toast({ title: "Validation Error", description: "Please select a client", variant: "destructive" })
       return
     }
 
-    const selectedServices: QuoteService[] = services
-      .filter((s) => s.selected)
-      .map((s) => ({ name: s.name, price: s.price }))
-
-    customLines.forEach((line) => {
-      if (line.description && line.price > 0) {
-        selectedServices.push({ name: line.description, price: line.price })
-      }
-    })
-
-    if (selectedServices.length === 0) {
-      toast({
-        title: "Validation Error",
-        description: "Please select at least one service or add a custom line item",
-        variant: "destructive",
-      })
+    const validItems = lineItems.filter((item) => item.description && item.unitPrice > 0)
+    if (validItems.length === 0) {
+      toast({ title: "Validation Error", description: "Please add at least one line item", variant: "destructive" })
       return
     }
 
-    const total = selectedServices.reduce((sum, s) => sum + s.price, 0)
-    if (total <= 0) {
-      toast({
-        title: "Validation Error",
-        description: "Quote total must be greater than zero",
-        variant: "destructive",
-      })
-      return
-    }
-
-    const formData = new FormData()
-    formData.set("clientId", selectedClientId)
-    formData.set("services", JSON.stringify(selectedServices))
+    const qNum = quotationNumber || generateQuotationNumber()
 
     startTransition(async () => {
       try {
-        await createQuote(formData)
+        await createQuotation({
+          clientId: selectedClientId,
+          projectId: selectedProjectId && selectedProjectId !== "none" ? selectedProjectId : undefined,
+          quotationNumber: qNum,
+          items: validItems.map((item) => ({
+            description: item.description,
+            quantity: item.quantity,
+            unitPrice: item.unitPrice,
+          })),
+          taxRate: parseFloat(taxRate) || undefined,
+          discount: parseFloat(discount) || undefined,
+          validUntil: validUntil || undefined,
+          notes: notes || undefined,
+        })
 
         await mutate()
         setBuilderOpen(false)
-        setSelectedClientId("")
-        setServices(services.map((s) => ({ ...s, selected: false })))
-        setCustomLines([])
-        toast({
-          title: "Success",
-          description: "Quote created successfully",
-        })
+        resetForm()
+        toast({ title: "Success", description: "Quotation created successfully" })
       } catch (error) {
         toast({
           title: "Error",
-          description: error instanceof Error ? error.message : "Failed to create quote",
+          description: error instanceof Error ? error.message : "Failed to create quotation",
           variant: "destructive",
         })
       }
     })
   }
 
-  const handleStatusChange = async (quoteId: string, status: string) => {
+  const handleStatusChange = async (id: string, status: string) => {
     startTransition(async () => {
       try {
-        await updateQuoteStatus(quoteId, status)
+        await updateQuotation(id, { status })
         await mutate()
-        toast({
-          title: "Success",
-          description: `Quote marked as ${status}`,
-        })
+        toast({ title: "Success", description: `Quotation marked as ${status}` })
       } catch (error) {
         toast({
           title: "Error",
-          description: error instanceof Error ? error.message : "Failed to update quote status",
+          description: error instanceof Error ? error.message : "Failed to update quotation",
           variant: "destructive",
         })
       }
     })
   }
 
-  const handleDeleteQuote = async (quoteId: string) => {
+  const handleDeleteQuotation = async (id: string) => {
     startTransition(async () => {
       try {
-        await deleteQuote(quoteId)
+        await deleteQuotation(id)
         await mutate()
-        toast({
-          title: "Success",
-          description: "Quote deleted successfully",
-        })
+        toast({ title: "Success", description: "Quotation deleted successfully" })
       } catch (error) {
         toast({
           title: "Error",
-          description: error instanceof Error ? error.message : "Failed to delete quote",
+          description: error instanceof Error ? error.message : "Failed to delete quotation",
           variant: "destructive",
         })
       }
     })
-  }
-
-  const handleDownloadPDF = async (quoteId: string) => {
-    try {
-      const quote = quotes.find((q) => q.$id === quoteId)
-      if (!quote) {
-        toast({
-          title: "Error",
-          description: "Quote not found",
-          variant: "destructive",
-        })
-        return
-      }
-
-      const client = clients.find((c) => c.$id === quote.clientId)
-
-      await generateQuotePDF(quote as any, client)
-
-      toast({
-        title: "Success",
-        description: "Quote PDF downloaded successfully",
-      })
-    } catch (error) {
-      toast({
-        title: "Error",
-        description: "Failed to generate PDF",
-        variant: "destructive",
-      })
-    }
   }
 
   if (isLoading) {
@@ -274,7 +213,7 @@ export function QuotesPage() {
       <div className="space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div>
-            <h1 className="text-2xl font-bold text-foreground">Quotes</h1>
+            <h1 className="text-2xl font-bold text-foreground">Quotations</h1>
             <p className="text-muted-foreground">Create and manage client proposals</p>
           </div>
         </div>
@@ -287,127 +226,185 @@ export function QuotesPage() {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-foreground">Quotes</h1>
+          <h1 className="text-2xl font-bold text-foreground">Quotations</h1>
           <p className="text-muted-foreground">Create and manage client proposals</p>
         </div>
         <Dialog open={builderOpen} onOpenChange={setBuilderOpen}>
           <DialogTrigger asChild>
-            <Button className="bg-primary hover:bg-primary/90 text-primary-foreground">
+            <Button
+              className="bg-primary hover:bg-primary/90 text-primary-foreground"
+              onClick={() => setQuotationNumber(generateQuotationNumber())}
+            >
               <Plus className="h-4 w-4 mr-2" />
-              Create Quote
+              Create Quotation
             </Button>
           </DialogTrigger>
-          <DialogContent className="sm:max-w-[600px] max-h-[90vh] overflow-y-auto">
+          <DialogContent className="sm:max-w-[650px] max-h-[90vh] overflow-y-auto">
             <DialogHeader>
-              <DialogTitle>Quote Builder</DialogTitle>
-              <DialogDescription>Create a new quote for your client</DialogDescription>
+              <DialogTitle>Quotation Builder</DialogTitle>
+              <DialogDescription>Create a new quotation for your client</DialogDescription>
             </DialogHeader>
 
-            <div className="grid gap-6 py-4">
-              {/* Client Selection */}
-              <div className="grid gap-2">
-                <Label>Client *</Label>
-                <Select value={selectedClientId} onValueChange={setSelectedClientId}>
-                  <SelectTrigger>
-                    <SelectValue placeholder="Select a client" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {clients.length === 0 ? (
-                      <SelectItem value="" disabled>No clients yet</SelectItem>
-                    ) : (
-                      clients.map((client) => (
+            <div className="grid gap-5 py-4">
+              {/* Client & Project */}
+              <div className="grid grid-cols-2 gap-4">
+                <div className="grid gap-2">
+                  <Label>Client *</Label>
+                  <Select value={selectedClientId} onValueChange={setSelectedClientId}>
+                    <SelectTrigger>
+                      <SelectValue placeholder="Select client" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {clients.map((client) => (
                         <SelectItem key={client.$id} value={client.$id}>
                           {client.name}
                         </SelectItem>
-                      ))
-                    )}
-                  </SelectContent>
-                </Select>
-                {clients.length === 0 && (
-                  <p className="text-xs text-muted-foreground">Add a client first to create quotes</p>
-                )}
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="grid gap-2">
+                  <Label>Project</Label>
+                  <Select value={selectedProjectId} onValueChange={setSelectedProjectId}>
+                    <SelectTrigger>
+                      <SelectValue placeholder="Optional" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">None</SelectItem>
+                      {projects.map((p) => (
+                        <SelectItem key={p.$id} value={p.$id}>
+                          {p.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
               </div>
 
-              {/* Services Checklist */}
-              <div className="grid gap-3">
-                <Label>Services</Label>
-                {services.map((service) => (
-                  <div
-                    key={service.name}
-                    className={`flex items-center justify-between p-3 rounded-lg border transition-colors ${service.selected ? "bg-primary/5 border-primary/30" : "border-border"
-                      }`}
-                  >
-                    <label className="flex items-center gap-3 cursor-pointer flex-1">
-                      <Checkbox checked={service.selected} onCheckedChange={() => toggleService(service.name)} />
-                      <span className="font-medium">{service.name}</span>
-                    </label>
-                    <Input
-                      type="number"
-                      value={service.price}
-                      onChange={(e) => updateServicePrice(service.name, Number(e.target.value))}
-                      className="w-24 h-8 text-right text-sm"
-                      placeholder="Price"
-                    />
-                  </div>
-                ))}
+              {/* Quotation Number & Valid Until */}
+              <div className="grid grid-cols-2 gap-4">
+                <div className="grid gap-2">
+                  <Label>Quotation Number</Label>
+                  <Input value={quotationNumber} onChange={(e) => setQuotationNumber(e.target.value)} />
+                </div>
+                <div className="grid gap-2">
+                  <Label>Valid Until</Label>
+                  <Input type="date" value={validUntil} onChange={(e) => setValidUntil(e.target.value)} />
+                </div>
               </div>
 
-              {/* Custom Lines */}
+              {/* Line Items */}
               <div className="grid gap-3">
                 <div className="flex items-center justify-between">
-                  <Label>Custom Line Items</Label>
-                  <Button variant="ghost" size="sm" onClick={addCustomLine}>
+                  <Label className="text-sm font-medium">Line Items</Label>
+                  <Button variant="ghost" size="sm" onClick={addLineItem}>
                     <Plus className="h-4 w-4 mr-1" />
-                    Add Line
+                    Add Item
                   </Button>
                 </div>
-                {customLines.map((line, index) => (
+                {lineItems.map((item, index) => (
                   <div key={index} className="flex items-center gap-2">
                     <Input
                       placeholder="Description"
-                      value={line.description}
-                      onChange={(e) => updateCustomLine(index, "description", e.target.value)}
+                      value={item.description}
+                      onChange={(e) => updateLineItem(index, "description", e.target.value)}
                       className="flex-1"
                     />
                     <Input
                       type="number"
-                      placeholder="Price"
-                      value={line.price || ""}
-                      onChange={(e) => updateCustomLine(index, "price", Number(e.target.value))}
+                      placeholder="Qty"
+                      min={1}
+                      value={item.quantity || ""}
+                      onChange={(e) => updateLineItem(index, "quantity", parseInt(e.target.value) || 1)}
+                      className="w-20"
+                    />
+                    <Input
+                      type="number"
+                      placeholder="Unit Price"
+                      value={item.unitPrice || ""}
+                      onChange={(e) => updateLineItem(index, "unitPrice", parseFloat(e.target.value) || 0)}
                       className="w-28"
                     />
-                    <Button variant="ghost" size="icon" onClick={() => removeCustomLine(index)}>
+                    <span className="text-sm text-muted-foreground w-20 text-right">
+                      {formatCurrency(item.quantity * item.unitPrice)}
+                    </span>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => removeLineItem(index)}
+                      disabled={lineItems.length === 1}
+                    >
                       <Trash2 className="h-4 w-4 text-destructive" />
                     </Button>
                   </div>
                 ))}
               </div>
 
-              {/* Total */}
-              <div className="flex items-center justify-between p-4 rounded-lg bg-primary/10 border border-primary/20">
-                <span className="font-semibold text-lg">Total</span>
-                <span className="font-bold text-2xl text-primary">{formatCurrency(calculateTotal())}</span>
+              {/* Tax & Discount */}
+              <div className="grid grid-cols-2 gap-4">
+                <div className="grid gap-2">
+                  <Label>Tax Rate (%)</Label>
+                  <Input
+                    type="number"
+                    placeholder="e.g., 18"
+                    value={taxRate}
+                    onChange={(e) => setTaxRate(e.target.value)}
+                  />
+                </div>
+                <div className="grid gap-2">
+                  <Label>Discount (₹)</Label>
+                  <Input
+                    type="number"
+                    placeholder="0"
+                    value={discount}
+                    onChange={(e) => setDiscount(e.target.value)}
+                  />
+                </div>
               </div>
 
-              {/* E-Sign Upload */}
+              {/* Notes */}
               <div className="grid gap-2">
-                <Label>E-Signature (Optional)</Label>
-                <div className="border-2 border-dashed border-border rounded-lg p-6 text-center">
-                  <Upload className="h-6 w-6 mx-auto mb-2 text-muted-foreground" />
-                  <p className="text-sm text-muted-foreground">Upload signed document</p>
+                <Label>Notes</Label>
+                <textarea
+                  placeholder="Additional notes..."
+                  className="w-full px-3 py-2 border rounded-md text-sm resize-none bg-transparent"
+                  rows={2}
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                />
+              </div>
+
+              {/* Total */}
+              <div className="p-4 rounded-lg bg-primary/10 border border-primary/20 space-y-2">
+                <div className="flex justify-between text-sm">
+                  <span>Subtotal</span>
+                  <span>{formatCurrency(calculateSubtotal())}</span>
+                </div>
+                {(parseFloat(taxRate) || 0) > 0 && (
+                  <div className="flex justify-between text-sm">
+                    <span>Tax ({taxRate}%)</span>
+                    <span>{formatCurrency(calculateTax())}</span>
+                  </div>
+                )}
+                {(parseFloat(discount) || 0) > 0 && (
+                  <div className="flex justify-between text-sm text-destructive">
+                    <span>Discount</span>
+                    <span>-{formatCurrency(parseFloat(discount) || 0)}</span>
+                  </div>
+                )}
+                <div className="flex justify-between font-bold text-lg border-t pt-2">
+                  <span>Total</span>
+                  <span className="text-primary">{formatCurrency(calculateTotal())}</span>
                 </div>
               </div>
             </div>
 
-            <DialogFooter className="flex-col sm:flex-row gap-2">
-              <Button variant="outline" className="gap-2 bg-transparent">
-                <Download className="h-4 w-4" />
-                Generate PDF
-              </Button>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => { setBuilderOpen(false); resetForm() }}>Cancel</Button>
               <Button
                 className="bg-primary hover:bg-primary/90"
-                onClick={handleCreateQuote}
-                disabled={isPending || !selectedClientId || calculateTotal() === 0}
+                onClick={handleCreateQuotation}
+                disabled={isPending || !selectedClientId || calculateTotal() <= 0}
               >
                 {isPending ? (
                   <>
@@ -415,7 +412,7 @@ export function QuotesPage() {
                     Creating...
                   </>
                 ) : (
-                  "Create Quote"
+                  "Create Quotation"
                 )}
               </Button>
             </DialogFooter>
@@ -423,55 +420,57 @@ export function QuotesPage() {
         </Dialog>
       </div>
 
-      {quotes.length === 0 ? (
+      {quotations.length === 0 ? (
         <Card className="p-12 text-center">
           <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-primary/10">
             <FileText className="h-6 w-6 text-primary" />
           </div>
-          <h3 className="text-lg font-semibold mb-2">No quotes yet</h3>
-          <p className="text-muted-foreground mb-4">Create your first quote to start managing proposals.</p>
-          <Button onClick={() => setBuilderOpen(true)}>
+          <h3 className="text-lg font-semibold mb-2">No quotations yet</h3>
+          <p className="text-muted-foreground mb-4">Create your first quotation to start managing proposals.</p>
+          <Button onClick={() => { setQuotationNumber(generateQuotationNumber()); setBuilderOpen(true) }}>
             <Plus className="h-4 w-4 mr-2" />
-            Create Your First Quote
+            Create Your First Quotation
           </Button>
         </Card>
       ) : (
         <>
-          {/* Quotes Kanban */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 min-h-[500px]">
+          {/* Quotation Kanban */}
+          <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-5 gap-4 min-h-[500px]">
             {statusColumns.map((column) => {
-              const columnQuotes = quotes.filter((q) => q.status === column.id)
+              const columnQuotations = quotations.filter((q) => q.status === column.id)
 
               return (
                 <div key={column.id} className="flex flex-col bg-secondary/30 rounded-lg p-3">
                   <div className="flex items-center justify-between mb-3">
                     <div className="flex items-center gap-2">
                       <div className={`h-2 w-2 rounded-full ${column.color}`} />
-                      <h3 className="font-semibold text-foreground">{column.title}</h3>
-                      <Badge variant="secondary" className="text-xs">
-                        {columnQuotes.length}
-                      </Badge>
+                      <h3 className="font-semibold text-foreground text-sm">{column.title}</h3>
+                      <Badge variant="secondary" className="text-xs">{columnQuotations.length}</Badge>
                     </div>
                   </div>
 
                   <div className="flex-1 space-y-3 overflow-auto">
-                    {columnQuotes.map((quote) => {
-                      const daysLeft = getDaysUntilExpiry(quote.expiresAt)
-                      const expiringSoon = isExpiringSoon(quote.expiresAt)
-                      const parsedServices: QuoteService[] = quote.services
+                    {columnQuotations.map((quotation) => {
+                      const daysLeft = getDaysUntilExpiry(quotation.validUntil)
+                      const expiringSoon = daysLeft !== null && daysLeft > 0 && daysLeft <= 7
 
                       return (
                         <Card
-                          key={quote.$id}
-                          className={`${expiringSoon && quote.status === "pending" ? "border-yellow-500/50" : ""}`}
+                          key={quotation.$id}
+                          className={expiringSoon && quotation.status === "sent" ? "border-yellow-500/50" : ""}
                         >
                           <CardContent className="p-4">
                             <div className="flex items-start justify-between mb-2">
-                              <div className="flex items-center gap-2">
-                                <FileText className="h-4 w-4 text-primary" />
-                                <span className="font-medium text-foreground text-sm">
-                                  {getClientName(quote.clientId)}
-                                </span>
+                              <div className="flex-1">
+                                <div className="flex items-center gap-2">
+                                  <FileText className="h-4 w-4 text-primary" />
+                                  <span className="font-medium text-foreground text-sm">
+                                    {quotation.quotationNumber}
+                                  </span>
+                                </div>
+                                <p className="text-xs text-muted-foreground mt-1">
+                                  {getClientName(quotation.client)}
+                                </p>
                               </div>
                               <DropdownMenu>
                                 <DropdownMenuTrigger asChild>
@@ -480,53 +479,56 @@ export function QuotesPage() {
                                   </Button>
                                 </DropdownMenuTrigger>
                                 <DropdownMenuContent align="end">
-                                  <DropdownMenuItem onClick={() => setPreviewQuoteId(quote.$id)}>
+                                  <DropdownMenuItem onClick={() => { setViewingQuotation(quotation); setViewModalOpen(true) }}>
+                                    <Eye className="h-3 w-3 mr-2" />
                                     View Details
                                   </DropdownMenuItem>
-                                  <DropdownMenuItem onClick={() => handleDownloadPDF(quote.$id)}>
-                                    Download PDF
-                                  </DropdownMenuItem>
                                   <DropdownMenuSeparator />
-                                  {quote.status === "pending" && (
+
+                                  {quotation.status === "draft" && (
+                                    <DropdownMenuItem onClick={() => handleStatusChange(quotation.$id, "sent")}>
+                                      Mark as Sent
+                                    </DropdownMenuItem>
+                                  )}
+                                  {quotation.status === "sent" && (
                                     <>
-                                      <DropdownMenuItem onClick={() => handleStatusChange(quote.$id, "signed")}>
-                                        Mark as Signed
+                                      <DropdownMenuItem onClick={() => handleStatusChange(quotation.$id, "accepted")}>
+                                        Mark as Accepted
                                       </DropdownMenuItem>
-                                      <DropdownMenuSeparator />
+                                      <DropdownMenuItem onClick={() => handleStatusChange(quotation.$id, "rejected")}>
+                                        Mark as Rejected
+                                      </DropdownMenuItem>
                                     </>
                                   )}
-                                  {quote.status === "signed" && (
-                                    <>
-                                      <DropdownMenuItem onClick={() => handleStatusChange(quote.$id, "pending")}>
-                                        Mark as Pending
-                                      </DropdownMenuItem>
-                                      <DropdownMenuSeparator />
-                                    </>
+                                  {(quotation.status === "accepted" || quotation.status === "rejected") && (
+                                    <DropdownMenuItem onClick={() => handleStatusChange(quotation.$id, "sent")}>
+                                      Revert to Sent
+                                    </DropdownMenuItem>
                                   )}
+
+                                  <DropdownMenuSeparator />
                                   <DropdownMenuItem
                                     className="text-destructive"
-                                    onClick={() => handleDeleteQuote(quote.$id)}
+                                    onClick={() => handleDeleteQuotation(quotation.$id)}
                                   >
-                                    Delete Quote
+                                    <Trash2 className="h-3 w-3 mr-2" />
+                                    Delete
                                   </DropdownMenuItem>
                                 </DropdownMenuContent>
                               </DropdownMenu>
                             </div>
 
-                            <div className="flex flex-wrap gap-1 mb-3">
-                              {parsedServices.map((service: QuoteService) => (
-                                <Badge key={service.name} variant="secondary" className="text-[10px] px-1.5 py-0">
-                                  {service.name}
-                                </Badge>
-                              ))}
-                            </div>
+                            {getProjectName(quotation.projectId) && (
+                              <Badge variant="secondary" className="text-[10px] mb-2">
+                                {getProjectName(quotation.projectId)}
+                              </Badge>
+                            )}
 
                             <div className="flex items-center justify-between mb-3">
-                              <div className="flex items-center gap-1 text-lg font-bold text-primary">
-                                <DollarSign className="h-4 w-4" />
-                                {(quote.total / 1000).toFixed(0)}k
-                              </div>
-                              {quote.status === "pending" && (
+                              <span className="text-lg font-bold text-primary">
+                                {formatCurrency(quotation.total)}
+                              </span>
+                              {quotation.status === "sent" && daysLeft !== null && (
                                 <div
                                   className={`flex items-center gap-1 text-xs ${daysLeft <= 7 ? "text-yellow-500" : "text-muted-foreground"}`}
                                 >
@@ -539,73 +541,18 @@ export function QuotesPage() {
                             <div className="flex items-center gap-3 text-xs text-muted-foreground">
                               <div className="flex items-center gap-1">
                                 <Calendar className="h-3 w-3" />
-                                <span>{new Date(quote.$createdAt).toLocaleDateString()}</span>
+                                <span>{new Date(quotation.$createdAt).toLocaleDateString()}</span>
                               </div>
-                            </div>
-
-                            <div className="flex items-center justify-between mt-3 pt-2 border-t border-border/50">
-                              <div className="flex items-center gap-1 text-[10px] text-muted-foreground">
-                                <User className="h-3 w-3" />
-                                <span>Created by {quote.createdBy}</span>
-                              </div>
-                            </div>
-
-                            {/* Quick Action Buttons */}
-                            <div className="grid grid-cols-3 gap-2 mt-3 pt-2 border-t border-border/50">
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                className="h-7 text-xs"
-                                onClick={() => {
-                                  setPreviewQuoteId(quote.$id)
-                                  setPreviewEditorOpen(true)
-                                }}
-                                disabled={isPending}
-                                title="Edit & Preview PDF"
-                              >
-                                Edit
-                              </Button>
-                              {quote.status === "pending" && (
-                                <Button
-                                  size="sm"
-                                  variant="outline"
-                                  className="h-7 text-xs"
-                                  onClick={() => handleStatusChange(quote.$id, "signed")}
-                                  disabled={isPending}
-                                >
-                                  Sign
-                                </Button>
-                              )}
-                              {quote.status === "signed" && (
-                                <Button
-                                  size="sm"
-                                  variant="outline"
-                                  className="h-7 text-xs"
-                                  onClick={() => handleStatusChange(quote.$id, "pending")}
-                                  disabled={isPending}
-                                >
-                                  Revert
-                                </Button>
-                              )}
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                className="h-7 text-xs text-destructive hover:text-destructive"
-                                onClick={() => handleDeleteQuote(quote.$id)}
-                                disabled={isPending}
-                              >
-                                Delete
-                              </Button>
                             </div>
                           </CardContent>
                         </Card>
                       )
                     })}
 
-                    {columnQuotes.length === 0 && (
+                    {columnQuotations.length === 0 && (
                       <div className="flex flex-col items-center justify-center py-8 text-muted-foreground">
                         <FileText className="h-8 w-8 mb-2 opacity-50" />
-                        <p className="text-sm">No quotes</p>
+                        <p className="text-sm">No quotations</p>
                       </div>
                     )}
                   </div>
@@ -614,8 +561,8 @@ export function QuotesPage() {
             })}
           </div>
 
-          {/* 7-day renewal alerts */}
-          {quotes.filter((q) => q.status === "pending" && isExpiringSoon(q.expiresAt)).length > 0 && (
+          {/* Expiring Soon Alert */}
+          {quotations.filter((q) => q.status === "sent" && getDaysUntilExpiry(q.validUntil) !== null && (getDaysUntilExpiry(q.validUntil) || 0) <= 7 && (getDaysUntilExpiry(q.validUntil) || 0) > 0).length > 0 && (
             <Card className="border-yellow-500/50 bg-yellow-500/5">
               <CardHeader className="pb-2">
                 <CardTitle className="text-base flex items-center gap-2 text-yellow-500">
@@ -625,8 +572,7 @@ export function QuotesPage() {
               </CardHeader>
               <CardContent>
                 <p className="text-sm text-muted-foreground">
-                  {quotes.filter((q) => q.status === "pending" && isExpiringSoon(q.expiresAt)).length} quote(s) will
-                  expire within 7 days. Consider sending reminders to clients.
+                  Some quotations will expire within 7 days. Consider sending reminders to clients.
                 </p>
               </CardContent>
             </Card>
@@ -634,15 +580,111 @@ export function QuotesPage() {
         </>
       )}
 
-      {/* Quote Preview Editor */}
-      {previewQuoteId && (
-        <QuotePreviewEditor
-          quote={quotes.find((q) => q.$id === previewQuoteId)!}
-          client={clients.find((c) => c.$id === quotes.find((q) => q.$id === previewQuoteId)?.clientId)}
-          open={previewEditorOpen}
-          onOpenChange={setPreviewEditorOpen}
-        />
-      )}
+      {/* View Quotation Modal */}
+      <Dialog open={viewModalOpen} onOpenChange={setViewModalOpen}>
+        <DialogContent className="sm:max-w-[550px] max-h-[90vh] overflow-y-auto">
+          {viewingQuotation && (
+            <>
+              <DialogHeader>
+                <DialogTitle className="flex items-center gap-2">
+                  <FileText className="h-5 w-5 text-primary" />
+                  {viewingQuotation.quotationNumber}
+                </DialogTitle>
+                <DialogDescription>Quotation Details</DialogDescription>
+              </DialogHeader>
+              <div className="py-4 space-y-4">
+                <div className="flex items-center gap-2">
+                  <Badge
+                    variant={viewingQuotation.status === "accepted" ? "default" : "outline"}
+                    className={
+                      viewingQuotation.status === "accepted"
+                        ? "bg-green-500"
+                        : viewingQuotation.status === "rejected"
+                          ? "bg-destructive text-white"
+                          : viewingQuotation.status === "sent"
+                            ? "bg-blue-500 text-white"
+                            : ""
+                    }
+                  >
+                    {viewingQuotation.status.charAt(0).toUpperCase() + viewingQuotation.status.slice(1)}
+                  </Badge>
+                </div>
+
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <Label className="text-sm text-muted-foreground">Client</Label>
+                    <p className="mt-1 font-medium">{getClientName(viewingQuotation.client)}</p>
+                  </div>
+                  {viewingQuotation.projectId && (
+                    <div>
+                      <Label className="text-sm text-muted-foreground">Project</Label>
+                      <p className="mt-1 font-medium">{getProjectName(viewingQuotation.projectId)}</p>
+                    </div>
+                  )}
+                </div>
+
+                <div className="p-4 rounded-lg bg-muted/30 space-y-2">
+                  <div className="flex justify-between text-sm">
+                    <span>Subtotal</span>
+                    <span>{formatCurrency(viewingQuotation.subtotal)}</span>
+                  </div>
+                  {(viewingQuotation.taxAmount || 0) > 0 && (
+                    <div className="flex justify-between text-sm">
+                      <span>Tax ({viewingQuotation.taxRate}%)</span>
+                      <span>{formatCurrency(viewingQuotation.taxAmount || 0)}</span>
+                    </div>
+                  )}
+                  {(viewingQuotation.discount || 0) > 0 && (
+                    <div className="flex justify-between text-sm text-destructive">
+                      <span>Discount</span>
+                      <span>-{formatCurrency(viewingQuotation.discount || 0)}</span>
+                    </div>
+                  )}
+                  <div className="flex justify-between font-bold text-lg border-t pt-2">
+                    <span>Total</span>
+                    <span className="text-primary">{formatCurrency(viewingQuotation.total)}</span>
+                  </div>
+                </div>
+
+                {viewingQuotation.validUntil && (
+                  <div>
+                    <Label className="text-sm text-muted-foreground">Valid Until</Label>
+                    <p className="mt-1 font-medium flex items-center gap-2">
+                      <Calendar className="h-4 w-4" />
+                      {new Date(viewingQuotation.validUntil).toLocaleDateString("en-IN", {
+                        year: "numeric",
+                        month: "long",
+                        day: "numeric",
+                      })}
+                    </p>
+                  </div>
+                )}
+
+                {viewingQuotation.notes && (
+                  <div>
+                    <Label className="text-sm text-muted-foreground">Notes</Label>
+                    <p className="mt-1 text-sm">{viewingQuotation.notes}</p>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-2 gap-4 text-sm text-muted-foreground border-t pt-4">
+                  <div>
+                    <span>Created:</span>
+                    <p className="font-medium text-foreground">{new Date(viewingQuotation.$createdAt).toLocaleDateString()}</p>
+                  </div>
+                  <div>
+                    <span>Last Updated:</span>
+                    <p className="font-medium text-foreground">{new Date(viewingQuotation.$updatedAt).toLocaleDateString()}</p>
+                  </div>
+                </div>
+              </div>
+              <DialogFooter>
+                <Button variant="outline" onClick={() => setViewModalOpen(false)}>Close</Button>
+              </DialogFooter>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

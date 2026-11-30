@@ -6,7 +6,14 @@ import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Badge } from "@/components/ui/badge"
-import { Progress } from "@/components/ui/progress"
+import { Label } from "@/components/ui/label"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -25,197 +32,48 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog"
-import { Label } from "@/components/ui/label"
-import { Checkbox } from "@/components/ui/checkbox"
 import { KanbanSkeleton } from "@/components/dashboard/loading-skeleton"
 import { useProjects, useClients, useTasks } from "@/hooks/use-data"
-import { useTeam } from "@/hooks/use-data"
-import { createProject, updateProjectStatus, updateProject, deleteProject } from "@/lib/appwrite/data-actions"
+import { createProject, updateProject, deleteProject } from "@/lib/appwrite/data-actions"
 import type { Task, Project } from "@/lib/appwrite/types"
 import { useToast } from "@/hooks/use-toast"
-import { createProjectSchema } from "@/lib/validations/project"
+import { projectSchema } from "@/lib/validations/project"
 import {
   Search,
   Filter,
   Plus,
   MoreHorizontal,
   Calendar,
-  DollarSign,
   GripVertical,
   FolderKanban,
   Loader2,
-  Users,
-  AlertCircle,
   Eye,
   Pencil,
 } from "lucide-react"
 
-type ProjectStatus = "todo" | "in-progress" | "review" | "done"
-
-const AVAILABLE_SERVICES = [
-  // Web Development
-  "Web Development",
-  "Website Design",
-  "Landing Page",
-  "E-commerce Website",
-  "Web Application",
-  "WordPress Development",
-  "Shopify Development",
-  "Webflow Development",
-  "Custom CMS",
-  "Website Redesign",
-  "Website Maintenance",
-  "Performance Optimization",
-  "Web Security",
-
-  // Frontend & UI/UX
-  "UI/UX Design",
-  "Frontend Development",
-  "React Development",
-  "Next.js Development",
-  "Vue.js Development",
-  "Angular Development",
-  "Wireframing",
-  "Prototyping",
-  "User Research",
-  "Usability Testing",
-
-  // Backend & API
-  "Backend Development",
-  "Full Stack Development",
-  "API Development",
-  "Database Design",
-  "Server Setup",
-  "Cloud Architecture",
-  "DevOps",
-  "Microservices",
-
-  // Mobile Development
-  "Mobile App Development",
-  "iOS Development",
-  "Android Development",
-  "React Native App",
-  "Flutter App",
-  "Cross-platform App",
-  "App UI/UX Design",
-  "App Maintenance",
-  "App Store Optimization",
-
-  // Video & Motion
-  "Video Production",
-  "Video Editing",
-  "Motion Graphics",
-  "Animation",
-  "Explainer Videos",
-  "Promotional Videos",
-  "Social Media Videos",
-  "YouTube Content",
-  "Reels & Shorts",
-  "Podcast Production",
-  "Audio Editing",
-
-  // Graphic Design
-  "Graphic Design",
-  "Logo Design",
-  "Brand Identity",
-  "Brand Guidelines",
-  "Print Design",
-  "Packaging Design",
-  "Illustration",
-  "Infographics",
-  "Presentation Design",
-  "Social Media Graphics",
-
-  // Content & Copywriting
-  "Content Writing",
-  "Copywriting",
-  "Blog Writing",
-  "Technical Writing",
-  "SEO Content",
-  "Email Copywriting",
-  "Script Writing",
-  "Content Strategy",
-
-  // Digital Marketing
-  "Digital Marketing",
-  "SEO",
-  "SEM/PPC",
-  "Google Ads",
-  "Facebook Ads",
-  "Instagram Marketing",
-  "LinkedIn Marketing",
-  "TikTok Marketing",
-  "Social Media Management",
-  "Email Marketing",
-  "Marketing Automation",
-  "Influencer Marketing",
-  "Affiliate Marketing",
-  "Content Marketing",
-  "Marketing Strategy",
-  "Analytics & Reporting",
-  "Conversion Optimization",
-  "A/B Testing",
-
-  // Photography
-  "Product Photography",
-  "Commercial Photography",
-  "Event Photography",
-  "Portrait Photography",
-  "Photo Editing",
-  "Photo Retouching",
-
-  // 3D & AR/VR
-  "3D Modeling",
-  "3D Animation",
-  "AR Development",
-  "VR Development",
-  "Product Visualization",
-
-  // Consulting & Strategy
-  "Digital Strategy",
-  "Business Consulting",
-  "Technology Consulting",
-  "UX Consulting",
-  "Marketing Consulting",
-  "Growth Strategy",
-  "Competitive Analysis",
-  "Market Research",
-
-  // Other Services
-  "Project Management",
-  "Quality Assurance",
-  "Training & Workshops",
-  "Technical Support",
-  "Maintenance & Support",
-]
+type ProjectStatus = "draft" | "active" | "on_hold" | "completed" | "cancelled"
 
 const statusColumns: { id: ProjectStatus; title: string; color: string }[] = [
-  { id: "todo", title: "To Do", color: "bg-muted" },
-  { id: "in-progress", title: "In Progress", color: "bg-primary" },
-  { id: "review", title: "Review", color: "bg-yellow-500" },
-  { id: "done", title: "Done", color: "bg-green-500" },
+  { id: "draft", title: "Draft", color: "bg-muted" },
+  { id: "active", title: "Active", color: "bg-primary" },
+  { id: "on_hold", title: "On Hold", color: "bg-yellow-500" },
+  { id: "completed", title: "Completed", color: "bg-green-500" },
+  { id: "cancelled", title: "Cancelled", color: "bg-red-500" },
 ]
 
 export function ProjectsPage() {
   const { projects, isLoading: projectsLoading, mutate: mutateProjects } = useProjects()
-  const { tasks, mutate: mutateTasks } = useTasks()
+  const { tasks } = useTasks()
   const { clients } = useClients()
-  const { team } = useTeam()
   const { toast } = useToast()
 
   const [searchQuery, setSearchQuery] = useState("")
   const [filterClient, setFilterClient] = useState<string[]>([])
-  const [filterService, setFilterService] = useState<string[]>([])
   const [filterStatus, setFilterStatus] = useState<string[]>([])
   const [draggedProject, setDraggedProject] = useState<string | null>(null)
   const [selectedTask, setSelectedTask] = useState<Task | null>(null)
   const [taskModalOpen, setTaskModalOpen] = useState(false)
   const [addDialogOpen, setAddDialogOpen] = useState(false)
-  const [selectedServices, setSelectedServices] = useState<string[]>([])
-  const [selectedClientId, setSelectedClientId] = useState("")
-  const [selectedTeamMembers, setSelectedTeamMembers] = useState<string[]>([])
-  const [selectedPriority, setSelectedPriority] = useState<"low" | "medium" | "high">("medium")
-  const [projectDescription, setProjectDescription] = useState("")
   const [isPending, startTransition] = useTransition()
 
   // View & Edit Project States
@@ -227,22 +85,19 @@ export function ProjectsPage() {
     name: "",
     description: "",
     clientId: "",
-    services: [] as string[],
-    teamMemberIds: [] as string[],
-    priority: "medium" as "low" | "medium" | "high",
-    budget: 0,
-    deadline: "",
+    priority: "medium" as string,
+    startDate: "",
+    expectedEndDate: "",
   })
 
   const filteredProjects = projects.filter((project) => {
-    const clientName = clients.find((c) => c.$id === project.clientId)?.name || ""
+    const clientName = project.client ? (clients.find((c) => c.$id === project.client)?.name || "") : ""
     const matchesSearch =
       project.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
       clientName.toLowerCase().includes(searchQuery.toLowerCase())
-    const matchesClient = filterClient.length === 0 || filterClient.includes(project.clientId)
-    const matchesService = filterService.length === 0 || project.services?.some((s) => filterService.includes(s))
+    const matchesClient = filterClient.length === 0 || filterClient.includes(project.client || "")
     const matchesStatus = filterStatus.length === 0 || filterStatus.includes(project.status)
-    return matchesSearch && matchesClient && matchesService && matchesStatus
+    return matchesSearch && matchesClient && matchesStatus
   })
 
   const handleDragStart = (e: React.DragEvent, projectId: string) => {
@@ -260,12 +115,9 @@ export function ProjectsPage() {
     if (draggedProject) {
       startTransition(async () => {
         try {
-          await updateProjectStatus(draggedProject, newStatus)
+          await updateProject(draggedProject, { status: newStatus })
           await mutateProjects()
-          toast({
-            title: "Success",
-            description: "Project status updated",
-          })
+          toast({ title: "Success", description: "Project status updated" })
         } catch (error) {
           toast({
             title: "Error",
@@ -278,60 +130,44 @@ export function ProjectsPage() {
     }
   }
 
-  const getProjectTasks = (projectId: string) => {
-    return tasks.filter((t) => t.projectId === projectId)
-  }
-
-  const getClientName = (clientId: string) => {
+  const getProjectTasks = (projectId: string) => tasks.filter((t) => t.projectId === projectId)
+  const getClientName = (clientId: string | null) => {
+    if (!clientId) return "No Client"
     return clients.find((c) => c.$id === clientId)?.name || "Unknown Client"
   }
+  const isOverdue = (date: string | null) => date ? new Date(date) < new Date() : false
 
-  const isOverdue = (deadline: string) => new Date(deadline) < new Date()
+  const handleAddProject = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault()
+    const form = e.currentTarget
+    const formData = new FormData(form)
 
-  const handleAddProject = async (formData: FormData) => {
-    // Build validation data object
-    const validationData = {
+    const data = {
       name: formData.get("name") as string,
-      clientId: selectedClientId,
-      budget: Number(formData.get("budget")),
-      deadline: formData.get("deadline") as string,
-      services: selectedServices,
+      description: (formData.get("description") as string) || undefined,
+      clientId: (formData.get("clientId") as string) || undefined,
+      priority: (formData.get("priority") as string) || "medium",
+      startDate: (formData.get("startDate") as string) || undefined,
+      expectedEndDate: (formData.get("expectedEndDate") as string) || undefined,
     }
 
-    // Validate using Zod
-    const result = createProjectSchema.safeParse(validationData)
-
+    const result = projectSchema.safeParse(data)
     if (!result.success) {
-      const errorMessages = result.error.issues.map(issue => issue.message).join(", ")
       toast({
         title: "Validation Error",
-        description: errorMessages,
+        description: result.error.issues.map(i => i.message).join(", "),
         variant: "destructive",
       })
       return
     }
 
-    // Add validated data to formData
-    selectedServices.forEach((s) => formData.append("services", s))
-    selectedTeamMembers.forEach((m) => formData.append("teamMemberIds", m))
-    formData.set("clientId", selectedClientId)
-    formData.set("priority", selectedPriority)
-    formData.set("description", projectDescription)
-
     startTransition(async () => {
       try {
-        await createProject(formData)
+        await createProject(data)
         await mutateProjects()
         setAddDialogOpen(false)
-        setSelectedServices([])
-        setSelectedClientId("")
-        setSelectedTeamMembers([])
-        setSelectedPriority("medium")
-        setProjectDescription("")
-        toast({
-          title: "Success",
-          description: "Project created successfully",
-        })
+        form.reset()
+        toast({ title: "Success", description: "Project created successfully" })
       } catch (error) {
         toast({
           title: "Error",
@@ -347,10 +183,7 @@ export function ProjectsPage() {
       try {
         await deleteProject(id)
         await mutateProjects()
-        toast({
-          title: "Success",
-          description: "Project deleted successfully",
-        })
+        toast({ title: "Success", description: "Project deleted successfully" })
       } catch (error) {
         toast({
           title: "Error",
@@ -371,12 +204,10 @@ export function ProjectsPage() {
     setEditFormState({
       name: project.name,
       description: project.description || "",
-      clientId: project.clientId,
-      services: project.services || [],
-      teamMemberIds: project.teamMemberIds || [],
-      priority: (project.priority as "low" | "medium" | "high") || "medium",
-      budget: project.budget,
-      deadline: project.deadline ? new Date(project.deadline).toISOString().split("T")[0] : "",
+      clientId: project.client || "",
+      priority: project.priority || "medium",
+      startDate: project.startDate ? new Date(project.startDate).toISOString().split("T")[0] : "",
+      expectedEndDate: project.expectedEndDate ? new Date(project.expectedEndDate).toISOString().split("T")[0] : "",
     })
     setEditModalOpen(true)
   }
@@ -386,22 +217,18 @@ export function ProjectsPage() {
 
     startTransition(async () => {
       try {
-        const formData = new FormData()
-        formData.set("name", editFormState.name)
-        formData.set("description", editFormState.description)
-        formData.set("priority", editFormState.priority)
-        formData.set("deadline", editFormState.deadline)
-        editFormState.services.forEach((s) => formData.append("services", s))
-        editFormState.teamMemberIds.forEach((m) => formData.append("teamMemberIds", m))
-
-        await updateProject(editingProject.$id, formData)
+        await updateProject(editingProject.$id, {
+          name: editFormState.name,
+          description: editFormState.description || null,
+          clientId: editFormState.clientId || null,
+          priority: editFormState.priority,
+          startDate: editFormState.startDate || null,
+          expectedEndDate: editFormState.expectedEndDate || null,
+        })
         await mutateProjects()
         setEditModalOpen(false)
         setEditingProject(null)
-        toast({
-          title: "Success",
-          description: "Project updated successfully",
-        })
+        toast({ title: "Success", description: "Project updated successfully" })
       } catch (error) {
         toast({
           title: "Error",
@@ -441,7 +268,7 @@ export function ProjectsPage() {
             </Button>
           </DialogTrigger>
           <DialogContent className="sm:max-w-[550px] max-h-[90vh] overflow-y-auto">
-            <form action={handleAddProject}>
+            <form onSubmit={handleAddProject}>
               <DialogHeader>
                 <DialogTitle>Create New Project</DialogTitle>
                 <DialogDescription>Add a new project with full details</DialogDescription>
@@ -456,107 +283,57 @@ export function ProjectsPage() {
                   <Label htmlFor="description">Description</Label>
                   <textarea
                     id="description"
+                    name="description"
                     placeholder="Project description"
-                    value={projectDescription}
-                    onChange={(e) => setProjectDescription(e.target.value)}
-                    className="w-full px-3 py-2 border rounded-md text-sm resize-none"
+                    className="w-full px-3 py-2 border rounded-md text-sm resize-none bg-transparent"
                     rows={2}
                   />
                 </div>
 
                 <div className="grid gap-2">
-                  <Label>Client *</Label>
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button variant="outline" className="w-full justify-start bg-transparent">
-                        {selectedClientId ? clients.find((c) => c.$id === selectedClientId)?.name : "Select client"}
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent className="w-full">
+                  <Label>Client</Label>
+                  <Select name="clientId">
+                    <SelectTrigger>
+                      <SelectValue placeholder="Select client" />
+                    </SelectTrigger>
+                    <SelectContent>
                       {clients.map((client) => (
-                        <DropdownMenuItem key={client.$id} onClick={() => setSelectedClientId(client.$id)}>
+                        <SelectItem key={client.$id} value={client.$id}>
                           {client.name}
-                        </DropdownMenuItem>
+                        </SelectItem>
                       ))}
-                      {clients.length === 0 && <DropdownMenuItem disabled>No clients yet</DropdownMenuItem>}
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                </div>
-
-                <div className="grid gap-2">
-                  <Label>Services</Label>
-                  <div className="flex flex-wrap gap-2 max-h-40 overflow-y-auto p-2 border rounded-md bg-muted/30">
-                    {AVAILABLE_SERVICES.map((service) => (
-                      <label key={service} className="flex items-center gap-2 flex-shrink-0">
-                        <Checkbox
-                          checked={selectedServices.includes(service)}
-                          onCheckedChange={(checked) => {
-                            setSelectedServices((prev) =>
-                              checked ? [...prev, service] : prev.filter((s) => s !== service),
-                            )
-                          }}
-                        />
-                        <span className="text-sm">{service}</span>
-                      </label>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="grid gap-2">
-                  <Label>Team Members</Label>
-                  <div className="flex flex-wrap gap-2 max-h-32 overflow-y-auto p-2 border rounded-md bg-muted/30">
-                    {team.length > 0 ? (
-                      team.map((member) => (
-                        <label key={member.$id} className="flex items-center gap-2 flex-shrink-0">
-                          <Checkbox
-                            checked={selectedTeamMembers.includes(member.$id)}
-                            onCheckedChange={(checked) => {
-                              setSelectedTeamMembers((prev) =>
-                                checked ? [...prev, member.$id] : prev.filter((id) => id !== member.$id),
-                              )
-                            }}
-                          />
-                          <span className="text-sm">{member.name}</span>
-                        </label>
-                      ))
-                    ) : (
-                      <p className="text-xs text-muted-foreground">No team members available</p>
-                    )}
-                  </div>
-                </div>
-
-                <div className="grid gap-2">
-                  <Label>Priority</Label>
-                  <div className="flex gap-2">
-                    {["low", "medium", "high"].map((priority) => (
-                      <label key={priority} className="flex items-center gap-2">
-                        <Checkbox
-                          checked={selectedPriority === priority}
-                          onCheckedChange={() => setSelectedPriority(priority as "low" | "medium" | "high")}
-                        />
-                        <span className="text-sm capitalize">{priority}</span>
-                      </label>
-                    ))}
-                  </div>
+                    </SelectContent>
+                  </Select>
                 </div>
 
                 <div className="grid grid-cols-2 gap-4">
                   <div className="grid gap-2">
-                    <Label htmlFor="budget">Budget (₹) *</Label>
-                    <Input id="budget" name="budget" type="number" placeholder="0" required />
+                    <Label>Priority</Label>
+                    <Select name="priority" defaultValue="medium">
+                      <SelectTrigger>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="low">Low</SelectItem>
+                        <SelectItem value="medium">Medium</SelectItem>
+                        <SelectItem value="high">High</SelectItem>
+                        <SelectItem value="urgent">Urgent</SelectItem>
+                      </SelectContent>
+                    </Select>
                   </div>
                   <div className="grid gap-2">
-                    <Label htmlFor="deadline">Deadline *</Label>
-                    <Input id="deadline" name="deadline" type="date" required />
+                    <Label htmlFor="startDate">Start Date</Label>
+                    <Input id="startDate" name="startDate" type="date" />
                   </div>
+                </div>
+
+                <div className="grid gap-2">
+                  <Label htmlFor="expectedEndDate">Expected End Date</Label>
+                  <Input id="expectedEndDate" name="expectedEndDate" type="date" />
                 </div>
               </div>
               <DialogFooter>
-                <Button
-                  type="submit"
-                  className="bg-primary hover:bg-primary/90"
-                  disabled={isPending || !selectedClientId}
-                >
+                <Button type="submit" className="bg-primary hover:bg-primary/90" disabled={isPending}>
                   {isPending ? (
                     <>
                       <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -593,9 +370,7 @@ export function ProjectsPage() {
               <Filter className="h-4 w-4" />
               Client
               {filterClient.length > 0 && (
-                <Badge variant="secondary" className="ml-1">
-                  {filterClient.length}
-                </Badge>
+                <Badge variant="secondary" className="ml-1">{filterClient.length}</Badge>
               )}
             </Button>
           </DropdownMenuTrigger>
@@ -620,40 +395,9 @@ export function ProjectsPage() {
           <DropdownMenuTrigger asChild>
             <Button variant="outline" className="gap-2 bg-transparent">
               <Filter className="h-4 w-4" />
-              Service
-              {filterService.length > 0 && (
-                <Badge variant="secondary" className="ml-1">
-                  {filterService.length}
-                </Badge>
-              )}
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent>
-            <DropdownMenuLabel>Filter by Service</DropdownMenuLabel>
-            <DropdownMenuSeparator />
-            {AVAILABLE_SERVICES.map((service) => (
-              <DropdownMenuCheckboxItem
-                key={service}
-                checked={filterService.includes(service)}
-                onCheckedChange={(checked) => {
-                  setFilterService((prev) => (checked ? [...prev, service] : prev.filter((s) => s !== service)))
-                }}
-              >
-                {service}
-              </DropdownMenuCheckboxItem>
-            ))}
-          </DropdownMenuContent>
-        </DropdownMenu>
-
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button variant="outline" className="gap-2 bg-transparent">
-              <Filter className="h-4 w-4" />
               Status
               {filterStatus.length > 0 && (
-                <Badge variant="secondary" className="ml-1">
-                  {filterStatus.length}
-                </Badge>
+                <Badge variant="secondary" className="ml-1">{filterStatus.length}</Badge>
               )}
             </Button>
           </DropdownMenuTrigger>
@@ -689,7 +433,7 @@ export function ProjectsPage() {
         </Card>
       ) : (
         /* Kanban Board */
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 min-h-[600px]">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4 min-h-[600px]">
           {statusColumns.map((column) => {
             const columnProjects = filteredProjects.filter((p) => p.status === column.id)
 
@@ -703,10 +447,8 @@ export function ProjectsPage() {
                 <div className="flex items-center justify-between mb-3">
                   <div className="flex items-center gap-2">
                     <div className={`h-2 w-2 rounded-full ${column.color}`} />
-                    <h3 className="font-semibold text-foreground">{column.title}</h3>
-                    <Badge variant="secondary" className="text-xs">
-                      {columnProjects.length}
-                    </Badge>
+                    <h3 className="font-semibold text-foreground text-sm">{column.title}</h3>
+                    <Badge variant="secondary" className="text-xs">{columnProjects.length}</Badge>
                   </div>
                 </div>
 
@@ -719,8 +461,9 @@ export function ProjectsPage() {
                         key={project.$id}
                         draggable
                         onDragStart={(e) => handleDragStart(e, project.$id)}
-                        className={`cursor-grab active:cursor-grabbing transition-all hover:shadow-md border-border ${draggedProject === project.$id ? "opacity-50 scale-95" : ""
-                          } ${isOverdue(project.deadline) && project.status !== "done" ? "border-destructive/50" : ""}`}
+                        className={`cursor-grab active:cursor-grabbing transition-all hover:shadow-md border-border ${
+                          draggedProject === project.$id ? "opacity-50 scale-95" : ""
+                        } ${isOverdue(project.expectedEndDate) && project.status !== "completed" && project.status !== "cancelled" ? "border-destructive/50" : ""}`}
                       >
                         <CardContent className="p-4">
                           <div className="flex items-start justify-between mb-2">
@@ -730,12 +473,13 @@ export function ProjectsPage() {
                                 <span className="font-medium text-foreground text-sm flex-1">{project.name}</span>
                                 <Badge
                                   variant="outline"
-                                  className={`text-[10px] ${project.priority === "high"
-                                    ? "border-destructive text-destructive"
-                                    : project.priority === "medium"
-                                      ? "border-yellow-500 text-yellow-600"
-                                      : "border-green-500 text-green-600"
-                                    }`}
+                                  className={`text-[10px] ${
+                                    project.priority === "urgent" || project.priority === "high"
+                                      ? "border-destructive text-destructive"
+                                      : project.priority === "medium"
+                                        ? "border-yellow-500 text-yellow-600"
+                                        : "border-green-500 text-green-600"
+                                  }`}
                                 >
                                   {project.priority?.toUpperCase() || "MEDIUM"}
                                 </Badge>
@@ -757,95 +501,28 @@ export function ProjectsPage() {
                                   Edit Project
                                 </DropdownMenuItem>
                                 <DropdownMenuSeparator />
-                                <DropdownMenuItem
-                                  className="text-destructive"
-                                  onClick={() => handleDeleteProject(project.$id)}
-                                >
+                                <DropdownMenuItem className="text-destructive" onClick={() => handleDeleteProject(project.$id)}>
                                   Delete
                                 </DropdownMenuItem>
                               </DropdownMenuContent>
                             </DropdownMenu>
                           </div>
 
-                          <p className="text-xs text-muted-foreground mb-2">{getClientName(project.clientId)}</p>
+                          <p className="text-xs text-muted-foreground mb-2">{getClientName(project.client)}</p>
 
                           {project.description && (
                             <p className="text-xs text-muted-foreground mb-2 line-clamp-2">{project.description}</p>
                           )}
 
-                          <div className="flex flex-wrap gap-1 mb-3">
-                            {project.services?.map((service) => (
-                              <Badge key={service} variant="secondary" className="text-[10px] px-1.5 py-0">
-                                {service}
-                              </Badge>
-                            ))}
-                          </div>
-
-                          <div className="space-y-2 mb-3">
-                            <div className="flex items-center justify-between text-xs">
-                              <span className="text-muted-foreground">Progress</span>
-                              <span className="text-foreground">{project.progress || 0}%</span>
-                            </div>
-                            <Progress value={project.progress || 0} className="h-1.5" />
-                          </div>
-
-                          {/* Budget Health */}
-                          <div className="space-y-1 mb-3 p-2 bg-muted/40 rounded">
-                            <div className="flex items-center justify-between text-xs">
-                              <span className="text-muted-foreground">Budget</span>
-                              <span className="text-foreground font-medium">
-                                ₹{((project.spent || 0) / 1000).toFixed(0)}k / ₹{(project.budget / 1000).toFixed(0)}k
+                          {/* End Date */}
+                          {project.expectedEndDate && (
+                            <div className="flex items-center gap-2 text-xs text-muted-foreground mb-3">
+                              <Calendar className={`h-3 w-3 ${isOverdue(project.expectedEndDate) && project.status !== "completed" ? "text-destructive" : ""}`} />
+                              <span className={isOverdue(project.expectedEndDate) && project.status !== "completed" ? "text-destructive" : ""}>
+                                {new Date(project.expectedEndDate).toLocaleDateString()}
                               </span>
                             </div>
-                            <Progress value={Math.min((((project.spent || 0) / project.budget) * 100) || 0, 100)} className="h-1.5" />
-                            {project.spent && project.budget && (
-                              <div className="flex items-center gap-1 text-[10px]">
-                                {(project.spent / project.budget) > 0.9 ? (
-                                  <>
-                                    <AlertCircle className="h-3 w-3 text-destructive" />
-                                    <span className="text-destructive">Over budget soon</span>
-                                  </>
-                                ) : (
-                                  <span className="text-green-600">
-                                    ₹{(project.budget - project.spent).toFixed(0)} remaining
-                                  </span>
-                                )}
-                              </div>
-                            )}
-                          </div>
-
-                          <div className="flex items-center gap-2 text-xs text-muted-foreground mb-3">
-                            <Calendar className={`h-3 w-3 ${isOverdue(project.deadline) && project.status !== "done" ? "text-destructive" : ""}`} />
-                            <span className={isOverdue(project.deadline) && project.status !== "done" ? "text-destructive" : ""}>
-                              {new Date(project.deadline).toLocaleDateString()}
-                            </span>
-                          </div>
-
-                          {/* Team Members */}
-                          {project.teamMemberIds && project.teamMemberIds.length > 0 && (
-                            <div className="mb-3 pb-2 border-b border-border">
-                              <p className="text-[10px] text-muted-foreground mb-1 flex items-center gap-1">
-                                <Users className="h-3 w-3" />
-                                Team ({project.teamMemberIds.length})
-                              </p>
-                              <div className="flex flex-wrap gap-1">
-                                {project.teamMemberIds.slice(0, 3).map((memberId) => {
-                                  const member = team.find((m) => m.$id === memberId)
-                                  return member ? (
-                                    <Badge key={member.$id} variant="secondary" className="text-[9px] px-1.5 py-0">
-                                      {member.name.split(" ")[0]}
-                                    </Badge>
-                                  ) : null
-                                })}
-                                {project.teamMemberIds.length > 3 && (
-                                  <Badge variant="secondary" className="text-[9px] px-1.5 py-0">
-                                    +{project.teamMemberIds.length - 3}
-                                  </Badge>
-                                )}
-                              </div>
-                            </div>
                           )}
-
 
                           {/* Tasks Preview */}
                           {projectTasks.length > 0 && (
@@ -860,19 +537,17 @@ export function ProjectsPage() {
                                 {projectTasks.slice(0, 2).map((task) => (
                                   <button
                                     key={task.$id}
-                                    onClick={() => {
-                                      setSelectedTask(task)
-                                      setTaskModalOpen(true)
-                                    }}
+                                    onClick={() => { setSelectedTask(task); setTaskModalOpen(true) }}
                                     className="w-full text-left flex items-center gap-2 p-1.5 rounded hover:bg-muted/50 transition-colors"
                                   >
                                     <div
-                                      className={`h-1.5 w-1.5 rounded-full ${task.priority === "high"
-                                        ? "bg-destructive"
-                                        : task.priority === "medium"
-                                          ? "bg-yellow-500"
-                                          : "bg-muted-foreground"
-                                        }`}
+                                      className={`h-1.5 w-1.5 rounded-full ${
+                                        task.priority === "high" || task.priority === "urgent"
+                                          ? "bg-destructive"
+                                          : task.priority === "medium"
+                                            ? "bg-yellow-500"
+                                            : "bg-muted-foreground"
+                                      }`}
                                     />
                                     <span className="text-xs text-foreground truncate flex-1">{task.name}</span>
                                   </button>
@@ -885,7 +560,6 @@ export function ProjectsPage() {
                             <span className="text-[10px] text-muted-foreground">
                               Updated {new Date(project.$updatedAt).toLocaleDateString()}
                             </span>
-                            <span className="text-[10px] text-primary">{project.lastUpdatedBy || "System"}</span>
                           </div>
                         </CardContent>
                       </Card>
@@ -911,7 +585,7 @@ export function ProjectsPage() {
                 <div className="flex items-center gap-4">
                   <Badge
                     variant={
-                      selectedTask.priority === "high"
+                      selectedTask.priority === "high" || selectedTask.priority === "urgent"
                         ? "destructive"
                         : selectedTask.priority === "medium"
                           ? "default"
@@ -920,7 +594,7 @@ export function ProjectsPage() {
                   >
                     {selectedTask.priority} priority
                   </Badge>
-                  <Badge variant="outline">{selectedTask.status}</Badge>
+                  <Badge variant="outline">{selectedTask.status.replace("_", " ")}</Badge>
                 </div>
                 <div className="grid grid-cols-2 gap-4 text-sm">
                   <div>
@@ -929,10 +603,12 @@ export function ProjectsPage() {
                       {selectedTask.dueDate ? new Date(selectedTask.dueDate).toLocaleDateString() : "No due date"}
                     </p>
                   </div>
-                  <div>
-                    <span className="text-muted-foreground">Time Logged:</span>
-                    <p className="font-medium">{selectedTask.timeLogged || 0} hours</p>
-                  </div>
+                  {selectedTask.estimatedHours && (
+                    <div>
+                      <span className="text-muted-foreground">Estimated Hours:</span>
+                      <p className="font-medium">{selectedTask.estimatedHours}h</p>
+                    </div>
+                  )}
                 </div>
               </div>
             </>
@@ -953,41 +629,27 @@ export function ProjectsPage() {
                 <DialogDescription>Project Details</DialogDescription>
               </DialogHeader>
               <div className="py-4 space-y-4">
-                {/* Status and Priority */}
                 <div className="flex items-center gap-2">
                   <Badge
-                    variant={
-                      viewingProject.status === "done"
-                        ? "default"
-                        : viewingProject.status === "in-progress"
-                          ? "secondary"
-                          : "outline"
-                    }
-                    className={
-                      viewingProject.status === "done"
-                        ? "bg-green-500"
-                        : viewingProject.status === "in-progress"
-                          ? "bg-primary"
-                          : ""
-                    }
+                    variant={viewingProject.status === "completed" ? "default" : viewingProject.status === "active" ? "secondary" : "outline"}
+                    className={viewingProject.status === "completed" ? "bg-green-500" : viewingProject.status === "active" ? "bg-primary" : ""}
                   >
-                    {viewingProject.status === "in-progress" ? "In Progress" : viewingProject.status?.charAt(0).toUpperCase() + viewingProject.status?.slice(1)}
+                    {viewingProject.status.replace("_", " ")}
                   </Badge>
                   <Badge
                     variant="outline"
                     className={
-                      viewingProject.priority === "high"
+                      viewingProject.priority === "high" || viewingProject.priority === "urgent"
                         ? "border-destructive text-destructive"
                         : viewingProject.priority === "medium"
                           ? "border-yellow-500 text-yellow-600"
                           : "border-green-500 text-green-600"
                     }
                   >
-                    {viewingProject.priority?.toUpperCase() || "MEDIUM"} Priority
+                    {viewingProject.priority?.toUpperCase()} Priority
                   </Badge>
                 </div>
 
-                {/* Description */}
                 {viewingProject.description && (
                   <div>
                     <Label className="text-sm text-muted-foreground">Description</Label>
@@ -995,110 +657,41 @@ export function ProjectsPage() {
                   </div>
                 )}
 
-                {/* Client */}
                 <div>
                   <Label className="text-sm text-muted-foreground">Client</Label>
-                  <p className="mt-1 font-medium">{getClientName(viewingProject.clientId)}</p>
+                  <p className="mt-1 font-medium">{getClientName(viewingProject.client)}</p>
                 </div>
 
-                {/* Services */}
-                {viewingProject.services && viewingProject.services.length > 0 && (
-                  <div>
-                    <Label className="text-sm text-muted-foreground">Services</Label>
-                    <div className="flex flex-wrap gap-1 mt-1">
-                      {viewingProject.services.map((service) => (
-                        <Badge key={service} variant="secondary">
-                          {service}
-                        </Badge>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {/* Team Members */}
-                {viewingProject.teamMemberIds && viewingProject.teamMemberIds.length > 0 && (
-                  <div>
-                    <Label className="text-sm text-muted-foreground">Team Members</Label>
-                    <div className="flex flex-wrap gap-1 mt-1">
-                      {viewingProject.teamMemberIds.map((memberId) => {
-                        const member = team.find((m) => m.$id === memberId)
-                        return member ? (
-                          <Badge key={member.$id} variant="outline">
-                            {member.name}
-                          </Badge>
-                        ) : null
-                      })}
-                    </div>
-                  </div>
-                )}
-
-                {/* Budget & Progress */}
                 <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <Label className="text-sm text-muted-foreground">Budget</Label>
-                    <p className="mt-1 font-medium flex items-center gap-1">
-                      <DollarSign className="h-4 w-4" />
-                      ₹{viewingProject.budget?.toLocaleString("en-IN")}
-                    </p>
-                    {viewingProject.spent && (
-                      <p className="text-sm text-muted-foreground">
-                        Spent: ₹{viewingProject.spent?.toLocaleString("en-IN")}
+                  {viewingProject.expectedEndDate && (
+                    <div>
+                      <Label className="text-sm text-muted-foreground">Expected End Date</Label>
+                      <p className={`mt-1 font-medium flex items-center gap-1 ${isOverdue(viewingProject.expectedEndDate) && viewingProject.status !== "completed" ? "text-destructive" : ""}`}>
+                        <Calendar className="h-4 w-4" />
+                        {new Date(viewingProject.expectedEndDate).toLocaleDateString("en-IN", {
+                          year: "numeric",
+                          month: "long",
+                          day: "numeric",
+                        })}
                       </p>
-                    )}
-                  </div>
-                  <div>
-                    <Label className="text-sm text-muted-foreground">Progress</Label>
-                    <div className="mt-1">
-                      <div className="flex items-center gap-2">
-                        <Progress value={viewingProject.progress || 0} className="flex-1" />
-                        <span className="text-sm font-medium">{viewingProject.progress || 0}%</span>
-                      </div>
                     </div>
-                  </div>
+                  )}
                 </div>
 
-                {/* Deadline */}
-                <div>
-                  <Label className="text-sm text-muted-foreground">Deadline</Label>
-                  <p className={`mt-1 font-medium flex items-center gap-1 ${isOverdue(viewingProject.deadline) && viewingProject.status !== "done" ? "text-destructive" : ""}`}>
-                    <Calendar className="h-4 w-4" />
-                    {new Date(viewingProject.deadline).toLocaleDateString("en-IN", {
-                      weekday: "long",
-                      year: "numeric",
-                      month: "long",
-                      day: "numeric",
-                    })}
-                    {isOverdue(viewingProject.deadline) && viewingProject.status !== "done" && (
-                      <Badge variant="destructive" className="ml-2">Overdue</Badge>
-                    )}
-                  </p>
-                </div>
-
-                {/* Dates */}
                 <div className="grid grid-cols-2 gap-4 text-sm text-muted-foreground border-t pt-4">
                   <div>
                     <span>Created:</span>
-                    <p className="font-medium text-foreground">
-                      {new Date(viewingProject.$createdAt).toLocaleDateString()}
-                    </p>
+                    <p className="font-medium text-foreground">{new Date(viewingProject.$createdAt).toLocaleDateString()}</p>
                   </div>
                   <div>
                     <span>Last Updated:</span>
-                    <p className="font-medium text-foreground">
-                      {new Date(viewingProject.$updatedAt).toLocaleDateString()}
-                      {viewingProject.lastUpdatedBy && ` by ${viewingProject.lastUpdatedBy}`}
-                    </p>
+                    <p className="font-medium text-foreground">{new Date(viewingProject.$updatedAt).toLocaleDateString()}</p>
                   </div>
                 </div>
               </div>
               <DialogFooter>
-                <Button variant="outline" onClick={() => setViewModalOpen(false)}>
-                  Close
-                </Button>
-                <Button onClick={() => {
-                  setViewModalOpen(false)
-                  handleEditProject(viewingProject)
-                }}>
+                <Button variant="outline" onClick={() => setViewModalOpen(false)}>Close</Button>
+                <Button onClick={() => { setViewModalOpen(false); handleEditProject(viewingProject) }}>
                   <Pencil className="h-4 w-4 mr-2" />
                   Edit Project
                 </Button>
@@ -1122,7 +715,6 @@ export function ProjectsPage() {
                 id="edit-name"
                 value={editFormState.name}
                 onChange={(e) => setEditFormState({ ...editFormState, name: e.target.value })}
-                placeholder="Enter project name"
               />
             </div>
 
@@ -1132,93 +724,75 @@ export function ProjectsPage() {
                 id="edit-description"
                 value={editFormState.description}
                 onChange={(e) => setEditFormState({ ...editFormState, description: e.target.value })}
-                placeholder="Project description"
                 className="w-full px-3 py-2 border rounded-md text-sm resize-none bg-transparent"
                 rows={2}
               />
             </div>
 
             <div className="grid gap-2">
-              <Label>Services</Label>
-              <div className="flex flex-wrap gap-2 max-h-40 overflow-y-auto p-2 border rounded-md bg-muted/30">
-                {AVAILABLE_SERVICES.map((service) => (
-                  <label key={service} className="flex items-center gap-2 flex-shrink-0">
-                    <Checkbox
-                      checked={editFormState.services.includes(service)}
-                      onCheckedChange={(checked) => {
-                        setEditFormState((prev) => ({
-                          ...prev,
-                          services: checked
-                            ? [...prev.services, service]
-                            : prev.services.filter((s) => s !== service),
-                        }))
-                      }}
-                    />
-                    <span className="text-sm">{service}</span>
-                  </label>
-                ))}
+              <Label>Client</Label>
+              <Select
+                value={editFormState.clientId || "none"}
+                onValueChange={(value) =>
+                  setEditFormState({ ...editFormState, clientId: value === "none" ? "" : value })
+                }
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="No client" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">No Client</SelectItem>
+                  {clients.map((client) => (
+                    <SelectItem key={client.$id} value={client.$id}>
+                      {client.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="grid grid-cols-2 gap-4">
+              <div className="grid gap-2">
+                <Label>Priority</Label>
+                <Select
+                  value={editFormState.priority}
+                  onValueChange={(v) => setEditFormState({ ...editFormState, priority: v })}
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="low">Low</SelectItem>
+                    <SelectItem value="medium">Medium</SelectItem>
+                    <SelectItem value="high">High</SelectItem>
+                    <SelectItem value="urgent">Urgent</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor="edit-startDate">Start Date</Label>
+                <Input
+                  id="edit-startDate"
+                  type="date"
+                  value={editFormState.startDate}
+                  onChange={(e) => setEditFormState({ ...editFormState, startDate: e.target.value })}
+                />
               </div>
             </div>
 
             <div className="grid gap-2">
-              <Label>Team Members</Label>
-              <div className="flex flex-wrap gap-2 max-h-32 overflow-y-auto p-2 border rounded-md bg-muted/30">
-                {team.length > 0 ? (
-                  team.map((member) => (
-                    <label key={member.$id} className="flex items-center gap-2 flex-shrink-0">
-                      <Checkbox
-                        checked={editFormState.teamMemberIds.includes(member.$id)}
-                        onCheckedChange={(checked) => {
-                          setEditFormState((prev) => ({
-                            ...prev,
-                            teamMemberIds: checked
-                              ? [...prev.teamMemberIds, member.$id]
-                              : prev.teamMemberIds.filter((id) => id !== member.$id),
-                          }))
-                        }}
-                      />
-                      <span className="text-sm">{member.name}</span>
-                    </label>
-                  ))
-                ) : (
-                  <p className="text-xs text-muted-foreground">No team members available</p>
-                )}
-              </div>
-            </div>
-
-            <div className="grid gap-2">
-              <Label>Priority</Label>
-              <div className="flex gap-4">
-                {(["low", "medium", "high"] as const).map((priority) => (
-                  <label key={priority} className="flex items-center gap-2">
-                    <Checkbox
-                      checked={editFormState.priority === priority}
-                      onCheckedChange={() => setEditFormState({ ...editFormState, priority })}
-                    />
-                    <span className="text-sm capitalize">{priority}</span>
-                  </label>
-                ))}
-              </div>
-            </div>
-
-            <div className="grid gap-2">
-              <Label htmlFor="edit-deadline">Deadline</Label>
+              <Label htmlFor="edit-endDate">Expected End Date</Label>
               <Input
-                id="edit-deadline"
+                id="edit-endDate"
                 type="date"
-                value={editFormState.deadline}
-                onChange={(e) => setEditFormState({ ...editFormState, deadline: e.target.value })}
+                value={editFormState.expectedEndDate}
+                onChange={(e) => setEditFormState({ ...editFormState, expectedEndDate: e.target.value })}
               />
             </div>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setEditModalOpen(false)}>
-              Cancel
-            </Button>
-            <Button
-              onClick={handleSaveEdit}
-              disabled={isPending || !editFormState.name}
-            >
+            <Button variant="outline" onClick={() => setEditModalOpen(false)}>Cancel</Button>
+            <Button onClick={handleSaveEdit} disabled={isPending || !editFormState.name}>
               {isPending ? (
                 <>
                   <Loader2 className="mr-2 h-4 w-4 animate-spin" />
