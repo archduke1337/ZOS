@@ -1,5 +1,7 @@
 "use client"
 
+import { BoardChangeDialog } from "@/components/delivery/board-change-dialog"
+import { relationId } from "@/lib/appwrite/activity-project"
 import { PageHeading } from "@/components/ui/page-heading"
 
 import type React from "react"
@@ -72,6 +74,7 @@ export function ProjectsPage() {
   const [searchQuery, setSearchQuery] = useState("")
   const [filterClient, setFilterClient] = useState<string[]>([])
   const [filterStatus, setFilterStatus] = useState<string[]>([])
+  const [movingProject, setMovingProject] = useState<Project | null>(null)
   const [draggedProject, setDraggedProject] = useState<string | null>(null)
   const [selectedTask, setSelectedTask] = useState<Task | null>(null)
   const [taskModalOpen, setTaskModalOpen] = useState(false)
@@ -93,11 +96,12 @@ export function ProjectsPage() {
   })
 
   const filteredProjects = projects.filter((project) => {
-    const clientName = project.client ? (clients.find((c) => c.$id === project.client)?.name || "") : ""
+    const clientId = relationId(project.client)
+    const clientName = clients.find(client => client.$id === clientId)?.name ?? ""
     const matchesSearch =
       project.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
       clientName.toLowerCase().includes(searchQuery.toLowerCase())
-    const matchesClient = filterClient.length === 0 || filterClient.includes(project.client || "")
+    const matchesClient = filterClient.length === 0 || filterClient.includes(clientId || "")
     const matchesStatus = filterStatus.length === 0 || filterStatus.includes(project.status)
     return matchesSearch && matchesClient && matchesStatus
   })
@@ -105,6 +109,7 @@ export function ProjectsPage() {
   const handleDragStart = (e: React.DragEvent, projectId: string) => {
     setDraggedProject(projectId)
     e.dataTransfer.effectAllowed = "move"
+    e.dataTransfer.setData("text/plain", projectId)
   }
 
   const handleDragOver = (e: React.DragEvent) => {
@@ -112,24 +117,24 @@ export function ProjectsPage() {
     e.dataTransfer.dropEffect = "move"
   }
 
-  const handleDrop = async (e: React.DragEvent, newStatus: ProjectStatus) => {
-    e.preventDefault()
-    if (draggedProject) {
-      startTransition(async () => {
-        try {
-          await updateProject(draggedProject, { status: newStatus })
-          await mutateProjects()
-          toast({ title: "Success", description: "Project status updated" })
-        } catch (error) {
-          toast({
-            title: "Error",
-            description: error instanceof Error ? error.message : "Failed to update project",
-            variant: "destructive",
-          })
-        }
-      })
-      setDraggedProject(null)
-    }
+  const moveProject = async (id: string, status: ProjectStatus) => {
+    await updateProject(id, { status })
+    void mutateProjects().catch(() => undefined)
+    toast({ title: "Project status updated" })
+  }
+
+  const handleDrop = (event: React.DragEvent, status: ProjectStatus) => {
+    event.preventDefault()
+    const id = draggedProject
+    setDraggedProject(null)
+    if (!id || isPending || projects.find(item => item.$id === id)?.status === status) return
+    startTransition(async () => {
+      try {
+        await moveProject(id, status)
+      } catch {
+        toast({ title: "Could not move project", variant: "destructive" })
+      }
+    })
   }
 
   const getProjectTasks = (projectId: string) => tasks.filter((t) => t.projectId === projectId)
@@ -206,7 +211,7 @@ export function ProjectsPage() {
     setEditFormState({
       name: project.name,
       description: project.description || "",
-      clientId: project.client || "",
+      clientId: relationId(project.client) ?? "",
       priority: project.priority || "medium",
       startDate: project.startDate ? new Date(project.startDate).toISOString().split("T")[0] : "",
       expectedEndDate: project.expectedEndDate ? new Date(project.expectedEndDate).toISOString().split("T")[0] : "",
@@ -433,13 +438,14 @@ export function ProjectsPage() {
         </Card>
       ) : (
         /* Kanban Board */
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4 min-h-[600px]">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5 gap-4 min-h-[600px]">
           {statusColumns.map((column) => {
             const columnProjects = filteredProjects.filter((p) => p.status === column.id)
 
             return (
               <div
                 key={column.id}
+                role="region" aria-label={column.title}
                 className="flex flex-col bg-secondary/30 rounded-lg p-3"
                 onDragOver={handleDragOver}
                 onDrop={(e) => handleDrop(e, column.id)}
@@ -460,7 +466,8 @@ export function ProjectsPage() {
                       <Card
                         key={project.$id}
                         draggable
-                        onDragStart={(e) => handleDragStart(e, project.$id)}
+                        onDragStart={(event) => handleDragStart(event, project.$id)}
+                        onDragEnd={() => setDraggedProject(null)}
                         className={`cursor-grab active:cursor-grabbing transition-all hover:shadow-md border-border ${
                           draggedProject === project.$id ? "opacity-50 scale-95" : ""
                         } ${isOverdue(project.expectedEndDate) && project.status !== "completed" && project.status !== "cancelled" ? "border-destructive/50" : ""}`}
@@ -487,7 +494,7 @@ export function ProjectsPage() {
                             </div>
                             <DropdownMenu>
                               <DropdownMenuTrigger asChild>
-                                <Button variant="ghost" size="icon" className="h-6 w-6">
+                                <Button variant="ghost" size="icon" aria-label={`Actions for ${project.name}`} className="min-h-9 min-w-9">
                                   <MoreHorizontal className="h-4 w-4" />
                                 </Button>
                               </DropdownMenuTrigger>
@@ -496,7 +503,8 @@ export function ProjectsPage() {
                                   <Eye className="h-4 w-4 mr-2" />
                                   View Details
                                 </DropdownMenuItem>
-                                <DropdownMenuItem onClick={() => handleEditProject(project)}>
+                                <DropdownMenuItem disabled={isPending} onClick={() => setMovingProject(project)}>Change status</DropdownMenuItem>
+                              <DropdownMenuItem onClick={() => handleEditProject(project)}>
                                   <Pencil className="h-4 w-4 mr-2" />
                                   Edit Project
                                 </DropdownMenuItem>
@@ -508,7 +516,7 @@ export function ProjectsPage() {
                             </DropdownMenu>
                           </div>
 
-                          <p className="text-xs text-muted-foreground mb-2">{getClientName(project.client)}</p>
+                          <p className="text-xs text-muted-foreground mb-2">{getClientName(relationId(project.client))}</p>
 
                           {project.description && (
                             <p className="text-xs text-muted-foreground mb-2 line-clamp-2">{project.description}</p>
@@ -659,7 +667,7 @@ export function ProjectsPage() {
 
                 <div>
                   <Label className="text-sm text-muted-foreground">Client</Label>
-                  <p className="mt-1 font-medium">{getClientName(viewingProject.client)}</p>
+                  <p className="mt-1 font-medium">{getClientName(relationId(viewingProject.client))}</p>
                 </div>
 
                 <div className="grid grid-cols-2 gap-4">
@@ -805,6 +813,16 @@ export function ProjectsPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      {movingProject && (
+        <BoardChangeDialog
+          title="Change project status"
+          itemName={movingProject.name}
+          label="New status"
+          options={statusColumns.filter(column => column.id !== movingProject.status).map(column => ({ value: column.id, label: column.title }))}
+          onApply={status => moveProject(movingProject.$id, status)}
+          onClose={() => setMovingProject(null)}
+        />
+      )}
     </div>
   )
 }

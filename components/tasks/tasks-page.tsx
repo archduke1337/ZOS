@@ -1,5 +1,6 @@
 "use client"
 
+import { BoardChangeDialog } from "@/components/delivery/board-change-dialog"
 import { PageHeading } from "@/components/ui/page-heading"
 
 import React from "react"
@@ -78,6 +79,7 @@ export function TasksPage() {
   const { projects } = useProjects()
   const { toast } = useToast()
 
+  const [movingTask, setMovingTask] = useState<Task | null>(null)
   const [draggedTask, setDraggedTask] = useState<Task | null>(null)
   const [filterProject, setFilterProject] = useState<string>("all")
   const [filterAssignee, setFilterAssignee] = useState<string>("all")
@@ -122,6 +124,7 @@ export function TasksPage() {
   const handleDragStart = (e: React.DragEvent, task: Task) => {
     setDraggedTask(task)
     e.dataTransfer.effectAllowed = "move"
+    e.dataTransfer.setData("text/plain", task.$id)
   }
 
   const handleDragOver = (e: React.DragEvent) => {
@@ -129,27 +132,24 @@ export function TasksPage() {
     e.dataTransfer.dropEffect = "move"
   }
 
-  const handleDrop = async (e: React.DragEvent, newStatus: TaskStatusType) => {
-    e.preventDefault()
-    if (draggedTask && draggedTask.status !== newStatus) {
-      startTransition(async () => {
-        try {
-          await updateTask(draggedTask.$id, { status: newStatus })
-          await mutate()
-          toast({
-            title: "Success",
-            description: `Task moved to ${statusColumns.find((c) => c.id === newStatus)?.title}`,
-          })
-        } catch {
-          toast({
-            title: "Error",
-            description: "Failed to update task status",
-            variant: "destructive",
-          })
-        }
-      })
-    }
+  const moveTask = async (id: string, status: TaskStatusType) => {
+    await updateTask(id, { status })
+    void mutate().catch(() => undefined)
+    toast({ title: "Task status updated" })
+  }
+
+  const handleDrop = (event: React.DragEvent, status: TaskStatusType) => {
+    event.preventDefault()
+    const id = draggedTask?.$id
     setDraggedTask(null)
+    if (!id || isPending || tasks.find(item => item.$id === id)?.status === status) return
+    startTransition(async () => {
+      try {
+        await moveTask(id, status)
+      } catch {
+        toast({ title: "Could not move task", variant: "destructive" })
+      }
+    })
   }
 
   const handleCreateTask = async () => {
@@ -501,13 +501,14 @@ export function TasksPage() {
       </div>
 
       {/* Kanban Board */}
-      <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-6 gap-4 min-h-[600px]">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6 gap-4 min-h-[600px]">
         {statusColumns.map((column) => {
           const columnTasks = filteredTasks.filter((t) => t.status === column.id)
 
           return (
             <div
               key={column.id}
+              role="region" aria-label={column.title}
               className="flex flex-col bg-secondary/30 rounded-lg p-3"
               onDragOver={handleDragOver}
               onDrop={(e) => handleDrop(e, column.id)}
@@ -532,7 +533,8 @@ export function TasksPage() {
                     <Card
                       key={task.$id}
                       draggable
-                      onDragStart={(e) => handleDragStart(e, task)}
+                      onDragStart={(event) => handleDragStart(event, task)}
+                      onDragEnd={() => setDraggedTask(null)}
                       className={`cursor-grab active:cursor-grabbing transition-all hover:shadow-md border-border ${
                         draggedTask?.$id === task.$id ? "opacity-50 scale-95" : ""
                       } ${isOverdue(task.dueDate) && task.status !== "done" && task.status !== "cancelled" ? "border-destructive/50 bg-destructive/5" : ""}`}
@@ -547,7 +549,7 @@ export function TasksPage() {
                           </div>
                           <DropdownMenu>
                             <DropdownMenuTrigger asChild>
-                              <Button variant="ghost" size="icon" className="h-6 w-6 shrink-0">
+                              <Button variant="ghost" size="icon" aria-label={`Actions for ${task.name}`} className="min-h-9 min-w-9 shrink-0">
                                 <MoreHorizontal className="h-3 w-3" />
                               </Button>
                             </DropdownMenuTrigger>
@@ -556,6 +558,7 @@ export function TasksPage() {
                                 <Eye className="h-3 w-3 mr-2" />
                                 View Details
                               </DropdownMenuItem>
+                              <DropdownMenuItem disabled={isPending} onClick={() => setMovingTask(task)}>Change status</DropdownMenuItem>
                               <DropdownMenuItem onClick={() => handleEditTask(task)}>
                                 <Pencil className="h-3 w-3 mr-2" />
                                 Edit Task
@@ -884,6 +887,16 @@ export function TasksPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      {movingTask && (
+        <BoardChangeDialog
+          title="Change task status"
+          itemName={movingTask.name}
+          label="New status"
+          options={statusColumns.filter(column => column.id !== movingTask.status).map(column => ({ value: column.id, label: column.title }))}
+          onApply={status => moveTask(movingTask.$id, status)}
+          onClose={() => setMovingTask(null)}
+        />
+      )}
     </div>
   )
 }
