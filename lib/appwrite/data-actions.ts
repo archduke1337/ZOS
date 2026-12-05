@@ -81,14 +81,14 @@ const C = appwriteConfig.collections
 export async function getUserRole(userId: string): Promise<Role | null> {
   try {
     const { databases } = await createStaffClient()
-    const userRoles = await databases.listDocuments(DB, C.userRoles, [
+    const userRoles = await databases.listRows(DB, C.userRoles, [
       Query.equal("userId", userId),
       Query.limit(1),
     ])
-    if (userRoles.documents.length === 0) return null
-    const ur = userRoles.documents[0] as unknown as UserRole
+    if (userRoles.rows.length === 0) return null
+    const ur = userRoles.rows[0] as unknown as UserRole
     if (typeof ur.role === "object" && ur.role !== null) return ur.role as unknown as Role
-    const role = await databases.getDocument(DB, C.roles, ur.role)
+    const role = await databases.getRow(DB, C.roles, ur.role)
     return role as unknown as Role
   } catch (error) {
     if (isNotFoundError(error)) return null
@@ -130,15 +130,15 @@ async function listAllDocuments<T>(
   const documents: T[] = []
   let cursor: string | undefined
   do {
-    const page = await databases.listDocuments({
+    const page = await databases.listRows({
       databaseId: DB,
-      collectionId,
+      tableId: collectionId,
       queries: [...queries, Query.limit(COLLECTION_PAGE_SIZE), ...(cursor ? [Query.cursorAfter(cursor)] : [])],
       transactionId,
       total: false,
     })
-    documents.push(...(page.documents as unknown as T[]))
-    cursor = page.documents.length === COLLECTION_PAGE_SIZE ? page.documents.at(-1)?.$id : undefined
+    documents.push(...(page.rows as unknown as T[]))
+    cursor = page.rows.length === COLLECTION_PAGE_SIZE ? page.rows.at(-1)?.$id : undefined
   } while (cursor)
   return documents
 }
@@ -195,12 +195,12 @@ async function logActivity(
     }
 
     if (!resolvedProjectId) {
-      await databases.createDocument(DB, C.activities, ID.unique(), basePayload)
+      await databases.createRow(DB, C.activities, ID.unique(), basePayload)
       return
     }
 
     try {
-      await databases.createDocument(DB, C.activities, ID.unique(), {
+      await databases.createRow(DB, C.activities, ID.unique(), {
         ...basePayload,
         projectId: resolvedProjectId,
       })
@@ -209,7 +209,7 @@ async function logActivity(
       // activity logging does not go dark until the schema migration is run.
       const message = error instanceof Error ? error.message : ""
       if (!/unknown attribute/i.test(message)) throw error
-      await databases.createDocument(DB, C.activities, ID.unique(), basePayload)
+      await databases.createRow(DB, C.activities, ID.unique(), basePayload)
     }
   } catch {
     // Never fail the parent operation
@@ -223,8 +223,8 @@ export async function getActivities(params?: ListParams): Promise<Activity[]> {
     if (!q.some((x) => x.includes("orderDesc") || x.includes("orderAsc"))) {
       q.push(Query.orderDesc("$createdAt"))
     }
-    const res = await databases.listDocuments(DB, C.activities, q)
-    return res.documents as unknown as Activity[]
+    const res = await databases.listRows(DB, C.activities, q)
+    return res.rows as unknown as Activity[]
   } catch (error) {
     throw toActionError(error)
   }
@@ -237,8 +237,8 @@ export async function getActivities(params?: ListParams): Promise<Activity[]> {
 export async function getRoles(): Promise<Role[]> {
   try {
     const { databases } = await createStaffClient()
-    const res = await databases.listDocuments(DB, C.roles, [Query.orderAsc("name")])
-    return res.documents as unknown as Role[]
+    const res = await databases.listRows(DB, C.roles, [Query.orderAsc("name")])
+    return res.rows as unknown as Role[]
   } catch (error) {
     throw toActionError(error)
   }
@@ -251,15 +251,15 @@ export async function assignUserRole(userId: string, roleId: string) {
 
   const { databases } = await createStaffClient()
 
-  const existing = await databases.listDocuments(DB, C.userRoles, [
+  const existing = await databases.listRows(DB, C.userRoles, [
     Query.equal("userId", userId),
     Query.limit(1),
   ])
 
-  if (existing.documents.length > 0) {
-    await databases.updateDocument(DB, C.userRoles, existing.documents[0].$id, { role: roleId })
+  if (existing.rows.length > 0) {
+    await databases.updateRow(DB, C.userRoles, existing.rows[0].$id, { role: roleId })
   } else {
-    await databases.createDocument(DB, C.userRoles, ID.unique(), { userId, role: roleId })
+    await databases.createRow(DB, C.userRoles, ID.unique(), { userId, role: roleId })
   }
 
   await logActivity("updated", userId, "role", "Role assigned")
@@ -269,11 +269,11 @@ export async function assignUserRole(userId: string, roleId: string) {
 export async function getUserRoleByUserId(userId: string): Promise<UserRole | null> {
   try {
     const { databases } = await createStaffClient()
-    const res = await databases.listDocuments(DB, C.userRoles, [
+    const res = await databases.listRows(DB, C.userRoles, [
       Query.equal("userId", userId),
       Query.limit(1),
     ])
-    return res.documents.length > 0 ? (res.documents[0] as unknown as UserRole) : null
+    return res.rows.length > 0 ? (res.rows[0] as unknown as UserRole) : null
   } catch (error) {
     if (isNotFoundError(error)) return null
     throw toActionError(error)
@@ -294,8 +294,8 @@ export async function getClients(params?: ListParams): Promise<Client[]> {
     if (!q.some((x) => x.includes("orderDesc") || x.includes("orderAsc"))) {
       q.push(Query.orderDesc("$createdAt"))
     }
-    const res = await databases.listDocuments(DB, C.clients, q)
-    return res.documents as unknown as Client[]
+    const res = await databases.listRows(DB, C.clients, q)
+    return res.rows as unknown as Client[]
   } catch (error) {
     throw toActionError(error)
   }
@@ -304,7 +304,7 @@ export async function getClients(params?: ListParams): Promise<Client[]> {
 export async function getClient(id: string): Promise<Client | null> {
   try {
     const { databases } = await createStaffClient()
-    return (await databases.getDocument(DB, C.clients, id)) as unknown as Client
+    return (await databases.getRow(DB, C.clients, id)) as unknown as Client
   } catch (error) {
     if (isNotFoundError(error)) return null
     throw toActionError(error)
@@ -325,7 +325,7 @@ export async function createClient(data: {
   assertInput(clientSchema, data)
   const { databases } = await createStaffClient()
 
-  const doc = await databases.createDocument(DB, C.clients, ID.unique(), {
+  const doc = await databases.createRow(DB, C.clients, ID.unique(), {
     name: data.name,
     industry: data.industry || null,
     description: data.description || null,
@@ -347,7 +347,7 @@ export async function updateClient(id: string, data: Record<string, unknown>) {
   await requireStaff()
   assertUpdate(clientSchema, data)
   const { databases } = await createStaffClient()
-  const doc = await databases.updateDocument(DB, C.clients, id, data)
+  const doc = await databases.updateRow(DB, C.clients, id, data)
   await logActivity("updated", doc.name, "client", "Client updated", id)
   revalidatePath("/clients")
   revalidatePath("/dashboard")
@@ -357,8 +357,8 @@ export async function updateClient(id: string, data: Record<string, unknown>) {
 export async function deleteClient(id: string) {
   await requireStaff()
   const { databases } = await createStaffClient()
-  const client = await databases.getDocument(DB, C.clients, id)
-  await databases.deleteDocument(DB, C.clients, id)
+  const client = await databases.getRow(DB, C.clients, id)
+  await databases.deleteRow(DB, C.clients, id)
   await logActivity("deleted", client.name, "client", "Client removed", id)
   revalidatePath("/clients")
   revalidatePath("/dashboard")
@@ -369,11 +369,11 @@ export async function deleteClient(id: string) {
 export async function getClientUsers(clientId: string): Promise<ClientUser[]> {
   try {
     const { databases } = await createStaffClient()
-    const res = await databases.listDocuments(DB, C.clientUsers, [
+    const res = await databases.listRows(DB, C.clientUsers, [
       Query.equal("client", clientId),
       Query.limit(50),
     ])
-    return res.documents as unknown as ClientUser[]
+    return res.rows as unknown as ClientUser[]
   } catch (error) {
     throw toActionError(error)
   }
@@ -384,7 +384,7 @@ export async function addClientUser(clientId: string, userId: string, role: stri
     await requireStaff()
     assertInput(clientUserSchema, { clientId, userId, role })
     const { databases } = await createStaffClient()
-    const doc = await databases.createDocument(DB, C.clientUsers, ID.unique(), {
+    const doc = await databases.createRow(DB, C.clientUsers, ID.unique(), {
       userId,
       role,
       client: clientId,
@@ -400,7 +400,7 @@ export async function addClientUser(clientId: string, userId: string, role: stri
 export async function removeClientUser(id: string) {
   await requireStaff()
   const { databases } = await createStaffClient()
-  await databases.deleteDocument(DB, C.clientUsers, id)
+  await databases.deleteRow(DB, C.clientUsers, id)
   revalidatePath("/clients")
 }
 
@@ -418,8 +418,8 @@ export async function getProjects(params?: ListParams): Promise<Project[]> {
     if (!q.some((x) => x.includes("orderDesc") || x.includes("orderAsc"))) {
       q.push(Query.orderDesc("$createdAt"))
     }
-    const res = await databases.listDocuments(DB, C.projects, q)
-    return res.documents as unknown as Project[]
+    const res = await databases.listRows(DB, C.projects, q)
+    return res.rows as unknown as Project[]
   } catch (error) {
     throw toActionError(error)
   }
@@ -428,7 +428,7 @@ export async function getProjects(params?: ListParams): Promise<Project[]> {
 export async function getProject(id: string): Promise<Project | null> {
   try {
     const { databases } = await createStaffClient()
-    return (await databases.getDocument(DB, C.projects, id)) as unknown as Project
+    return (await databases.getRow(DB, C.projects, id)) as unknown as Project
   } catch (error) {
     if (isNotFoundError(error)) return null
     throw toActionError(error)
@@ -448,7 +448,7 @@ export async function createProject(data: {
   assertInput(projectSchema, data)
   const { databases } = await createStaffClient()
 
-  const doc = await databases.createDocument(DB, C.projects, ID.unique(), {
+  const doc = await databases.createRow(DB, C.projects, ID.unique(), {
     name: data.name,
     description: data.description || null,
     client: data.clientId || null,
@@ -473,7 +473,7 @@ export async function updateProject(id: string, data: Record<string, unknown>) {
   // The `client` attribute is a relationship; callers pass the friendlier `clientId`.
   const { clientId, ...rest } = data
   const payload = clientId === undefined ? rest : { ...rest, client: clientId || null }
-  const doc = await databases.updateDocument(DB, C.projects, id, payload)
+  const doc = await databases.updateRow(DB, C.projects, id, payload)
   await logActivity("updated", doc.name, "project", data.status ? `Status → ${data.status}` : "Project updated", id)
   revalidatePath("/projects")
   revalidatePath("/dashboard")
@@ -483,8 +483,8 @@ export async function updateProject(id: string, data: Record<string, unknown>) {
 export async function deleteProject(id: string) {
   await requireStaff()
   const { databases } = await createStaffClient()
-  const project = await databases.getDocument(DB, C.projects, id)
-  await databases.deleteDocument(DB, C.projects, id)
+  const project = await databases.getRow(DB, C.projects, id)
+  await databases.deleteRow(DB, C.projects, id)
   await logActivity("deleted", project.name, "project", "Project removed", id, id)
   revalidatePath("/projects")
   revalidatePath("/dashboard")
@@ -497,12 +497,12 @@ export async function deleteProject(id: string) {
 export async function getMilestones(projectId: string): Promise<Milestone[]> {
   try {
     const { databases } = await createStaffClient()
-    const res = await databases.listDocuments(DB, C.milestones, [
+    const res = await databases.listRows(DB, C.milestones, [
       Query.equal("project", projectId),
       Query.orderAsc("sortOrder"),
       Query.limit(100),
     ])
-    return res.documents as unknown as Milestone[]
+    return res.rows as unknown as Milestone[]
   } catch (error) {
     throw toActionError(error)
   }
@@ -519,7 +519,7 @@ export async function createMilestone(data: {
   assertInput(milestoneSchema, data)
   const { databases } = await createStaffClient()
 
-  const doc = await databases.createDocument(DB, C.milestones, ID.unique(), {
+  const doc = await databases.createRow(DB, C.milestones, ID.unique(), {
     project: data.projectId,
     name: data.name,
     description: data.description || null,
@@ -537,7 +537,7 @@ export async function updateMilestone(id: string, data: Record<string, unknown>)
   await requireStaff()
   assertUpdate(milestoneSchema.extend({ status: milestoneStatusSchema }), data)
   const { databases } = await createStaffClient()
-  const doc = await databases.updateDocument(DB, C.milestones, id, data)
+  const doc = await databases.updateRow(DB, C.milestones, id, data)
   await logActivity("updated", doc.name, "milestone", data.status ? `Status → ${data.status}` : "Milestone updated", id)
   revalidatePath("/projects")
   return doc as unknown as Milestone
@@ -546,8 +546,8 @@ export async function updateMilestone(id: string, data: Record<string, unknown>)
 export async function deleteMilestone(id: string) {
   await requireStaff()
   const { databases } = await createStaffClient()
-  const ms = await databases.getDocument(DB, C.milestones, id)
-  await databases.deleteDocument(DB, C.milestones, id)
+  const ms = await databases.getRow(DB, C.milestones, id)
+  await databases.deleteRow(DB, C.milestones, id)
   await logActivity("deleted", ms.name, "milestone", "Milestone removed", id, relationId(ms.project))
   revalidatePath("/projects")
 }
@@ -559,11 +559,11 @@ export async function deleteMilestone(id: string) {
 export async function getTeams(projectId: string): Promise<Team[]> {
   try {
     const { databases } = await createStaffClient()
-    const res = await databases.listDocuments(DB, C.teams, [
+    const res = await databases.listRows(DB, C.teams, [
       Query.equal("project", projectId),
       Query.limit(50),
     ])
-    return res.documents as unknown as Team[]
+    return res.rows as unknown as Team[]
   } catch (error) {
     throw toActionError(error)
   }
@@ -573,7 +573,7 @@ export async function createTeam(data: { projectId: string; name: string; descri
   await requireStaff()
   assertInput(teamSchema, data)
   const { databases } = await createStaffClient()
-  const doc = await databases.createDocument(DB, C.teams, ID.unique(), {
+  const doc = await databases.createRow(DB, C.teams, ID.unique(), {
     project: data.projectId,
     name: data.name,
     description: data.description || null,
@@ -587,8 +587,8 @@ export async function createTeam(data: { projectId: string; name: string; descri
 export async function deleteTeam(id: string) {
   await requireStaff()
   const { databases } = await createStaffClient()
-  const team = await databases.getDocument(DB, C.teams, id)
-  await databases.deleteDocument(DB, C.teams, id)
+  const team = await databases.getRow(DB, C.teams, id)
+  await databases.deleteRow(DB, C.teams, id)
   await logActivity("deleted", team.name, "team", "Team removed", id, relationId(team.project))
   revalidatePath("/projects")
   revalidatePath("/team")
@@ -599,11 +599,11 @@ export async function deleteTeam(id: string) {
 export async function getTeamMembers(teamId: string): Promise<TeamMember[]> {
   try {
     const { databases } = await createStaffClient()
-    const res = await databases.listDocuments(DB, C.teamMembers, [
+    const res = await databases.listRows(DB, C.teamMembers, [
       Query.equal("team", teamId),
       Query.limit(100),
     ])
-    return res.documents as unknown as TeamMember[]
+    return res.rows as unknown as TeamMember[]
   } catch (error) {
     throw toActionError(error)
   }
@@ -612,11 +612,11 @@ export async function getTeamMembers(teamId: string): Promise<TeamMember[]> {
 export async function getAllTeamMembers(): Promise<TeamMember[]> {
   try {
     const { databases } = await createStaffClient()
-    const res = await databases.listDocuments(DB, C.teamMembers, [
+    const res = await databases.listRows(DB, C.teamMembers, [
       Query.orderAsc("userName"),
       Query.limit(200),
     ])
-    return res.documents as unknown as TeamMember[]
+    return res.rows as unknown as TeamMember[]
   } catch (error) {
     throw toActionError(error)
   }
@@ -632,7 +632,7 @@ export async function addTeamMember(data: {
   await requireStaff()
   assertInput(teamMemberSchema, data)
   const { databases } = await createStaffClient()
-  const doc = await databases.createDocument(DB, C.teamMembers, ID.unique(), {
+  const doc = await databases.createRow(DB, C.teamMembers, ID.unique(), {
     team: data.teamId,
     userId: data.userId,
     userName: data.userName,
@@ -650,7 +650,7 @@ export async function updateTeamMember(id: string, data: Record<string, unknown>
   await requireStaff()
   assertUpdate(teamMemberSchema, data)
   const { databases } = await createStaffClient()
-  const doc = await databases.updateDocument(DB, C.teamMembers, id, data)
+  const doc = await databases.updateRow(DB, C.teamMembers, id, data)
   await logActivity("updated", doc.userName || "Member", "team", "Team member updated", id)
   revalidatePath("/team")
   return doc as unknown as TeamMember
@@ -659,8 +659,8 @@ export async function updateTeamMember(id: string, data: Record<string, unknown>
 export async function removeTeamMember(id: string) {
   await requireStaff()
   const { databases } = await createStaffClient()
-  const member = await databases.getDocument(DB, C.teamMembers, id)
-  await databases.deleteDocument(DB, C.teamMembers, id)
+  const member = await databases.getRow(DB, C.teamMembers, id)
+  await databases.deleteRow(DB, C.teamMembers, id)
   await logActivity("deleted", member.userName || "Member", "team", "Removed from team", id)
   revalidatePath("/team")
   revalidatePath("/projects")
@@ -680,8 +680,8 @@ export async function getTasks(params?: ListParams): Promise<Task[]> {
     if (!q.some((x) => x.includes("orderDesc") || x.includes("orderAsc"))) {
       q.push(Query.orderDesc("$createdAt"))
     }
-    const res = await databases.listDocuments(DB, C.tasks, q)
-    return res.documents as unknown as Task[]
+    const res = await databases.listRows(DB, C.tasks, q)
+    return res.rows as unknown as Task[]
   } catch (error) {
     throw toActionError(error)
   }
@@ -690,12 +690,12 @@ export async function getTasks(params?: ListParams): Promise<Task[]> {
 export async function getTasksByProject(projectId: string): Promise<Task[]> {
   try {
     const { databases } = await createStaffClient()
-    const res = await databases.listDocuments(DB, C.tasks, [
+    const res = await databases.listRows(DB, C.tasks, [
       Query.equal("projectId", projectId),
       Query.orderAsc("sortOrder"),
       Query.limit(500),
     ])
-    return res.documents as unknown as Task[]
+    return res.rows as unknown as Task[]
   } catch (error) {
     throw toActionError(error)
   }
@@ -704,7 +704,7 @@ export async function getTasksByProject(projectId: string): Promise<Task[]> {
 export async function getTask(id: string): Promise<Task | null> {
   try {
     const { databases } = await createStaffClient()
-    return (await databases.getDocument(DB, C.tasks, id)) as unknown as Task
+    return (await databases.getRow(DB, C.tasks, id)) as unknown as Task
   } catch (error) {
     if (isNotFoundError(error)) return null
     throw toActionError(error)
@@ -727,7 +727,7 @@ export async function createTask(data: {
   assertInput(taskSchema, data)
   const { databases } = await createStaffClient()
 
-  const doc = await databases.createDocument(DB, C.tasks, ID.unique(), {
+  const doc = await databases.createRow(DB, C.tasks, ID.unique(), {
     projectId: data.projectId,
     milestoneId: data.milestoneId || null,
     name: data.name,
@@ -751,7 +751,7 @@ export async function updateTask(id: string, data: Record<string, unknown>) {
   await requireStaff()
   assertUpdate(taskSchema.extend({ status: taskStatusSchema }), data)
   const { databases } = await createStaffClient()
-  const doc = await databases.updateDocument(DB, C.tasks, id, data)
+  const doc = await databases.updateRow(DB, C.tasks, id, data)
 
   const detail = data.status ? `Status → ${data.status}` : data.assigneeId ? "Task reassigned" : "Task updated"
   await logActivity("updated", doc.name, "task", detail, id)
@@ -763,8 +763,8 @@ export async function updateTask(id: string, data: Record<string, unknown>) {
 export async function deleteTask(id: string) {
   await requireStaff()
   const { databases } = await createStaffClient()
-  const task = await databases.getDocument(DB, C.tasks, id)
-  await databases.deleteDocument(DB, C.tasks, id)
+  const task = await databases.getRow(DB, C.tasks, id)
+  await databases.deleteRow(DB, C.tasks, id)
   await logActivity("deleted", task.name, "task", "Task removed", id, task.projectId)
   revalidatePath("/tasks")
   revalidatePath("/projects")
@@ -775,11 +775,11 @@ export async function deleteTask(id: string) {
 export async function getTaskDependencies(taskId: string): Promise<TaskDependency[]> {
   try {
     const { databases } = await createStaffClient()
-    const res = await databases.listDocuments(DB, C.taskDependencies, [
+    const res = await databases.listRows(DB, C.taskDependencies, [
       Query.equal("taskId", taskId),
       Query.limit(50),
     ])
-    return res.documents as unknown as TaskDependency[]
+    return res.rows as unknown as TaskDependency[]
   } catch (error) {
     throw toActionError(error)
   }
@@ -793,7 +793,7 @@ export async function addTaskDependency(data: {
   try {
     await requireStaff()
     const { databases } = await createStaffClient()
-    const doc = await databases.createDocument(DB, C.taskDependencies, ID.unique(), {
+    const doc = await databases.createRow(DB, C.taskDependencies, ID.unique(), {
       taskId: data.taskId,
       dependsOnTaskId: data.dependsOnTaskId,
       type: data.type || "blocks",
@@ -810,7 +810,7 @@ export async function removeTaskDependency(id: string) {
   try {
     await requireStaff()
     const { databases } = await createStaffClient()
-    await databases.deleteDocument(DB, C.taskDependencies, id)
+    await databases.deleteRow(DB, C.taskDependencies, id)
     revalidatePath("/tasks")
   } catch (e) {
     console.error("removeTaskDependency failed:", e)
@@ -823,12 +823,12 @@ export async function removeTaskDependency(id: string) {
 export async function getTaskComments(taskId: string): Promise<TaskComment[]> {
   try {
     const { databases } = await createStaffClient()
-    const res = await databases.listDocuments(DB, C.taskComments, [
+    const res = await databases.listRows(DB, C.taskComments, [
       Query.equal("taskId", taskId),
       Query.orderAsc("$createdAt"),
       Query.limit(200),
     ])
-    return res.documents as unknown as TaskComment[]
+    return res.rows as unknown as TaskComment[]
   } catch (error) {
     throw toActionError(error)
   }
@@ -839,7 +839,7 @@ export async function addTaskComment(taskId: string, content: string) {
   assertInput(taskCommentSchema, { taskId, content })
   const { databases } = await createStaffClient()
 
-  const doc = await databases.createDocument(DB, C.taskComments, ID.unique(), {
+  const doc = await databases.createRow(DB, C.taskComments, ID.unique(), {
     taskId,
     userId: user.$id,
     userName: user.name,
@@ -854,7 +854,7 @@ export async function addTaskComment(taskId: string, content: string) {
 export async function deleteTaskComment(id: string) {
   await requireStaff()
   const { databases } = await createStaffClient()
-  await databases.deleteDocument(DB, C.taskComments, id)
+  await databases.deleteRow(DB, C.taskComments, id)
   revalidatePath("/tasks")
 }
 
@@ -870,8 +870,8 @@ export async function getTimeLogs(params?: ListParams & { taskId?: string; userI
     if (!q.some((x) => x.includes("orderDesc") || x.includes("orderAsc"))) {
       q.push(Query.orderDesc("logDate"))
     }
-    const res = await databases.listDocuments(DB, C.timeLogs, q)
-    return res.documents as unknown as TimeLog[]
+    const res = await databases.listRows(DB, C.timeLogs, q)
+    return res.rows as unknown as TimeLog[]
   } catch (error) {
     throw toActionError(error)
   }
@@ -880,11 +880,11 @@ export async function getTimeLogs(params?: ListParams & { taskId?: string; userI
 export async function getTimeLogsForRange(startDate: string, endDate: string): Promise<TimeLog[]> {
   try {
     const { databases } = await createStaffClient()
-    const res = await databases.listDocuments(DB, C.timeLogs, [
+    const res = await databases.listRows(DB, C.timeLogs, [
       Query.between("logDate", startDate, endDate),
       Query.limit(500),
     ])
-    return res.documents as unknown as TimeLog[]
+    return res.rows as unknown as TimeLog[]
   } catch (error) {
     throw toActionError(error)
   }
@@ -900,7 +900,7 @@ export async function logTime(data: {
   assertInput(timeLogSchema, data)
   const { databases } = await createStaffClient()
 
-  const doc = await databases.createDocument(DB, C.timeLogs, ID.unique(), {
+  const doc = await databases.createRow(DB, C.timeLogs, ID.unique(), {
     taskId: data.taskId,
     userId: user.$id,
     userName: user.name,
@@ -918,7 +918,7 @@ export async function logTime(data: {
 export async function deleteTimeLog(id: string) {
   await requireStaff()
   const { databases } = await createStaffClient()
-  await databases.deleteDocument(DB, C.timeLogs, id)
+  await databases.deleteRow(DB, C.timeLogs, id)
   revalidatePath("/tasks")
 }
 
@@ -929,11 +929,11 @@ export async function deleteTimeLog(id: string) {
 export async function getBudgets(projectId: string): Promise<Budget[]> {
   try {
     const { databases } = await createStaffClient()
-    const res = await databases.listDocuments(DB, C.budgets, [
+    const res = await databases.listRows(DB, C.budgets, [
       Query.equal("project", projectId),
       Query.limit(50),
     ])
-    return res.documents as unknown as Budget[]
+    return res.rows as unknown as Budget[]
   } catch (error) {
     throw toActionError(error)
   }
@@ -942,8 +942,8 @@ export async function getBudgets(projectId: string): Promise<Budget[]> {
 export async function getAllBudgets(): Promise<Budget[]> {
   try {
     const { databases } = await createStaffClient()
-    const res = await databases.listDocuments(DB, C.budgets, [Query.limit(500)])
-    return res.documents as unknown as Budget[]
+    const res = await databases.listRows(DB, C.budgets, [Query.limit(500)])
+    return res.rows as unknown as Budget[]
   } catch (error) {
     throw toActionError(error)
   }
@@ -958,7 +958,7 @@ export async function createBudget(data: {
   await requireStaff()
   assertInput(budgetSchema, data)
   const { databases } = await createStaffClient()
-  const doc = await databases.createDocument(DB, C.budgets, ID.unique(), {
+  const doc = await databases.createRow(DB, C.budgets, ID.unique(), {
     project: data.projectId,
     totalAmount: data.totalAmount,
     currency: data.currency || "INR",
@@ -973,7 +973,7 @@ export async function updateBudget(id: string, data: Record<string, unknown>) {
   await requireStaff()
   assertUpdate(budgetSchema, data)
   const { databases } = await createStaffClient()
-  const doc = await databases.updateDocument(DB, C.budgets, id, data)
+  const doc = await databases.updateRow(DB, C.budgets, id, data)
   revalidatePath("/projects")
   return doc as unknown as Budget
 }
@@ -981,7 +981,7 @@ export async function updateBudget(id: string, data: Record<string, unknown>) {
 export async function deleteBudget(id: string) {
   await requireStaff()
   const { databases } = await createStaffClient()
-  await databases.deleteDocument(DB, C.budgets, id)
+  await databases.deleteRow(DB, C.budgets, id)
   revalidatePath("/projects")
 }
 
@@ -990,12 +990,12 @@ export async function deleteBudget(id: string) {
 export async function getInstallments(budgetId: string): Promise<BudgetInstallment[]> {
   try {
     const { databases } = await createStaffClient()
-    const res = await databases.listDocuments(DB, C.budgetInstallments, [
+    const res = await databases.listRows(DB, C.budgetInstallments, [
       Query.equal("budget", budgetId),
       Query.orderAsc("dueDate"),
       Query.limit(50),
     ])
-    return res.documents as unknown as BudgetInstallment[]
+    return res.rows as unknown as BudgetInstallment[]
   } catch (error) {
     throw toActionError(error)
   }
@@ -1011,7 +1011,7 @@ export async function createInstallment(data: {
     await requireStaff()
     assertInput(installmentSchema, data)
     const { databases } = await createStaffClient()
-    const doc = await databases.createDocument(DB, C.budgetInstallments, ID.unique(), {
+    const doc = await databases.createRow(DB, C.budgetInstallments, ID.unique(), {
       budget: data.budgetId,
       amount: data.amount,
       dueDate: data.dueDate,
@@ -1031,7 +1031,7 @@ export async function updateInstallment(id: string, data: Record<string, unknown
   await requireStaff()
   assertUpdate(installmentUpdateSchema, data)
   const { databases } = await createStaffClient()
-  const doc = await databases.updateDocument(DB, C.budgetInstallments, id, data)
+  const doc = await databases.updateRow(DB, C.budgetInstallments, id, data)
   revalidatePath("/projects")
   return doc
 }
@@ -1039,7 +1039,7 @@ export async function updateInstallment(id: string, data: Record<string, unknown
 export async function deleteInstallment(id: string) {
   await requireStaff()
   const { databases } = await createStaffClient()
-  await databases.deleteDocument(DB, C.budgetInstallments, id)
+  await databases.deleteRow(DB, C.budgetInstallments, id)
   revalidatePath("/projects")
 }
 
@@ -1057,8 +1057,8 @@ export async function getExpenses(params?: ListParams): Promise<Expense[]> {
     if (!q.some((x) => x.includes("orderDesc") || x.includes("orderAsc"))) {
       q.push(Query.orderDesc("$createdAt"))
     }
-    const res = await databases.listDocuments(DB, C.expenses, q)
-    return res.documents as unknown as Expense[]
+    const res = await databases.listRows(DB, C.expenses, q)
+    return res.rows as unknown as Expense[]
   } catch (error) {
     throw toActionError(error)
   }
@@ -1067,12 +1067,12 @@ export async function getExpenses(params?: ListParams): Promise<Expense[]> {
 export async function getExpensesByProject(projectId: string): Promise<Expense[]> {
   try {
     const { databases } = await createStaffClient()
-    const res = await databases.listDocuments(DB, C.expenses, [
+    const res = await databases.listRows(DB, C.expenses, [
       Query.equal("projectId", projectId),
       Query.orderDesc("$createdAt"),
       Query.limit(200),
     ])
-    return res.documents as unknown as Expense[]
+    return res.rows as unknown as Expense[]
   } catch (error) {
     throw toActionError(error)
   }
@@ -1091,7 +1091,7 @@ export async function createExpense(data: {
   assertInput(expenseSchema, data)
   const { databases } = await createStaffClient()
 
-  const doc = await databases.createDocument(DB, C.expenses, ID.unique(), {
+  const doc = await databases.createRow(DB, C.expenses, ID.unique(), {
     projectId: data.projectId,
     taskId: data.taskId || null,
     category: data.category,
@@ -1113,7 +1113,7 @@ export async function updateExpense(id: string, data: Record<string, unknown>) {
   await requireStaff()
   assertUpdate(expenseSchema, data)
   const { databases } = await createStaffClient()
-  const doc = await databases.updateDocument(DB, C.expenses, id, data)
+  const doc = await databases.updateRow(DB, C.expenses, id, data)
   revalidatePath("/expenses")
   revalidatePath("/projects")
   return doc as unknown as Expense
@@ -1122,8 +1122,8 @@ export async function updateExpense(id: string, data: Record<string, unknown>) {
 export async function deleteExpense(id: string) {
   await requireStaff()
   const { databases } = await createStaffClient()
-  const expense = await databases.getDocument(DB, C.expenses, id)
-  await databases.deleteDocument(DB, C.expenses, id)
+  const expense = await databases.getRow(DB, C.expenses, id)
+  await databases.deleteRow(DB, C.expenses, id)
   await logActivity("deleted", "Expense", "expense", "Expense removed", id, expense.projectId)
   revalidatePath("/expenses")
   revalidatePath("/projects")
@@ -1143,8 +1143,8 @@ export async function getQuotations(params?: ListParams): Promise<Quotation[]> {
     if (!q.some((x) => x.includes("orderDesc") || x.includes("orderAsc"))) {
       q.push(Query.orderDesc("$createdAt"))
     }
-    const res = await databases.listDocuments(DB, C.quotations, q)
-    return res.documents as unknown as Quotation[]
+    const res = await databases.listRows(DB, C.quotations, q)
+    return res.rows as unknown as Quotation[]
   } catch (error) {
     throw toActionError(error)
   }
@@ -1153,7 +1153,7 @@ export async function getQuotations(params?: ListParams): Promise<Quotation[]> {
 export async function getQuotation(id: string): Promise<Quotation | null> {
   try {
     const { databases } = await createStaffClient()
-    return (await databases.getDocument(DB, C.quotations, id)) as unknown as Quotation
+    return (await databases.getRow(DB, C.quotations, id)) as unknown as Quotation
   } catch (error) {
     if (isNotFoundError(error)) return null
     throw toActionError(error)
@@ -1178,7 +1178,7 @@ export async function createQuotation(data: {
   const taxAmount = subtotal * ((data.taxRate || 0) / 100)
   const total = subtotal + taxAmount - (data.discount || 0)
 
-  const doc = await databases.createDocument(DB, C.quotations, ID.unique(), {
+  const doc = await databases.createRow(DB, C.quotations, ID.unique(), {
     client: data.clientId,
     projectId: data.projectId || null,
     quotationNumber: data.quotationNumber,
@@ -1195,7 +1195,7 @@ export async function createQuotation(data: {
 
   for (let i = 0; i < data.items.length; i++) {
     const item = data.items[i]
-    await databases.createDocument(DB, C.quotationItems, ID.unique(), {
+    await databases.createRow(DB, C.quotationItems, ID.unique(), {
       quotation: doc.$id,
       serviceId: item.serviceId || null,
       description: item.description,
@@ -1216,7 +1216,7 @@ export async function updateQuotation(id: string, data: Record<string, unknown>)
   await requireStaff()
   assertUpdate(quotationSchema.extend({ status: quotationStatusSchema }), data)
   const { databases } = await createStaffClient()
-  const doc = await databases.updateDocument(DB, C.quotations, id, data)
+  const doc = await databases.updateRow(DB, C.quotations, id, data)
   await logActivity("updated", doc.quotationNumber, "quotation", data.status ? `Status → ${data.status}` : "Quotation updated", id)
   revalidatePath("/quotes")
   return doc as unknown as Quotation
@@ -1225,8 +1225,8 @@ export async function updateQuotation(id: string, data: Record<string, unknown>)
 export async function deleteQuotation(id: string) {
   await requireStaff()
   const { databases } = await createStaffClient()
-  const q = await databases.getDocument(DB, C.quotations, id)
-  await databases.deleteDocument(DB, C.quotations, id)
+  const q = await databases.getRow(DB, C.quotations, id)
+  await databases.deleteRow(DB, C.quotations, id)
   await logActivity("deleted", q.quotationNumber, "quotation", "Quotation removed", id, q.projectId)
   revalidatePath("/quotes")
 }
@@ -1236,12 +1236,12 @@ export async function deleteQuotation(id: string) {
 export async function getQuotationItems(quotationId: string): Promise<QuotationItem[]> {
   try {
     const { databases } = await createStaffClient()
-    const res = await databases.listDocuments(DB, C.quotationItems, [
+    const res = await databases.listRows(DB, C.quotationItems, [
       Query.equal("quotation", quotationId),
       Query.orderAsc("sortOrder"),
       Query.limit(100),
     ])
-    return res.documents as unknown as QuotationItem[]
+    return res.rows as unknown as QuotationItem[]
   } catch (error) {
     throw toActionError(error)
   }
@@ -1258,7 +1258,7 @@ export async function addQuotationItem(quotationId: string, data: {
     await requireStaff()
     assertInput(quotationItemSchema, data)
     const { databases } = await createStaffClient()
-    const doc = await databases.createDocument(DB, C.quotationItems, ID.unique(), {
+    const doc = await databases.createRow(DB, C.quotationItems, ID.unique(), {
       quotation: quotationId,
       serviceId: data.serviceId || null,
       description: data.description,
@@ -1278,7 +1278,7 @@ export async function addQuotationItem(quotationId: string, data: {
 export async function deleteQuotationItem(id: string) {
   await requireStaff()
   const { databases } = await createStaffClient()
-  await databases.deleteDocument(DB, C.quotationItems, id)
+  await databases.deleteRow(DB, C.quotationItems, id)
   revalidatePath("/quotes")
 }
 
@@ -1296,8 +1296,8 @@ export async function getInvoices(params?: ListParams): Promise<Invoice[]> {
     if (!q.some((x) => x.includes("orderDesc") || x.includes("orderAsc"))) {
       q.push(Query.orderDesc("$createdAt"))
     }
-    const res = await databases.listDocuments(DB, C.invoices, q)
-    return res.documents as unknown as Invoice[]
+    const res = await databases.listRows(DB, C.invoices, q)
+    return res.rows as unknown as Invoice[]
   } catch (error) {
     throw toActionError(error)
   }
@@ -1306,7 +1306,7 @@ export async function getInvoices(params?: ListParams): Promise<Invoice[]> {
 export async function getInvoice(id: string): Promise<Invoice | null> {
   try {
     const { databases } = await createStaffClient()
-    return (await databases.getDocument(DB, C.invoices, id)) as unknown as Invoice
+    return (await databases.getRow(DB, C.invoices, id)) as unknown as Invoice
   } catch (error) {
     if (isNotFoundError(error)) return null
     throw toActionError(error)
@@ -1316,12 +1316,12 @@ export async function getInvoice(id: string): Promise<Invoice | null> {
 export async function getInvoicesByProject(projectId: string): Promise<Invoice[]> {
   try {
     const { databases } = await createStaffClient()
-    const res = await databases.listDocuments(DB, C.invoices, [
+    const res = await databases.listRows(DB, C.invoices, [
       Query.equal("projectId", projectId),
       Query.orderDesc("$createdAt"),
       Query.limit(100),
     ])
-    return res.documents as unknown as Invoice[]
+    return res.rows as unknown as Invoice[]
   } catch (error) {
     throw toActionError(error)
   }
@@ -1330,12 +1330,12 @@ export async function getInvoicesByProject(projectId: string): Promise<Invoice[]
 export async function getInvoicesByClient(clientId: string): Promise<Invoice[]> {
   try {
     const { databases } = await createStaffClient()
-    const res = await databases.listDocuments(DB, C.invoices, [
+    const res = await databases.listRows(DB, C.invoices, [
       Query.equal("client", clientId),
       Query.orderDesc("$createdAt"),
       Query.limit(100),
     ])
-    return res.documents as unknown as Invoice[]
+    return res.rows as unknown as Invoice[]
   } catch (error) {
     throw toActionError(error)
   }
@@ -1364,7 +1364,7 @@ export async function createInvoice(data: {
   const total = subtotal + taxAmount - (data.discount || 0)
 
   const doc = await withTransaction(databases, async (transactionId) => {
-    const invoice = await databases.createDocument(DB, C.invoices, ID.unique(), {
+    const invoice = await databases.createRow(DB, C.invoices, ID.unique(), {
       client: data.clientId,
       projectId: data.projectId || null,
       quotationId: data.quotationId || null,
@@ -1385,7 +1385,7 @@ export async function createInvoice(data: {
 
     for (let i = 0; i < data.items.length; i++) {
       const item = data.items[i]
-      await databases.createDocument(DB, C.invoiceItems, ID.unique(), {
+      await databases.createRow(DB, C.invoiceItems, ID.unique(), {
         invoice: invoice.$id,
         description: item.description,
         quantity: item.quantity,
@@ -1407,7 +1407,7 @@ export async function updateInvoice(id: string, data: Record<string, unknown>) {
   await requireStaff()
   assertUpdate(updateInvoiceSchema, data)
   const { databases } = await createStaffClient()
-  const doc = await databases.updateDocument(DB, C.invoices, id, data)
+  const doc = await databases.updateRow(DB, C.invoices, id, data)
   await logActivity("updated", doc.invoiceNumber, "invoice", data.status ? `Status → ${data.status}` : "Invoice updated", id)
   revalidatePath("/invoices")
   revalidatePath("/dashboard")
@@ -1417,8 +1417,8 @@ export async function updateInvoice(id: string, data: Record<string, unknown>) {
 export async function deleteInvoice(id: string) {
   await requireStaff()
   const { databases } = await createStaffClient()
-  const inv = await databases.getDocument(DB, C.invoices, id)
-  await databases.deleteDocument(DB, C.invoices, id)
+  const inv = await databases.getRow(DB, C.invoices, id)
+  await databases.deleteRow(DB, C.invoices, id)
   await logActivity("deleted", inv.invoiceNumber, "invoice", "Invoice removed", id, inv.projectId)
   revalidatePath("/invoices")
 }
@@ -1428,12 +1428,12 @@ export async function deleteInvoice(id: string) {
 export async function getInvoiceItems(invoiceId: string): Promise<InvoiceItem[]> {
   try {
     const { databases } = await createStaffClient()
-    const res = await databases.listDocuments(DB, C.invoiceItems, [
+    const res = await databases.listRows(DB, C.invoiceItems, [
       Query.equal("invoice", invoiceId),
       Query.orderAsc("sortOrder"),
       Query.limit(100),
     ])
-    return res.documents as unknown as InvoiceItem[]
+    return res.rows as unknown as InvoiceItem[]
   } catch (error) {
     throw toActionError(error)
   }
@@ -1449,7 +1449,7 @@ export async function addInvoiceItem(invoiceId: string, data: {
     await requireStaff()
     assertInput(invoiceItemSchema, data)
     const { databases } = await createStaffClient()
-    const doc = await databases.createDocument(DB, C.invoiceItems, ID.unique(), {
+    const doc = await databases.createRow(DB, C.invoiceItems, ID.unique(), {
       invoice: invoiceId,
       description: data.description,
       quantity: data.quantity,
@@ -1468,7 +1468,7 @@ export async function addInvoiceItem(invoiceId: string, data: {
 export async function deleteInvoiceItem(id: string) {
   await requireStaff()
   const { databases } = await createStaffClient()
-  await databases.deleteDocument(DB, C.invoiceItems, id)
+  await databases.deleteRow(DB, C.invoiceItems, id)
   revalidatePath("/invoices")
 }
 
@@ -1477,12 +1477,12 @@ export async function deleteInvoiceItem(id: string) {
 export async function getInvoicePayments(invoiceId: string): Promise<InvoicePayment[]> {
   try {
     const { databases } = await createStaffClient()
-    const res = await databases.listDocuments(DB, C.invoicePayments, [
+    const res = await databases.listRows(DB, C.invoicePayments, [
       Query.equal("invoice", invoiceId),
       Query.orderDesc("paymentDate"),
       Query.limit(50),
     ])
-    return res.documents as unknown as InvoicePayment[]
+    return res.rows as unknown as InvoicePayment[]
   } catch (error) {
     throw toActionError(error)
   }
@@ -1502,7 +1502,7 @@ export async function recordPayment(data: {
 
   const doc = await withTransaction(databases, async (transactionId) => {
     const invoice = await stageInvoiceForPayment(databases, data.invoiceId, transactionId)
-    const payment = await databases.createDocument(DB, C.invoicePayments, ID.unique(), {
+    const payment = await databases.createRow(DB, C.invoicePayments, ID.unique(), {
       invoice: data.invoiceId,
       amount: data.amount,
       paymentDate: data.paymentDate,
@@ -1522,7 +1522,7 @@ export async function recordPayment(data: {
 
 async function stageInvoiceForPayment(databases: StaffDatabases, invoiceId: string, transactionId: string) {
   // Stage the shared invoice before reading payments so competing commits conflict.
-  const invoice = await databases.updateDocument(DB, C.invoices, invoiceId, {}, undefined, transactionId)
+  const invoice = await databases.updateRow(DB, C.invoices, invoiceId, {}, undefined, transactionId)
   return invoice as unknown as Invoice
 }
 
@@ -1540,7 +1540,7 @@ async function syncInvoicePaymentStatus(databases: StaffDatabases, invoice: Invo
     }
   }
   if (status !== invoice.status) {
-    await databases.updateDocument(DB, C.invoices, invoice.$id, { status }, undefined, transactionId)
+    await databases.updateRow(DB, C.invoices, invoice.$id, { status }, undefined, transactionId)
   }
 }
 
@@ -1548,11 +1548,11 @@ export async function deletePayment(id: string) {
   const { databases } = await createStaffClient()
   assertInput(paymentSchema.shape.invoiceId, id)
   await withTransaction(databases, async (transactionId) => {
-    const payment = await databases.getDocument(DB, C.invoicePayments, id, undefined, transactionId)
+    const payment = await databases.getRow(DB, C.invoicePayments, id, undefined, transactionId)
     const invoiceId = relationId(payment.invoice)
     if (!invoiceId) throw new AppError("invalid", "Payment has no linked invoice.")
     const invoice = await stageInvoiceForPayment(databases, invoiceId, transactionId)
-    await databases.deleteDocument(DB, C.invoicePayments, id, transactionId)
+    await databases.deleteRow(DB, C.invoicePayments, id, transactionId)
     await syncInvoicePaymentStatus(databases, invoice, transactionId)
   })
   revalidatePath("/invoices")
@@ -1570,8 +1570,8 @@ export async function getDocuments(params?: ListParams): Promise<AMSDocument[]> 
     if (!q.some((x) => x.includes("orderDesc") || x.includes("orderAsc"))) {
       q.push(Query.orderDesc("$createdAt"))
     }
-    const res = await databases.listDocuments(DB, C.documents, q)
-    return res.documents as unknown as AMSDocument[]
+    const res = await databases.listRows(DB, C.documents, q)
+    return res.rows as unknown as AMSDocument[]
   } catch (error) {
     throw toActionError(error)
   }
@@ -1589,7 +1589,7 @@ export async function createDocument(data: {
     assertInput(documentSchema, data)
     const { databases } = await createStaffClient()
 
-    const doc = await databases.createDocument(DB, C.documents, ID.unique(), {
+    const doc = await databases.createRow(DB, C.documents, ID.unique(), {
       name: data.name,
       fileId: data.fileId,
       bucketId: data.bucketId,
@@ -1610,8 +1610,8 @@ export async function createDocument(data: {
 export async function deleteDocument(id: string) {
   await requireStaff()
   const { databases } = await createStaffClient()
-  const d = await databases.getDocument(DB, C.documents, id)
-  await databases.deleteDocument(DB, C.documents, id)
+  const d = await databases.getRow(DB, C.documents, id)
+  await databases.deleteRow(DB, C.documents, id)
   await logActivity("deleted", d.name, "document", "Document removed", id)
   revalidatePath("/projects")
 }
@@ -1623,7 +1623,7 @@ export async function linkDocument(documentId: string, entityType: string, entit
     await requireStaff()
     assertInput(documentLinkSchema, { documentId, entityType, entityId })
     const { databases } = await createStaffClient()
-    const doc = await databases.createDocument(DB, C.documentLinks, ID.unique(), {
+    const doc = await databases.createRow(DB, C.documentLinks, ID.unique(), {
       document: documentId,
       entityType,
       entityId,
@@ -1639,12 +1639,12 @@ export async function linkDocument(documentId: string, entityType: string, entit
 export async function getDocumentLinks(entityType: string, entityId: string): Promise<DocumentLink[]> {
   try {
     const { databases } = await createStaffClient()
-    const res = await databases.listDocuments(DB, C.documentLinks, [
+    const res = await databases.listRows(DB, C.documentLinks, [
       Query.equal("entityType", entityType),
       Query.equal("entityId", entityId),
       Query.limit(100),
     ])
-    return res.documents as unknown as DocumentLink[]
+    return res.rows as unknown as DocumentLink[]
   } catch (error) {
     throw toActionError(error)
   }
@@ -1653,7 +1653,7 @@ export async function getDocumentLinks(entityType: string, entityId: string): Pr
 export async function unlinkDocument(id: string) {
   await requireStaff()
   const { databases } = await createStaffClient()
-  await databases.deleteDocument(DB, C.documentLinks, id)
+  await databases.deleteRow(DB, C.documentLinks, id)
   revalidatePath("/projects")
 }
 
@@ -1668,8 +1668,8 @@ export async function getServices(params?: ListParams): Promise<Service[]> {
     if (!q.some((x) => x.includes("orderDesc") || x.includes("orderAsc"))) {
       q.push(Query.orderAsc("name"))
     }
-    const res = await databases.listDocuments(DB, C.services, q)
-    return res.documents as unknown as Service[]
+    const res = await databases.listRows(DB, C.services, q)
+    return res.rows as unknown as Service[]
   } catch (error) {
     throw toActionError(error)
   }
@@ -1684,7 +1684,7 @@ export async function createService(data: {
   await requireStaff()
   assertInput(serviceSchema, data)
   const { databases } = await createStaffClient()
-  const doc = await databases.createDocument(DB, C.services, ID.unique(), {
+  const doc = await databases.createRow(DB, C.services, ID.unique(), {
     name: data.name,
     description: data.description || null,
     category: data.category || null,
@@ -1700,7 +1700,7 @@ export async function updateService(id: string, data: Record<string, unknown>) {
   await requireStaff()
   assertUpdate(serviceSchema, data)
   const { databases } = await createStaffClient()
-  const doc = await databases.updateDocument(DB, C.services, id, data)
+  const doc = await databases.updateRow(DB, C.services, id, data)
   revalidatePath("/dashboard")
   return doc as unknown as Service
 }
@@ -1708,7 +1708,7 @@ export async function updateService(id: string, data: Record<string, unknown>) {
 export async function deleteService(id: string) {
   await requireStaff()
   const { databases } = await createStaffClient()
-  await databases.deleteDocument(DB, C.services, id)
+  await databases.deleteRow(DB, C.services, id)
   revalidatePath("/dashboard")
 }
 
@@ -1717,11 +1717,11 @@ export async function deleteService(id: string) {
 export async function getDeliverables(serviceId: string): Promise<Deliverable[]> {
   try {
     const { databases } = await createStaffClient()
-    const res = await databases.listDocuments(DB, C.deliverables, [
+    const res = await databases.listRows(DB, C.deliverables, [
       Query.equal("service", serviceId),
       Query.limit(100),
     ])
-    return res.documents as unknown as Deliverable[]
+    return res.rows as unknown as Deliverable[]
   } catch (error) {
     throw toActionError(error)
   }
@@ -1736,7 +1736,7 @@ export async function createDeliverable(data: {
   await requireStaff()
   assertInput(deliverableSchema, data)
   const { databases } = await createStaffClient()
-  const doc = await databases.createDocument(DB, C.deliverables, ID.unique(), {
+  const doc = await databases.createRow(DB, C.deliverables, ID.unique(), {
     service: data.serviceId,
     name: data.name,
     description: data.description || null,
@@ -1749,7 +1749,7 @@ export async function createDeliverable(data: {
 export async function deleteDeliverable(id: string) {
   await requireStaff()
   const { databases } = await createStaffClient()
-  await databases.deleteDocument(DB, C.deliverables, id)
+  await databases.deleteRow(DB, C.deliverables, id)
   revalidatePath("/dashboard")
 }
 
@@ -1764,8 +1764,8 @@ export async function getCaseStudies(params?: ListParams): Promise<CaseStudy[]> 
     if (!q.some((x) => x.includes("orderDesc") || x.includes("orderAsc"))) {
       q.push(Query.orderDesc("$createdAt"))
     }
-    const res = await databases.listDocuments(DB, C.caseStudies, q)
-    return res.documents as unknown as CaseStudy[]
+    const res = await databases.listRows(DB, C.caseStudies, q)
+    return res.rows as unknown as CaseStudy[]
   } catch (error) {
     throw toActionError(error)
   }
@@ -1782,7 +1782,7 @@ export async function createCaseStudy(data: {
   await requireStaff()
   assertInput(caseStudySchema, data)
   const { databases } = await createStaffClient()
-  const doc = await databases.createDocument(DB, C.caseStudies, ID.unique(), {
+  const doc = await databases.createRow(DB, C.caseStudies, ID.unique(), {
     projectId: data.projectId || null,
     title: data.title,
     description: data.description || null,
@@ -1801,7 +1801,7 @@ export async function updateCaseStudy(id: string, data: Record<string, unknown>)
   await requireStaff()
   assertUpdate(caseStudySchema, data)
   const { databases } = await createStaffClient()
-  const doc = await databases.updateDocument(DB, C.caseStudies, id, data)
+  const doc = await databases.updateRow(DB, C.caseStudies, id, data)
   await logActivity("updated", doc.title, "case_study", data.status ? `Status → ${data.status}` : "Case study updated", id)
   revalidatePath("/dashboard")
   return doc as unknown as CaseStudy
@@ -1810,8 +1810,8 @@ export async function updateCaseStudy(id: string, data: Record<string, unknown>)
 export async function deleteCaseStudy(id: string) {
   await requireStaff()
   const { databases } = await createStaffClient()
-  const cs = await databases.getDocument(DB, C.caseStudies, id)
-  await databases.deleteDocument(DB, C.caseStudies, id)
+  const cs = await databases.getRow(DB, C.caseStudies, id)
+  await databases.deleteRow(DB, C.caseStudies, id)
   await logActivity("deleted", cs.title, "case_study", "Case study removed", id)
   revalidatePath("/dashboard")
 }
@@ -1874,14 +1874,14 @@ export async function getMyClient(): Promise<Client | null> {
   try {
     const user = await requireUser()
     const { databases } = await createAdminClient()
-    const links = await databases.listDocuments(DB, C.clientUsers, [
+    const links = await databases.listRows(DB, C.clientUsers, [
       Query.equal("userId", user.$id),
       Query.limit(1),
     ])
-    if (links.documents.length === 0) return null
-    const cu = links.documents[0] as unknown as ClientUser
+    if (links.rows.length === 0) return null
+    const cu = links.rows[0] as unknown as ClientUser
     const clientId = typeof cu.client === "object" ? (cu.client as unknown as Client).$id : cu.client
-    return (await databases.getDocument(DB, C.clients, clientId)) as unknown as Client
+    return (await databases.getRow(DB, C.clients, clientId)) as unknown as Client
   } catch (error) {
     if (isNotFoundError(error)) return null
     throw toActionError(error)
@@ -1894,12 +1894,12 @@ export async function getPortalProjects(): Promise<Project[]> {
     const client = await getMyClient()
     if (!client) return []
     const { databases } = await createAdminClient()
-    const res = await databases.listDocuments(DB, C.projects, [
+    const res = await databases.listRows(DB, C.projects, [
       Query.equal("client", client.$id),
       Query.orderDesc("$createdAt"),
       Query.limit(100),
     ])
-    return res.documents as unknown as Project[]
+    return res.rows as unknown as Project[]
   } catch (error) {
     throw toActionError(error)
   }
@@ -1911,12 +1911,12 @@ export async function getPortalInvoices(): Promise<Invoice[]> {
     const client = await getMyClient()
     if (!client) return []
     const { databases } = await createAdminClient()
-    const res = await databases.listDocuments(DB, C.invoices, [
+    const res = await databases.listRows(DB, C.invoices, [
       Query.equal("client", client.$id),
       Query.orderDesc("$createdAt"),
       Query.limit(100),
     ])
-    return res.documents as unknown as Invoice[]
+    return res.rows as unknown as Invoice[]
   } catch (error) {
     throw toActionError(error)
   }
@@ -1928,12 +1928,12 @@ export async function getPortalQuotations(): Promise<Quotation[]> {
     const client = await getMyClient()
     if (!client) return []
     const { databases } = await createAdminClient()
-    const res = await databases.listDocuments(DB, C.quotations, [
+    const res = await databases.listRows(DB, C.quotations, [
       Query.equal("client", client.$id),
       Query.orderDesc("$createdAt"),
       Query.limit(100),
     ])
-    return res.documents as unknown as Quotation[]
+    return res.rows as unknown as Quotation[]
   } catch (error) {
     throw toActionError(error)
   }

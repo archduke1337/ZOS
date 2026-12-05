@@ -765,6 +765,7 @@ export const RELATIONSHIPS: RelDef[] = [
 export const INDEXES: IdxDef[] = [
   // Identity & Access
   { collection: "user_roles", key: "idx_userId", type: "key", attributes: ["userId"] },
+  { collection: "user_roles", key: "idx_unique_userId", type: "unique", attributes: ["userId"] },
   { collection: "roles", key: "idx_name", type: "unique", attributes: ["name"] },
 
   // Clients

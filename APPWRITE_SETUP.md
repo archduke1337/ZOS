@@ -9,19 +9,21 @@
 ## 2. Create API Key
 
 1. Go to **Overview** → **Integrations** → **API Keys**
-2. Create a new API key with these scopes:
+2. Create a provisioning API key in the same Appwrite project and set it as `APPWRITE_SETUP_API_KEY` in `.env.local`. The setup script uses TablesDB. Grant these scopes:
    - `databases.read`, `databases.write`
-   - `collections.read`, `collections.write`
-   - `documents.read`, `documents.write`
-   - `users.read`, `users.write`
-   - `sessions.write`
-   - `buckets.read`, `buckets.write`
-   - `files.read`, `files.write`
-3. Copy the API key secret
+   - `tables.read`, `tables.write`
+   - `columns.read`, `columns.write`
+   - `indexes.read`, `indexes.write`
+   - `rows.read`, `rows.write`
+   - `buckets.write`
+   - `users.read` if bootstrapping the first administrator
+3. Keep the application API key in `APPWRITE_API_KEY`. The app uses `rows.read`, `rows.write`, `files.read`, `files.write`, and the auth scopes required by its account operations. If `APPWRITE_SETUP_API_KEY` is empty, setup falls back to `APPWRITE_API_KEY` and that key also needs the provisioning scopes.
+
+Set scopes in the Appwrite Console. The values in `.env.example` are configuration placeholders. Run `npm run setup-db` after saving the provisioning key. To bootstrap the first administrator, set `APPWRITE_BOOTSTRAP_ADMIN_USER_ID` to an existing Auth user ID before running setup. The script verifies that account and assigns `super_admin`. Clear the bootstrap setting after the first successful run.
 
 ## 3. Environment Variables
 
-Add these to your Vercel project "Vars" section:
+Configure these in `.env.local`. Copy the runtime settings to Vercel and keep the provisioning key local.
 
 ```env
 # Appwrite Configuration
@@ -29,7 +31,9 @@ NEXT_PUBLIC_APPWRITE_ENDPOINT=https://cloud.appwrite.io/v1
 NEXT_PUBLIC_APPWRITE_PROJECT=your-project-id-here
 APPWRITE_PROJECT_ID=your-project-id-here
 APPWRITE_ENDPOINT=https://cloud.appwrite.io/v1
-APPWRITE_API_KEY=your-api-key-here
+APPWRITE_API_KEY=your-runtime-api-key
+APPWRITE_SETUP_API_KEY=your-provisioning-api-key
+APPWRITE_BOOTSTRAP_ADMIN_USER_ID=
 
 # Database (create this in step 5)
 NEXT_PUBLIC_APPWRITE_DATABASE_ID=zocav_db

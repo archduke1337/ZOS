@@ -20,7 +20,7 @@
  *   activities), not just the unattributed ones.
  */
 
-import { Client, Databases, Query } from "node-appwrite";
+import { Client, TablesDB, Query } from "node-appwrite";
 import * as dotenv from "dotenv";
 import * as path from "path";
 import {
@@ -73,7 +73,7 @@ const client = new Client()
   .setEndpoint(ENDPOINT!)
   .setProject(PROJECT_ID!)
   .setKey(API_KEY!);
-const databases = new Databases(client);
+const databases = new TablesDB(client);
 
 const context: ActivityProjectContext = {
   databaseId: DATABASE_ID!,
@@ -100,11 +100,11 @@ async function ensureSchemaReady(): Promise<void> {
     );
   }
 
-  const attributes = await databases.listAttributes({
+  const attributes = await databases.listColumns({
     databaseId: DATABASE_ID!,
-    collectionId: ACTIVITIES_COLLECTION,
+    tableId: ACTIVITIES_COLLECTION,
   });
-  const attribute = attributes.attributes.find((item) => item.key === "projectId");
+  const attribute = attributes.columns.find((item) => item.key === "projectId");
 
   if (!attribute) {
     throw new Error(
@@ -146,12 +146,12 @@ async function main(): Promise<void> {
     const queries = [Query.orderAsc("$id"), Query.limit(PAGE_SIZE)];
     if (cursor) queries.push(Query.cursorAfter(cursor));
 
-    const page = await databases.listDocuments(
+    const page = await databases.listRows(
       DATABASE_ID!,
       ACTIVITIES_COLLECTION,
       queries,
     );
-    const documents = page.documents as unknown as ActivityDocument[];
+    const documents = page.rows as unknown as ActivityDocument[];
     if (documents.length === 0) break;
 
     for (const document of documents) {
@@ -184,7 +184,7 @@ async function main(): Promise<void> {
       }
 
       try {
-        await databases.updateDocument(
+        await databases.updateRow(
           DATABASE_ID!,
           ACTIVITIES_COLLECTION,
           document.$id,

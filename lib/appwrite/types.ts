@@ -107,7 +107,7 @@ export type ActivityTargetType =
 // 1. IDENTITY & ACCESS MANAGEMENT
 // ============================================================================
 
-export interface Role extends Models.Document {
+export interface Role extends Models.Row {
   name: string;
   description: string | null;
   permissions: string[];
@@ -115,7 +115,7 @@ export interface Role extends Models.Document {
   userRoles?: string[];
 }
 
-export interface UserRole extends Models.Document {
+export interface UserRole extends Models.Row {
   userId: string;
   // Relationship FK
   role: string; // ID of related Role
@@ -126,7 +126,7 @@ export interface UserRole extends Models.Document {
 // 2. CLIENT MANAGEMENT
 // ============================================================================
 
-export interface Client extends Models.Document {
+export interface Client extends Models.Row {
   name: string;
   industry: string | null;
   description: string | null;
@@ -143,7 +143,7 @@ export interface Client extends Models.Document {
   invoices?: string[];
 }
 
-export interface ClientUser extends Models.Document {
+export interface ClientUser extends Models.Row {
   userId: string;
   role: ClientUserRole;
   // Relationship FK
@@ -154,7 +154,7 @@ export interface ClientUser extends Models.Document {
 // 3. PROJECT & TEAM ORCHESTRATION
 // ============================================================================
 
-export interface Project extends Models.Document {
+export interface Project extends Models.Row {
   name: string;
   description: string | null;
   status: ProjectStatus;
@@ -171,7 +171,7 @@ export interface Project extends Models.Document {
   budgets?: string[];
 }
 
-export interface Milestone extends Models.Document {
+export interface Milestone extends Models.Row {
   name: string;
   description: string | null;
   status: MilestoneStatus;
@@ -181,7 +181,7 @@ export interface Milestone extends Models.Document {
   project: string; // ID of related Project
 }
 
-export interface Team extends Models.Document {
+export interface Team extends Models.Row {
   name: string;
   description: string | null;
   // Relationship FK
@@ -190,7 +190,7 @@ export interface Team extends Models.Document {
   members?: string[];
 }
 
-export interface TeamMember extends Models.Document {
+export interface TeamMember extends Models.Row {
   userId: string;
   userName: string | null;
   userEmail: string | null;
@@ -204,7 +204,7 @@ export interface TeamMember extends Models.Document {
 // 4. TASK MANAGEMENT & TIME TRACKING
 // ============================================================================
 
-export interface Task extends Models.Document {
+export interface Task extends Models.Row {
   projectId: string;
   milestoneId: string | null;
   name: string;
@@ -218,20 +218,20 @@ export interface Task extends Models.Document {
   sortOrder: number;
 }
 
-export interface TaskDependency extends Models.Document {
+export interface TaskDependency extends Models.Row {
   taskId: string;
   dependsOnTaskId: string;
   type: TaskDependencyType;
 }
 
-export interface TaskComment extends Models.Document {
+export interface TaskComment extends Models.Row {
   taskId: string;
   userId: string;
   userName: string;
   content: string;
 }
 
-export interface TimeLog extends Models.Document {
+export interface TimeLog extends Models.Row {
   taskId: string;
   userId: string;
   userName: string;
@@ -244,7 +244,7 @@ export interface TimeLog extends Models.Document {
 // 5. FINANCIALS & BILLING
 // ============================================================================
 
-export interface Budget extends Models.Document {
+export interface Budget extends Models.Row {
   totalAmount: number;
   currency: string;
   notes: string | null;
@@ -254,7 +254,7 @@ export interface Budget extends Models.Document {
   installments?: string[];
 }
 
-export interface BudgetInstallment extends Models.Document {
+export interface BudgetInstallment extends Models.Row {
   amount: number;
   dueDate: string;
   status: BudgetInstallmentStatus;
@@ -264,7 +264,7 @@ export interface BudgetInstallment extends Models.Document {
   budget: string; // ID of related Budget
 }
 
-export interface Expense extends Models.Document {
+export interface Expense extends Models.Row {
   projectId: string;
   taskId: string | null;
   category: ExpenseCategory;
@@ -275,7 +275,7 @@ export interface Expense extends Models.Document {
   expenseDate: string | null;
 }
 
-export interface Quotation extends Models.Document {
+export interface Quotation extends Models.Row {
   projectId: string | null;
   quotationNumber: string;
   status: QuotationStatus;
@@ -293,7 +293,7 @@ export interface Quotation extends Models.Document {
   items?: string[];
 }
 
-export interface QuotationItem extends Models.Document {
+export interface QuotationItem extends Models.Row {
   serviceId: string | null;
   description: string;
   quantity: number;
@@ -304,7 +304,7 @@ export interface QuotationItem extends Models.Document {
   quotation: string; // ID of related Quotation
 }
 
-export interface Invoice extends Models.Document {
+export interface Invoice extends Models.Row {
   projectId: string | null;
   quotationId: string | null;
   installmentId: string | null;
@@ -327,7 +327,7 @@ export interface Invoice extends Models.Document {
   payments?: string[];
 }
 
-export interface InvoiceItem extends Models.Document {
+export interface InvoiceItem extends Models.Row {
   description: string;
   quantity: number;
   unitPrice: number;
@@ -337,7 +337,7 @@ export interface InvoiceItem extends Models.Document {
   invoice: string; // ID of related Invoice
 }
 
-export interface InvoicePayment extends Models.Document {
+export interface InvoicePayment extends Models.Row {
   amount: number;
   paymentDate: string;
   paymentMethod: PaymentMethod;
@@ -351,7 +351,7 @@ export interface InvoicePayment extends Models.Document {
 // 6. DOCUMENT MANAGEMENT
 // ============================================================================
 
-export interface Document extends Models.Document {
+export interface Document extends Models.Row {
   name: string;
   fileId: string;
   bucketId: string;
@@ -362,7 +362,7 @@ export interface Document extends Models.Document {
   links?: string[];
 }
 
-export interface DocumentLink extends Models.Document {
+export interface DocumentLink extends Models.Row {
   entityType: DocumentEntityType;
   entityId: string;
   // Relationship FK
@@ -373,7 +373,7 @@ export interface DocumentLink extends Models.Document {
 // 7. CATALOG & PORTFOLIO
 // ============================================================================
 
-export interface Service extends Models.Document {
+export interface Service extends Models.Row {
   name: string;
   description: string | null;
   category: string | null;
@@ -383,7 +383,7 @@ export interface Service extends Models.Document {
   deliverables?: string[];
 }
 
-export interface Deliverable extends Models.Document {
+export interface Deliverable extends Models.Row {
   name: string;
   description: string | null;
   estimatedHours: number | null;
@@ -391,7 +391,7 @@ export interface Deliverable extends Models.Document {
   service: string; // ID of related Service
 }
 
-export interface CaseStudy extends Models.Document {
+export interface CaseStudy extends Models.Row {
   projectId: string | null;
   title: string;
   description: string | null;
@@ -406,7 +406,7 @@ export interface CaseStudy extends Models.Document {
 // 8. SYSTEM
 // ============================================================================
 
-export interface Activity extends Models.Document {
+export interface Activity extends Models.Row {
   userId: string;
   userName: string;
   action: ActivityAction;

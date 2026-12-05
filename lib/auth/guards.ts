@@ -40,12 +40,12 @@ async function resolveRoleName(
   databases: Awaited<ReturnType<typeof createAdminClient>>["databases"],
   userId: string,
 ): Promise<string | null> {
-  const userRoles = await databases.listDocuments(DB, C.userRoles, [
+  const userRoles = await databases.listRows(DB, C.userRoles, [
     Query.equal("userId", userId),
     Query.limit(1),
   ])
 
-  const link = userRoles.documents[0] as unknown as { role?: unknown } | undefined
+  const link = userRoles.rows[0] as unknown as { role?: unknown } | undefined
   if (!link) return null
 
   const role = link.role
@@ -54,7 +54,7 @@ async function resolveRoleName(
     return typeof name === "string" ? name : null
   }
   if (typeof role === "string" && role) {
-    const document = await databases.getDocument(DB, C.roles, role)
+    const document = await databases.getRow(DB, C.roles, role)
     const name = (document as { name?: unknown }).name
     return typeof name === "string" ? name : null
   }
@@ -69,11 +69,11 @@ const getStaffContext = cache(async (): Promise<StaffContext> => {
   let portalLinked: boolean
   try {
     roleName = await resolveRoleName(databases, user.$id)
-    const links = await databases.listDocuments(DB, C.clientUsers, [
+    const links = await databases.listRows(DB, C.clientUsers, [
       Query.equal("userId", user.$id),
       Query.limit(1),
     ])
-    portalLinked = links.documents.length > 0
+    portalLinked = links.rows.length > 0
   } catch (error) {
     console.error("[auth] unable to resolve access", error)
     throw new AppError("unavailable", "Unable to verify your access. Please try again.")

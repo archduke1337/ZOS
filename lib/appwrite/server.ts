@@ -1,6 +1,6 @@
 "use server"
 
-import { Client, Account, Databases, Storage, Users } from "node-appwrite"
+import { Client, Account, TablesDB, Storage, Users } from "node-appwrite"
 import { cookies } from "next/headers"
 import { appwriteConfig } from "./config"
 
@@ -28,7 +28,7 @@ export async function createAdminClient() {
       return new Account(client)
     },
     get databases() {
-      return new Databases(client)
+      return new TablesDB(client)
     },
     get storage() {
       return new Storage(client)
@@ -69,7 +69,7 @@ export async function createSessionClient() {
       return new Account(client)
     },
     get databases() {
-      return new Databases(client)
+      return new TablesDB(client)
     },
     get storage() {
       return new Storage(client)

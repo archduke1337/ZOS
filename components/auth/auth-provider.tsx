@@ -2,10 +2,10 @@
 
 import { createContext, useContext, useEffect, useState, useCallback, useRef, type ReactNode } from "react"
 import { getCurrentUserAction } from "@/lib/appwrite/auth-actions"
-import type { Models } from "appwrite"
+type AuthUser = Awaited<ReturnType<typeof getCurrentUserAction>>["user"]
 
 interface AuthContextType {
-  user: Models.User<Models.Preferences> | null
+  user: AuthUser
   loading: boolean
   refresh: () => Promise<void>
 }
@@ -17,7 +17,7 @@ const AuthContext = createContext<AuthContextType>({
 })
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<Models.User<Models.Preferences> | null>(null)
+  const [user, setUser] = useState<AuthUser>(null)
   const [loading, setLoading] = useState(true)
   const initializingRef = useRef(false)
 

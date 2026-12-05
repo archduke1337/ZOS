@@ -125,19 +125,19 @@ export async function getCurrentUser(): Promise<{
     const { databases } = await createAdminClient()
 
     // Fetch user role
-    const userRoles = await databases.listDocuments(DB, C.userRoles, [
+    const userRoles = await databases.listRows(DB, C.userRoles, [
       Query.equal("userId", user.$id),
       Query.limit(1),
     ])
 
     let role: Role | null = null
-    if (userRoles.documents.length > 0) {
-      const ur = userRoles.documents[0] as unknown as UserRole
+    if (userRoles.rows.length > 0) {
+      const ur = userRoles.rows[0] as unknown as UserRole
       if (typeof ur.role === "object" && ur.role !== null) {
         role = ur.role as unknown as Role
       } else {
         try {
-          role = (await databases.getDocument(DB, C.roles, ur.role)) as unknown as Role
+          role = (await databases.getRow(DB, C.roles, ur.role)) as unknown as Role
         } catch {
           // Role document may not exist
         }

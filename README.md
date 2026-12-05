@@ -45,10 +45,10 @@ npm run dev
 
 ### Staff access and database rollout
 
-- In the Appwrite Console, assign the first administrator a `user_roles` document with their Appwrite user ID and a relationship to the seeded `admin` or `super_admin` role. Assign roles to existing staff who previously relied on access without a role.
+- Set `APPWRITE_BOOTSTRAP_ADMIN_USER_ID` to the first administrator's existing Appwrite Auth user ID before running setup. The setup key needs `users.read` for this step. The script will skip bootstrapping if the variable is empty.
 - Review existing `member` assignments before rollout. Older versions automatically assigned this role at signup, so retain it only for verified staff.
 - Run `npm run setup-db` to provision missing resources and reapply server-only permissions on existing application collections. The server API key must retain access to those collections.
-- Invoice and payment writes require an Appwrite deployment with DocumentsDB transaction support.
+- Invoice and payment writes require an Appwrite deployment with TablesDB transaction support.
 
 ### Environment variables
 
@@ -57,7 +57,8 @@ npm run dev
 | `NEXT_PUBLIC_APPWRITE_ENDPOINT` | yes | Appwrite API endpoint |
 | `NEXT_PUBLIC_APPWRITE_PROJECT` | yes | Appwrite project ID |
 | `NEXT_PUBLIC_APPWRITE_DATABASE_ID` | yes | Database ID |
-| `APPWRITE_API_KEY` | yes (server) | Admin API key used by server actions and scripts |
+| `APPWRITE_API_KEY` | yes (server) | API key used by server actions and as a fallback for setup |
+| `APPWRITE_SETUP_API_KEY` | no | Provisioning key for `npm run setup-db`. See `APPWRITE_SETUP.md` for its scopes |
 | `SIGNUP_MODE` | no | `invite` (default), `open`, or `closed` |
 | `SIGNUP_INVITE_CODE` | invite mode | Required invite code for self-serve sign-up |
 | `NEXT_PUBLIC_SWR_REFRESH_INTERVAL` | no | Polling interval in ms (default `30000`, `0` disables) |

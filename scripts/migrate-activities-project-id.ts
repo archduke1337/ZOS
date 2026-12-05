@@ -13,7 +13,7 @@
  *   NEXT_PUBLIC_APPWRITE_DATABASE_ID, APPWRITE_API_KEY
  */
 
-import { Client, Databases } from "node-appwrite";
+import { Client, TablesDB } from "node-appwrite";
 import * as dotenv from "dotenv";
 import * as path from "path";
 
@@ -67,22 +67,22 @@ const client = new Client()
   .setEndpoint(ENDPOINT!)
   .setProject(PROJECT_ID!)
   .setKey(API_KEY!);
-const databases = new Databases(client);
+const databases = new TablesDB(client);
 
 type SchemaItem = { key: string; status: string };
 
 async function listAttributes(): Promise<SchemaItem[]> {
-  const result = await databases.listAttributes({
+  const result = await databases.listColumns({
     databaseId: DATABASE_ID!,
-    collectionId: COLLECTION_ID,
+    tableId: COLLECTION_ID,
   });
-  return result.attributes as unknown as SchemaItem[];
+  return result.columns as unknown as SchemaItem[];
 }
 
 async function listIndexes(): Promise<SchemaItem[]> {
   const result = await databases.listIndexes({
     databaseId: DATABASE_ID!,
-    collectionId: COLLECTION_ID,
+    tableId: COLLECTION_ID,
   });
   return result.indexes as unknown as SchemaItem[];
 }
@@ -132,9 +132,9 @@ async function ensureAttribute(): Promise<void> {
 
   console.log(`  Creating ${COLLECTION_ID}.${ATTRIBUTE_KEY} (string, ${ATTRIBUTE_SIZE}, optional)...`);
   try {
-    await databases.createStringAttribute({
+    await databases.createVarcharColumn({
       databaseId: DATABASE_ID!,
-      collectionId: COLLECTION_ID,
+      tableId: COLLECTION_ID,
       key: ATTRIBUTE_KEY,
       size: ATTRIBUTE_SIZE,
       required: false,
@@ -165,10 +165,10 @@ async function ensureIndex(): Promise<void> {
   try {
     await databases.createIndex({
       databaseId: DATABASE_ID!,
-      collectionId: COLLECTION_ID,
+      tableId: COLLECTION_ID,
       key: INDEX_KEY,
       type: "key" as never,
-      attributes: [ATTRIBUTE_KEY],
+      columns: [ATTRIBUTE_KEY],
     });
     console.log("  ✓ Index created");
   } catch (error) {
@@ -204,9 +204,9 @@ async function main(): Promise<void> {
   }
 
   try {
-    await databases.getCollection({
+    await databases.getTable({
       databaseId: DATABASE_ID!,
-      collectionId: COLLECTION_ID,
+      tableId: COLLECTION_ID,
     });
   } catch (error) {
     throw new Error(
