@@ -512,18 +512,25 @@ export async function removeClientUser(id: string) {
 // PROJECTS
 // ============================================================================
 
+function normalizeProject(row: Project): Project {
+  const { client, milestones, teams, budgets, ...project } = row
+  const ids = (links?: string[]) => links?.map(relationId).filter((value): value is string => value !== null)
+  return { ...project, client: relationId(client), milestones: ids(milestones), teams: ids(teams), budgets: ids(budgets) }
+}
+
 export async function getProjects(params?: ListParams): Promise<Project[]> {
   try {
     const { databases } = await createStaffClient()
-    if (!params) return await listAllDocuments<Project>(databases, C.projects, [
-      Query.orderDesc("$createdAt"), Query.orderDesc("$id"),
-    ])
+    if (!params) {
+      const rows = await listAllDocuments<Project>(databases, C.projects, [Query.orderDesc("$createdAt"), Query.orderDesc("$id")])
+      return rows.map(normalizeProject)
+    }
     const q = buildQueries(params)
     if (!q.some((x) => x.includes("orderDesc") || x.includes("orderAsc"))) {
       q.push(Query.orderDesc("$createdAt"))
     }
     const res = await databases.listRows({ databaseId: await workspaceDatabaseId(), tableId: C.projects, queries: q })
-    return res.rows as unknown as Project[]
+    return (res.rows as unknown as Project[]).map(normalizeProject)
   } catch (error) {
     throw toActionError(error)
   }
@@ -532,7 +539,8 @@ export async function getProjects(params?: ListParams): Promise<Project[]> {
 export async function getProject(id: string): Promise<Project | null> {
   try {
     const { databases } = await createStaffClient()
-    return (await databases.getRow({ databaseId: await workspaceDatabaseId(), tableId: C.projects, rowId: id })) as unknown as Project
+    const project = await databases.getRow({ databaseId: await workspaceDatabaseId(), tableId: C.projects, rowId: id })
+    return normalizeProject(project as unknown as Project)
   } catch (error) {
     if (isNotFoundError(error)) return null
     throw toActionError(error)
@@ -567,7 +575,7 @@ export async function createProject(data: {
   await logActivity("created", data.name, "project", "New project created", doc.$id)
   revalidatePath("/projects")
   revalidatePath("/dashboard")
-  return doc as unknown as Project
+  return normalizeProject(doc as unknown as Project)
 }
 
 export async function updateProject(id: string, data: Record<string, unknown>) {
@@ -581,7 +589,7 @@ export async function updateProject(id: string, data: Record<string, unknown>) {
   await logActivity("updated", doc.name, "project", data.status ? `Status → ${data.status}` : "Project updated", id)
   revalidatePath("/projects")
   revalidatePath("/dashboard")
-  return doc as unknown as Project
+  return normalizeProject(doc as unknown as Project)
 }
 
 export async function deleteProject(id: string) {
@@ -716,11 +724,10 @@ export async function getTeamMembers(teamId: string): Promise<TeamMember[]> {
 export async function getAllTeamMembers(): Promise<TeamMember[]> {
   try {
     const { databases } = await createStaffClient()
-    const res = await databases.listRows({ databaseId: await workspaceDatabaseId(), tableId: C.teamMembers, queries: [
-      Query.orderAsc("userName"),
-      Query.limit(200),
-    ] })
-    return res.rows as unknown as TeamMember[]
+    const rows = await listAllDocuments<TeamMember>(databases, C.teamMembers, [
+      Query.orderAsc("userName"), Query.orderAsc("$id"),
+    ])
+    return rows.map(member => ({ ...member, team: relationId(member.team) ?? "" }))
   } catch (error) {
     throw toActionError(error)
   }
@@ -793,13 +800,13 @@ export async function getTasks(params?: ListParams): Promise<Task[]> {
 
 export async function getTasksByProject(projectId: string): Promise<Task[]> {
   try {
+    assertInput(z.string().min(1).max(36), projectId)
     const { databases } = await createStaffClient()
-    const res = await databases.listRows({ databaseId: await workspaceDatabaseId(), tableId: C.tasks, queries: [
+    return await listAllDocuments<Task>(databases, C.tasks, [
       Query.equal("projectId", projectId),
       Query.orderAsc("sortOrder"),
-      Query.limit(500),
-    ] })
-    return res.rows as unknown as Task[]
+      Query.orderAsc("$id"),
+    ])
   } catch (error) {
     throw toActionError(error)
   }
@@ -860,6 +867,7 @@ export async function updateTask(id: string, data: Record<string, unknown>) {
   const detail = data.status ? `Status → ${data.status}` : data.assigneeId ? "Task reassigned" : "Task updated"
   await logActivity("updated", doc.name, "task", detail, id)
   revalidatePath("/tasks")
+  revalidatePath("/team")
   revalidatePath("/projects")
   return doc as unknown as Task
 }

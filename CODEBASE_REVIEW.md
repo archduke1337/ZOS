@@ -38,3 +38,7 @@ Payments received comes from recorded payment rows. Reports attribute payments t
 Outstanding is the remaining balance of sent, overdue, and partially paid invoices. Overdue is the portion of that balance past its due date or explicitly marked overdue. Payments less expenses is an operational cash and cost measure.
 
 Runtime logs emit JSON events for sign-in and recording or deleting payments. The events contain the action, outcome, and duration in milliseconds. Aggregate by action and outcome to measure error rates. The application leaves log retention and alerting to the hosting environment.
+
+## Board interactions
+
+Project and task cards offer **Change status** in their action menus. The Team workload view offers **Reassign** for listed tasks, including the option to clear an assignment. These controls use the same server actions as drag and drop. Project-scoped task reads paginate in sort order and use the row ID to break ties.
