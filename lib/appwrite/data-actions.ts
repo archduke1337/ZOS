@@ -2,6 +2,8 @@
 
 import { ID, Query } from "node-appwrite"
 import { createAdminClient, getLoggedInUser } from "./server"
+import { summarizeCollections } from "@/lib/finance/collections"
+import { recordAction } from "@/lib/action-events"
 import { workspaceDatabaseId } from "@/lib/workspaces/current"
 import { appwriteConfig } from "./config"
 import { revalidatePath } from "next/cache"
@@ -1482,6 +1484,21 @@ export async function deleteInvoiceItem(id: string) {
 
 // ── Invoice Payments ──────────────────────────────────────────────────────
 
+export async function getWorkspacePayments() {
+  try {
+    const { databases } = await createStaffClient()
+    const payments = await listAllDocuments<InvoicePayment>(databases, C.invoicePayments, [
+      Query.orderAsc("$id"),
+    ])
+    return payments.flatMap(({ $id, amount, paymentDate, invoice }) => {
+      const invoiceId = relationId(invoice)
+      return invoiceId ? [{ $id, amount, paymentDate, invoice: invoiceId }] : []
+    })
+  } catch (error) {
+    throw toActionError(error, "workspace payments")
+  }
+}
+
 export async function getInvoicePayments(invoiceId: string): Promise<InvoicePayment[]> {
   try {
     const { databases } = await createStaffClient()
@@ -1504,28 +1521,31 @@ export async function recordPayment(data: {
   reference?: string
   notes?: string
 }) {
-  await requireStaff()
-  assertInput(paymentSchema, data)
-  const { databases } = await createStaffClient()
+  return recordAction("record_payment", async () => {
+    await requireStaff()
+    assertInput(paymentSchema, data)
+    const { databases } = await createStaffClient()
 
-  const doc = await withTransaction(databases, async (transactionId) => {
-    const invoice = await stageInvoiceForPayment(databases, data.invoiceId, transactionId)
-    const payment = await databases.createRow({ databaseId: await workspaceDatabaseId(), tableId: C.invoicePayments, rowId: ID.unique(), data: {
-      invoice: data.invoiceId,
-      amount: data.amount,
-      paymentDate: data.paymentDate,
-      paymentMethod: data.paymentMethod,
-      reference: data.reference || null,
-      notes: data.notes || null,
-    }, permissions: undefined, transactionId })
-    await syncInvoicePaymentStatus(databases, invoice, transactionId)
-    return payment
+    const doc = await withTransaction(databases, async (transactionId) => {
+      const invoice = await stageInvoiceForPayment(databases, data.invoiceId, transactionId)
+      const payment = await databases.createRow({ databaseId: await workspaceDatabaseId(), tableId: C.invoicePayments, rowId: ID.unique(), data: {
+        invoice: data.invoiceId,
+        amount: data.amount,
+        paymentDate: data.paymentDate,
+        paymentMethod: data.paymentMethod,
+        reference: data.reference || null,
+        notes: data.notes || null,
+      }, permissions: undefined, transactionId })
+      await syncInvoicePaymentStatus(databases, invoice, transactionId)
+      return payment
+    })
+
+    await logActivity("created", `₹${data.amount.toLocaleString()}`, "invoice", "Payment recorded", data.invoiceId)
+    revalidatePath("/invoices")
+    revalidatePath("/dashboard")
+    revalidatePath("/reports")
+    return doc as unknown as InvoicePayment
   })
-
-  await logActivity("created", `₹${data.amount.toLocaleString()}`, "invoice", "Payment recorded", data.invoiceId)
-  revalidatePath("/invoices")
-  revalidatePath("/dashboard")
-  return doc as unknown as InvoicePayment
 }
 
 async function stageInvoiceForPayment(databases: StaffDatabases, invoiceId: string, transactionId: string) {
@@ -1553,18 +1573,21 @@ async function syncInvoicePaymentStatus(databases: StaffDatabases, invoice: Invo
 }
 
 export async function deletePayment(id: string) {
-  const { databases } = await createStaffClient()
-  assertInput(paymentSchema.shape.invoiceId, id)
-  await withTransaction(databases, async (transactionId) => {
-    const payment = await databases.getRow({ databaseId: await workspaceDatabaseId(), tableId: C.invoicePayments, rowId: id, queries: undefined, transactionId })
-    const invoiceId = relationId(payment.invoice)
-    if (!invoiceId) throw new AppError("invalid", "Payment has no linked invoice.")
-    const invoice = await stageInvoiceForPayment(databases, invoiceId, transactionId)
-    await databases.deleteRow({ databaseId: await workspaceDatabaseId(), tableId: C.invoicePayments, rowId: id, transactionId })
-    await syncInvoicePaymentStatus(databases, invoice, transactionId)
+  return recordAction("delete_payment", async () => {
+    const { databases } = await createStaffClient()
+    assertInput(paymentSchema.shape.invoiceId, id)
+    await withTransaction(databases, async (transactionId) => {
+      const payment = await databases.getRow({ databaseId: await workspaceDatabaseId(), tableId: C.invoicePayments, rowId: id, queries: undefined, transactionId })
+      const invoiceId = relationId(payment.invoice)
+      if (!invoiceId) throw new AppError("invalid", "Payment has no linked invoice.")
+      const invoice = await stageInvoiceForPayment(databases, invoiceId, transactionId)
+      await databases.deleteRow({ databaseId: await workspaceDatabaseId(), tableId: C.invoicePayments, rowId: id, transactionId })
+      await syncInvoicePaymentStatus(databases, invoice, transactionId)
+    })
+    revalidatePath("/invoices")
+    revalidatePath("/dashboard")
+    revalidatePath("/reports")
   })
-  revalidatePath("/invoices")
-  revalidatePath("/dashboard")
 }
 
 // ============================================================================
@@ -1831,23 +1854,19 @@ export async function deleteCaseStudy(id: string) {
 export async function getDashboardStats() {
   try {
     const { databases } = await createStaffClient()
-    const [clients, projects, expenses, invoices, quotations] = await Promise.all([
+    const [clients, projects, expenses, invoices, quotations, payments] = await Promise.all([
       listAllDocuments<Client>(databases, C.clients),
       listAllDocuments<Project>(databases, C.projects),
       listAllDocuments<Expense>(databases, C.expenses),
       listAllDocuments<Invoice>(databases, C.invoices),
       listAllDocuments<Quotation>(databases, C.quotations),
+      getWorkspacePayments(),
     ])
 
     const activeProjects = projects.filter((p) => p.status === "active").length
     const totalExpenses = expenses.reduce((sum, e) => sum + e.amount, 0)
-    const totalInvoiced = invoices.reduce((sum, i) => sum + i.total, 0)
-    const totalPaid = invoices
-      .filter((i) => i.status === "paid")
-      .reduce((sum, i) => sum + i.total, 0)
-    const totalOverdue = invoices
-      .filter((i) => i.status === "overdue")
-      .reduce((sum, i) => sum + i.total, 0)
+    const totalInvoiced = invoices.filter(invoice => !["draft", "cancelled"].includes(invoice.status)).reduce((sum, invoice) => sum + Math.round(invoice.total * 100), 0) / 100
+    const { collected: totalPaid, overdue: totalOverdue } = summarizeCollections(invoices, payments)
 
     const projectsByStatus = {
       draft: projects.filter((p) => p.status === "draft").length,

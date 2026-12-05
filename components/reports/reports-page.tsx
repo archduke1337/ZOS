@@ -1,5 +1,7 @@
 "use client"
 
+import { collectionChange } from "@/lib/finance/collections"
+import { relationId } from "@/lib/appwrite/activity-project"
 import { PageHeading } from "@/components/ui/page-heading"
 
 import { useState, useMemo } from "react"
@@ -9,12 +11,12 @@ import { Badge } from "@/components/ui/badge"
 import { Progress } from "@/components/ui/progress"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { ChartSkeleton } from "@/components/dashboard/loading-skeleton"
-import { useProjects, useClients, useTeam, useExpenses, useQuotes, useInvoices, useTasks } from "@/hooks/use-data"
+import { useProjects, useClients, useTeam, useExpenses, useQuotes, useInvoices, useTasks, useWorkspacePayments } from "@/hooks/use-data"
 import type { Invoice, Expense, Task, Quotation, Project, Client, TeamMember } from "@/lib/appwrite/types"
 import {
   Download, TrendingUp, Users, DollarSign,
   BarChart3, FileText, CheckCircle2, Calendar, Target, Wallet,
-  PieChartIcon, ArrowUpRight, ArrowDownRight, RefreshCw, Loader2,
+  PieChartIcon, RefreshCw, Loader2,
 } from "lucide-react"
 import {
   XAxis, YAxis, CartesianGrid, Tooltip,
@@ -38,10 +40,11 @@ export function ReportsPage() {
   const { expenses, isLoading: expensesLoading, isValidating: expensesValidating, refresh: refreshExpenses } = useExpenses()
   const { quotes, isLoading: quotesLoading, isValidating: quotesValidating } = useQuotes()
   const { invoices, isLoading: invoicesLoading, isValidating: invoicesValidating, refresh: refreshInvoices } = useInvoices()
+  const { payments, isLoading: paymentsLoading, isValidating: paymentsValidating, isError: paymentsError, refresh: refreshPayments } = useWorkspacePayments()
   const { tasks, isLoading: tasksLoading, isValidating: tasksValidating } = useTasks()
 
-  const isLoading = projectsLoading || clientsLoading || teamLoading || expensesLoading || quotesLoading || invoicesLoading || tasksLoading
-  const isValidating = projectsValidating || clientsValidating || teamValidating || expensesValidating || quotesValidating || invoicesValidating || tasksValidating
+  const isLoading = projectsLoading || clientsLoading || teamLoading || expensesLoading || quotesLoading || invoicesLoading || tasksLoading || paymentsLoading
+  const isValidating = projectsValidating || clientsValidating || teamValidating || expensesValidating || quotesValidating || invoicesValidating || tasksValidating || paymentsValidating
 
   // Derived from the newest document timestamp so it stays render-pure.
   const lastUpdated = useMemo(() => {
@@ -51,7 +54,7 @@ export function ReportsPage() {
     return timestamps.length > 0 ? new Date(Math.max(...timestamps)) : null
   }, [projects, invoices, expenses, quotes, tasks])
 
-  const handleRefresh = () => { refreshProjects(); refreshExpenses(); refreshInvoices() }
+  const handleRefresh = () => { refreshProjects(); refreshExpenses(); refreshInvoices(); refreshPayments() }
 
   const formatCurrency = (amount: number) =>
     new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(amount)
@@ -63,37 +66,45 @@ export function ReportsPage() {
     return `₹${amount}`
   }
 
-  // Date filtering
-  const dateFilter = useMemo(() => {
-    const now = new Date()
-    switch (dateRange) {
-      case "7d": return new Date(now.getTime() - 7 * 86400000)
-      case "30d": return new Date(now.getTime() - 30 * 86400000)
-      case "90d": return new Date(now.getTime() - 90 * 86400000)
-      case "365d": return new Date(now.getTime() - 365 * 86400000)
-      default: return null
-    }
+  const period = useMemo(() => {
+    if (dateRange === "all") return null
+    const days = Number.parseInt(dateRange)
+    const end = new Date()
+    end.setUTCHours(0, 0, 0, 0)
+    end.setUTCDate(end.getUTCDate() + 1)
+    const start = new Date(end)
+    start.setUTCDate(start.getUTCDate() - days)
+    const previousStart = new Date(start)
+    previousStart.setUTCDate(previousStart.getUTCDate() - days)
+    return { start, end, previousStart }
   }, [dateRange])
 
-  const filteredExpenses = useMemo(() => filterByDate(expenses, dateFilter), [expenses, dateFilter])
-  const filteredInvoices = useMemo(() => filterByDate(invoices, dateFilter), [invoices, dateFilter])
+  const dateFilter = period?.start ?? null
+  const filteredExpenses = useMemo(() => expenses.filter(expense => !period
+    || (new Date(expense.expenseDate || expense.$createdAt) >= period.start && new Date(expense.expenseDate || expense.$createdAt) < period.end)), [expenses, period])
+  const filteredInvoices = useMemo(() => invoices.filter(invoice => !period
+    || (new Date(invoice.issueDate) >= period.start && new Date(invoice.issueDate) < period.end)), [invoices, period])
   const filteredQuotes = useMemo(() => filterByDate(quotes, dateFilter), [quotes, dateFilter])
   const filteredTasks = useMemo(() => filterByDate(tasks, dateFilter), [tasks, dateFilter])
+  const filteredPayments = useMemo(() => payments.filter(payment => !period || (
+    new Date(payment.paymentDate) >= period.start && new Date(payment.paymentDate) < period.end
+  )), [payments, period])
 
   // ── Overview Metrics ──────────────────────────────────────────────────
 
   const overviewMetrics = useMemo(() => {
-    const totalRevenue = filteredInvoices
-      .filter((i: Invoice) => i.status === "paid")
-      .reduce((sum: number, i: Invoice) => sum + (i.total || 0), 0)
+    const totalRevenue = filteredPayments.reduce((sum, payment) => sum + Math.round(payment.amount * 100), 0) / 100
     const totalExpenses = filteredExpenses.reduce((sum: number, e: Expense) => sum + (e.amount || 0), 0)
     const quotesValue = filteredQuotes.reduce((sum: number, q: Quotation) => sum + (q.total || 0), 0)
     const acceptedQuotesValue = filteredQuotes
       .filter((q: Quotation) => q.status === "accepted")
       .reduce((sum: number, q: Quotation) => sum + (q.total || 0), 0)
 
-    const previousPeriodRevenue = totalRevenue * 0.85 // Simulated
-    const revenueTrend = previousPeriodRevenue > 0 ? ((totalRevenue - previousPeriodRevenue) / previousPeriodRevenue) * 100 : 0
+    const previousPeriodRevenue = period ? payments.reduce((sum, payment) => {
+      const date = new Date(payment.paymentDate)
+      return date >= period.previousStart && date < period.start ? sum + Math.round(payment.amount * 100) : sum
+    }, 0) / 100 : 0
+    const revenueTrend = collectionChange(totalRevenue, previousPeriodRevenue)
 
     return {
       totalRevenue,
@@ -109,7 +120,7 @@ export function ReportsPage() {
       activeProjects: projects.filter((p: Project) => p.status === "active").length,
       completedProjects: projects.filter((p: Project) => p.status === "completed").length,
     }
-  }, [projects, filteredExpenses, filteredInvoices, filteredQuotes])
+  }, [projects, filteredExpenses, filteredPayments, filteredQuotes, payments, period])
 
   // ── Expense Breakdown ─────────────────────────────────────────────────
 
@@ -131,23 +142,25 @@ export function ReportsPage() {
   const clientRevenue = useMemo(() => {
     const revenue: Record<string, { name: string; revenue: number; projects: number }> = {}
 
-    filteredInvoices.filter((i: Invoice) => i.status === "paid").forEach((invoice: Invoice) => {
-      const clientId = invoice.client
-      if (!clientId) return
+    const invoicesById = new Map(invoices.map(invoice => [invoice.$id, invoice]))
+    for (const payment of filteredPayments) {
+      const invoiceId = relationId(payment.invoice)
+      const clientId = relationId(invoiceId && invoicesById.get(invoiceId)?.client)
+      if (!clientId) continue
       const client = clients.find((c: Client) => c.$id === clientId)
-      const clientName = client?.name || "Unknown"
-      if (!revenue[clientId]) revenue[clientId] = { name: clientName, revenue: 0, projects: 0 }
-      revenue[clientId].revenue += invoice.total || 0
-    })
+      if (!revenue[clientId]) revenue[clientId] = { name: client?.name ?? "Client unavailable", revenue: 0, projects: 0 }
+      revenue[clientId].revenue += payment.amount
+    }
 
     projects.forEach((project: Project) => {
-      if (project.client && revenue[project.client]) {
-        revenue[project.client].projects++
+      const clientId = relationId(project.client)
+      if (clientId && revenue[clientId]) {
+        revenue[clientId].projects++
       }
     })
 
     return Object.values(revenue).sort((a, b) => b.revenue - a.revenue).slice(0, 5)
-  }, [filteredInvoices, clients, projects])
+  }, [filteredPayments, invoices, clients, projects])
 
   // ── Monthly Trend ─────────────────────────────────────────────────────
 
@@ -156,26 +169,26 @@ export function ReportsPage() {
     const now = new Date()
 
     for (let i = 5; i >= 0; i--) {
-      const date = new Date(now.getFullYear(), now.getMonth() - i, 1)
-      const key = date.toLocaleDateString("en-US", { month: "short", year: "2-digit" })
+      const date = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - i, 1))
+      const key = date.toLocaleDateString("en-US", { month: "short", year: "2-digit", timeZone: "UTC" })
       months[key] = { month: key, revenue: 0, expenses: 0, profit: 0 }
     }
 
-    invoices.filter((i: Invoice) => i.status === "paid").forEach((invoice: Invoice) => {
-      const date = new Date(invoice.$updatedAt || invoice.$createdAt)
-      const key = date.toLocaleDateString("en-US", { month: "short", year: "2-digit" })
-      if (months[key]) months[key].revenue += invoice.total || 0
+    payments.forEach(payment => {
+      const date = new Date(payment.paymentDate)
+      const key = date.toLocaleDateString("en-US", { month: "short", year: "2-digit", timeZone: "UTC" })
+      if (months[key]) months[key].revenue += payment.amount
     })
 
     expenses.forEach((expense: Expense) => {
       const date = new Date(expense.expenseDate || expense.$createdAt)
-      const key = date.toLocaleDateString("en-US", { month: "short", year: "2-digit" })
+      const key = date.toLocaleDateString("en-US", { month: "short", year: "2-digit", timeZone: "UTC" })
       if (months[key]) months[key].expenses += expense.amount || 0
     })
 
     Object.values(months).forEach(m => { m.profit = m.revenue - m.expenses })
     return Object.values(months)
-  }, [invoices, expenses])
+  }, [payments, expenses])
 
   // ── Task Metrics ──────────────────────────────────────────────────────
 
@@ -217,7 +230,7 @@ export function ReportsPage() {
 
   // ── Export ────────────────────────────────────────────────────────────
 
-  const handleExportPDF = () => {
+  const exportReport = () => {
     const reportData = {
       generatedAt: new Date().toISOString(),
       dateRange,
@@ -292,8 +305,8 @@ export function ReportsPage() {
               <SelectItem value="all">All time</SelectItem>
             </SelectContent>
           </Select>
-          <Button onClick={handleExportPDF} variant="outline" className="gap-2">
-            <Download className="h-4 w-4" /> Export
+          <Button onClick={exportReport} disabled={!!paymentsError} variant="outline" className="gap-2">
+            <Download className="h-4 w-4" /> Export JSON
           </Button>
         </div>
       </div>
@@ -304,19 +317,16 @@ export function ReportsPage() {
           <div className="absolute top-0 right-0 w-32 h-32 bg-gradient-to-br from-neutral-500/20 to-transparent rounded-bl-full" />
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-2">
-              <DollarSign className="h-4 w-4 text-neutral-500" /> Total Revenue
+              <DollarSign className="h-4 w-4 text-neutral-500" /> Payments received
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{formatCurrency(overviewMetrics.totalRevenue)}</div>
-            <div className="flex items-center gap-1 mt-1">
-              {overviewMetrics.revenueTrend >= 0 ? (
-                <><ArrowUpRight className="h-3 w-3 text-neutral-500" /><span className="text-xs text-neutral-500">+{overviewMetrics.revenueTrend.toFixed(1)}%</span></>
-              ) : (
-                <><ArrowDownRight className="h-3 w-3 text-neutral-500" /><span className="text-xs text-neutral-500">{overviewMetrics.revenueTrend.toFixed(1)}%</span></>
-              )}
-              <span className="text-xs text-muted-foreground ml-1">vs last period</span>
-            </div>
+            <div className="text-2xl font-bold">{paymentsError ? "Unavailable" : formatCurrency(overviewMetrics.totalRevenue)}</div>
+            {!paymentsError && overviewMetrics.revenueTrend !== null && (
+              <p className="mt-1 text-xs text-muted-foreground">
+                {overviewMetrics.revenueTrend > 0 ? "+" : ""}{overviewMetrics.revenueTrend.toFixed(1)}% vs previous period
+              </p>
+            )}
           </CardContent>
         </Card>
 
@@ -324,16 +334,16 @@ export function ReportsPage() {
           <div className="absolute top-0 right-0 w-32 h-32 bg-gradient-to-br from-neutral-500/20 to-transparent rounded-bl-full" />
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-2">
-              <TrendingUp className="h-4 w-4 text-neutral-500" /> Net Profit
+              <TrendingUp className="h-4 w-4 text-neutral-500" /> Payments less expenses
             </CardTitle>
           </CardHeader>
           <CardContent>
             <div className={`text-2xl font-bold ${overviewMetrics.netProfit >= 0 ? "text-neutral-500" : "text-neutral-500"}`}>
-              {formatCurrency(overviewMetrics.netProfit)}
+              {paymentsError ? "Unavailable" : formatCurrency(overviewMetrics.netProfit)}
             </div>
             <div className="flex items-center gap-2 mt-1">
               <Progress value={Math.abs(overviewMetrics.profitMargin)} className="h-1.5 flex-1" />
-              <span className="text-xs text-muted-foreground">{overviewMetrics.profitMargin.toFixed(1)}% margin</span>
+              <span className="text-xs text-muted-foreground">{paymentsError ? "—" : `${overviewMetrics.profitMargin.toFixed(1)}% of payments`}</span>
             </div>
           </CardContent>
         </Card>
@@ -367,17 +377,17 @@ export function ReportsPage() {
         </Card>
       </div>
 
-      {/* Revenue & Expense Trend */}
+      {/* Payments and expenses */}
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
-            <BarChart3 className="h-5 w-5 text-primary" /> Revenue & Expense Trend
+            <BarChart3 className="h-5 w-5 text-primary" /> Payments and expenses
           </CardTitle>
-          <CardDescription>Monthly financial performance overview</CardDescription>
+          <CardDescription>Last six calendar months (UTC)</CardDescription>
         </CardHeader>
         <CardContent>
           <ResponsiveContainer width="100%" height={300}>
-            <AreaChart data={monthlyTrend}>
+            <AreaChart data={paymentsError ? [] : monthlyTrend}>
               <defs>
                 <linearGradient id="colorRevenue" x1="0" y1="0" x2="0" y2="1">
                   <stop offset="5%" stopColor="#555555" stopOpacity={0.3} />
@@ -396,9 +406,9 @@ export function ReportsPage() {
                 formatter={(value: number, name: string) => [formatCurrency(value), name]}
               />
               <Legend />
-              <Area type="monotone" dataKey="revenue" name="Revenue" stroke="#555555" fillOpacity={1} fill="url(#colorRevenue)" strokeWidth={2} />
+              <Area type="monotone" dataKey="revenue" name="Payments received" stroke="#555555" fillOpacity={1} fill="url(#colorRevenue)" strokeWidth={2} />
               <Area type="monotone" dataKey="expenses" name="Expenses" stroke="#888888" fillOpacity={1} fill="url(#colorExpenses)" strokeWidth={2} />
-              <Line type="monotone" dataKey="profit" name="Profit" stroke="#555555" strokeWidth={2} dot={{ fill: "#555555" }} />
+              <Line type="monotone" dataKey="profit" name="Payments less expenses" stroke="#555555" strokeWidth={2} dot={{ fill: "#555555" }} />
             </AreaChart>
           </ResponsiveContainer>
         </CardContent>
@@ -448,16 +458,16 @@ export function ReportsPage() {
           </CardContent>
         </Card>
 
-        {/* Top Clients by Revenue */}
+        {/* Top clients by payments */}
         <Card>
           <CardHeader>
             <CardTitle className="text-base flex items-center gap-2">
-              <Users className="h-4 w-4 text-primary" /> Top Clients by Revenue
+              <Users className="h-4 w-4 text-primary" /> Top clients by payments
             </CardTitle>
-            <CardDescription>Highest paying clients</CardDescription>
+            <CardDescription>Based on recorded payments</CardDescription>
           </CardHeader>
           <CardContent>
-            {clientRevenue.length > 0 ? (
+            {!paymentsError && clientRevenue.length > 0 ? (
               <div className="space-y-4">
                 {clientRevenue.map((client, i) => (
                   <div key={client.name} className="space-y-2">
@@ -475,7 +485,7 @@ export function ReportsPage() {
                 ))}
               </div>
             ) : (
-              <p className="text-center text-muted-foreground py-12">No revenue data</p>
+              <p className="text-center text-muted-foreground py-12">{paymentsError ? "Payments unavailable" : "No recorded payments"}</p>
             )}
           </CardContent>
         </Card>

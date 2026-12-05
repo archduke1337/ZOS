@@ -1,5 +1,6 @@
 "use server"
 
+import { logActionEvent } from "@/lib/action-events"
 import { ID, Query } from "node-appwrite"
 import {
   createAdminClient,
@@ -68,11 +69,13 @@ export async function signUp(formData: FormData): Promise<AuthResult> {
 // ============================================================================
 
 export async function signIn(formData: FormData): Promise<AuthResult> {
+  const startedAt = performance.now()
   const email = (formData.get("email") as string | null) ?? ""
   const password = (formData.get("password") as string | null) ?? ""
 
   const parsed = loginSchema.safeParse({ email, password })
   if (!parsed.success) {
+    logActionEvent("sign_in", startedAt, "invalid")
     return { success: false, error: parsed.error.issues[0]?.message ?? "Invalid sign-in details" }
   }
 
@@ -84,13 +87,15 @@ export async function signIn(formData: FormData): Promise<AuthResult> {
     const session = await account.createEmailPasswordSession({ email, password })
     await setSessionCookie(session.secret)
 
+    logActionEvent("sign_in", startedAt, "success")
     return { success: true }
   } catch (error: unknown) {
     const err = error as { code?: number }
     if (err.code === 401) {
+      logActionEvent("sign_in", startedAt, "unauthenticated")
       return { success: false, error: "Invalid email or password" }
     }
-    console.error("[auth] sign-in failed", error)
+    logActionEvent("sign_in", startedAt, "unavailable")
     return { success: false, error: "Unable to sign in right now. Please try again." }
   }
 }

@@ -11,6 +11,7 @@ import {
   getExpenses,
   getExpensesByProject,
   getInvoices,
+  getWorkspacePayments,
   getActivities,
   getMilestones,
   getServices,
@@ -299,4 +300,16 @@ export function usePortalQuotations() {
     realtimeOptions,
   )
   return { quotations: data || [], isLoading, isError: error, mutate }
+}
+
+
+export const workspacePaymentsKey = ["workspacePayments"] as const
+
+export function useWorkspacePayments() {
+  const { data, isLoading, isValidating, error, mutate } = useSWR(
+    workspacePaymentsKey,
+    getWorkspacePayments,
+    realtimeOptions,
+  )
+  return { payments: data ?? [], isLoading, isValidating, isError: error, refresh: () => mutate() }
 }
