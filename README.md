@@ -1,6 +1,6 @@
-# Zocav Agency Management Dashboard
+# ZOS
 
-Internal dashboard and client portal for Zocav, a media production, marketing, and web development agency. Built with Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4, and [Appwrite](https://appwrite.io) as the backend.
+Agency operations and client portal software from Zocav Studios for small marketing, design, and web agencies. Built with Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4, and [Appwrite](https://appwrite.io) as the backend.
 
 ## Modules
 
@@ -12,7 +12,7 @@ Internal dashboard and client portal for Zocav, a media production, marketing, a
 | Financials | `/quotes`, `/invoices`, `/budgets`, `/expenses` |
 | Catalog & content | `/services`, `/case-studies`, `/documents` |
 | Reporting & audit | `/reports`, `/activity` |
-| Account | `/profile`, `/login`, `/signup` |
+| Account and onboarding | `/profile`, `/login`, `/signup`, `/access`, `/invite`, `/organizations/new` |
 | Client portal | `/portal`, `/portal/projects`, `/portal/invoices`, `/portal/quotes` |
 
 ## Architecture
@@ -20,13 +20,13 @@ Internal dashboard and client portal for Zocav, a media production, marketing, a
 ```
 app/                  Route entries (thin server components)
 components/<module>/  Feature UIs ("use client")
-components/ui/        Radix-based design system primitives
+components/ui/        HeroUI v3 design system primitives
 lib/appwrite/         Appwrite clients, schema, server actions, types
 lib/auth/             Authorization guards and sign-up policy
 lib/validations/      Shared Zod schemas + server-side validation helpers
 hooks/                SWR data hooks
 scripts/              Database provisioning and backfill scripts
-proxy.ts              Next.js middleware (session-cookie routing)
+proxy.ts              Next.js Proxy (host and session routing)
 ```
 
 - **No API routes.** All reads and writes go through server actions in `lib/appwrite/data-actions.ts` and `auth-actions.ts`.
@@ -106,4 +106,4 @@ They cover pure modules (`lib/errors.ts`, validation helpers/schemas). Server ac
 
 ## Deployment
 
-Deploys to Vercel. Configure the same environment variables in the project settings (`APPWRITE_API_KEY` must be a server-only env var).
+See the [Appwrite setup guide](APPWRITE_SETUP.md) for provisioning, workspace domains, and staging checks. Configure runtime variables on the hosting provider and keep `APPWRITE_API_KEY` server-side. For large uploads, check the hosting provider’s request limit.

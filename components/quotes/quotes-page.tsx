@@ -1,5 +1,6 @@
 "use client"
 
+import { relationId } from "@/lib/appwrite/activity-project"
 import { PageHeading } from "@/components/ui/page-heading"
 
 import { useState, useTransition } from "react"
@@ -107,7 +108,7 @@ export function QuotesPage() {
 
   const getClientName = (clientId: string | null) => {
     if (!clientId) return "No Client"
-    return clients.find((c) => c.$id === clientId)?.name || "Unknown Client"
+    return clients.find((c) => c.$id === relationId(clientId))?.name || "Unknown Client"
   }
 
   const getProjectName = (projectId: string | null) => {

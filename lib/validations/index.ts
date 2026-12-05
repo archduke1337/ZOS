@@ -107,7 +107,7 @@ export function validateFormData<T extends z.ZodSchema>(
   }
 
   const errors: Record<string, string> = {}
-  result.error.errors.forEach((err) => {
+  result.error.issues.forEach((err) => {
     const key = err.path.join(".")
     if (!errors[key]) errors[key] = err.message
   })

@@ -1,5 +1,6 @@
 "use client"
 
+import { relationId } from "@/lib/appwrite/activity-project"
 import { PageHeading } from "@/components/ui/page-heading"
 
 import { useState, useTransition, useMemo } from "react"
@@ -93,7 +94,7 @@ export function BudgetsPage() {
   function openEdit(b: Budget) {
     setEditingBudget(b)
     setForm({
-      projectId: b.project,
+      projectId: relationId(b.project) ?? "",
       totalAmount: String(b.totalAmount),
       currency: b.currency,
       notes: b.notes || "",

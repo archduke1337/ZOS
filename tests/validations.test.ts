@@ -24,14 +24,13 @@ test("parseInput returns the parsed output", () => {
   assert.equal(parsed.status, "active")
 })
 
-test("assertUpdate ignores null and unknown fields", () => {
-  assert.doesNotThrow(() =>
-    assertUpdate(projectSchema, {
-      clientId: null,
-      actualEndDate: "2026-01-01T00:00:00.000Z",
-      status: "active",
-    }),
-  )
+test("assertUpdate retains explicit clears and drops undeclared fields or defaults", () => {
+  assert.deepEqual(assertUpdate(projectSchema, {
+    clientId: null,
+    actualEndDate: "2026-01-01T00:00:00.000Z",
+    status: "active",
+  }), { clientId: null, status: "active" })
+  assert.deepEqual(assertUpdate(projectSchema, {}), {})
 })
 
 test("assertUpdate validates provided known fields", () => {

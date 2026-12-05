@@ -1,5 +1,8 @@
 # Quick Start: Using Invoice UPI & Logo Features
 
+> Historical design notes. Use the current Invoices screen and the Appwrite setup guide as the reference for supported workflows. Some examples and features below predate the current implementation.
+
+
 ## 1. Payment Method Dropdown
 The payment method field in invoice creation is now a dropdown with these options:
 - **Bank Transfer** (default)

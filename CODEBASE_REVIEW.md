@@ -9,12 +9,12 @@ The review covers application routes, shared UI primitives, feature components, 
 | Homepage | The previous homepage described a broad product through a billing slogan. The revised page identifies the audience and explains client management, delivery, staffing and billing. The primary action follows the deployment’s signup policy. |
 | Login, signup, access, invitations, organization registration | Each screen represents a step in the account lifecycle. Signup creates an account. Organization registration, administrator assignment or an invitation provides workspace access. The invitation survives sign-in and signup navigation. |
 | Workspace navigation and search | The flat sidebar used different desktop and mobile markup. A shared navigation component now groups destinations by responsibility and identifies the current page. Profile is available from the account menu. |
-| Overview, activity and reports | These pages share their hierarchy and use specific descriptions. Financial summaries still need agreed definitions for collections, outstanding balances and recognition dates. |
-| Clients, projects, tasks and milestones | Clients and delivery have separate navigation groups. Check status and assignment changes through keyboard and touch in board workflows. |
+| Overview, activity and reports | These pages share their hierarchy and use specific descriptions. Payment reporting uses recorded amounts and dates. See Financial reporting definitions below. |
+| Clients, projects, tasks and milestones | Clients and delivery have separate navigation groups. Status changes and task reassignment support keyboard and touch. |
 | Team and time logs | Team shows task allocation against a 40-hour weekly capacity. Workspace access and project staffing are separate. Per-person schedules and holidays are absent from the capacity calculation. |
 | Services and case studies | Services include deliverables. Case studies record project outcomes. Both live in the agency group. |
 | Quotes, invoices, budgets and expenses | Staff and portal terminology now align. Check partial payments, cancellations, and retries against staging transactions. Historical UPI notes describe logo, QR and PDF features absent from the current invoice component. |
-| Documents | Workspace buckets use expiring file links. File uploads and metadata writes occur separately, so failed writes can leave files that need reconciliation. |
+| Documents | Workspace buckets use expiring file links. Uploads can retry with the same ID. Interrupted uploads with no document row can still need storage reconciliation. |
 | Client portal | Mobile navigation retains text labels. Queries scope data to the linked client, exclude drafts, and return fields used by the screens. |
 | Assets and components | Removed two unused logo assets and the unused PWA manifest. HeroUI powers buttons, inputs, cards, tables, dialogs, drawers, menus, and selectors. |
 
@@ -42,3 +42,17 @@ Runtime logs emit JSON events for sign-in and recording or deleting payments. Th
 ## Board interactions
 
 Project and task cards offer **Change status** in their action menus. The Team workload view offers **Reassign** for listed tasks, including the option to clear an assignment. These controls use the same server actions as drag and drop. Project-scoped task reads paginate in sort order and use the row ID to break ties.
+
+
+## Release verification
+
+Run lint, the test suite, the production build, and the production dependency audit. In a separate Appwrite project, provision the base database and two workspace slots before testing the following flows.
+
+- Create an organization, sign in at its workspace address, and grant and revoke staff and client access.
+- Use an invitation for a new account and an existing account. Verify an expired, revoked, or already used invitation cannot grant access.
+- Confirm clients see only the records attached to them and can see issued quotes and invoices. Check both workspace addresses.
+- Record partial and full payments, check invoice balance and Reports, and remove a payment. Confirm the invoice, balance, and payment history agree.
+- Upload and download a file in each workspace. Test the real hosting request limit and retry a failed document operation.
+- Review runtime action logs for sign-in and payment failures. Measure error rates after the deployment begins receiving traffic.
+
+Changes to financial or project write permissions require an agreed role policy. Individual capacity targets and holidays need a scheduling policy and supporting data.
