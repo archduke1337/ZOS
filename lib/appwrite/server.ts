@@ -39,18 +39,6 @@ export async function createAdminClient() {
   }
 }
 
-// Client with no credentials, only the project context. Use for operations
-// that act on user-supplied credentials (e.g. creating an email/password
-// session) so the admin API key is not involved.
-export async function createBasicClient(): Promise<Client> {
-  if (!appwriteConfig.endpoint || !appwriteConfig.projectId) {
-    throw new Error(
-      `Appwrite configuration missing. Please check your environment variables: NEXT_PUBLIC_APPWRITE_ENDPOINT and NEXT_PUBLIC_APPWRITE_PROJECT`,
-    )
-  }
-  return new Client().setEndpoint(appwriteConfig.endpoint).setProject(appwriteConfig.projectId)
-}
-
 // Create session client for authenticated user
 export async function createSessionClient() {
   const client = new Client().setEndpoint(appwriteConfig.endpoint).setProject(appwriteConfig.projectId)

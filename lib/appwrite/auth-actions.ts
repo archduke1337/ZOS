@@ -1,9 +1,8 @@
 "use server"
 
-import { Account, ID, Query } from "node-appwrite"
+import { ID, Query } from "node-appwrite"
 import {
   createAdminClient,
-  createBasicClient,
   createSessionClient,
   setSessionCookie,
   deleteSessionCookie,
@@ -47,8 +46,7 @@ export async function signUp(formData: FormData): Promise<AuthResult> {
     const { account } = await createAdminClient()
 
     await account.create(ID.unique(), email, password, name)
-    const sessionAccount = new Account(await createBasicClient())
-    const session = await sessionAccount.createEmailPasswordSession(email, password)
+    const session = await account.createEmailPasswordSession({ email, password })
     await setSessionCookie(session.secret)
 
     return { success: true }
@@ -78,8 +76,8 @@ export async function signIn(formData: FormData): Promise<AuthResult> {
   try {
     await deleteSessionCookie()
 
-    const account = new Account(await createBasicClient())
-    const session = await account.createEmailPasswordSession(email, password)
+    const { account } = await createAdminClient()
+    const session = await account.createEmailPasswordSession({ email, password })
     await setSessionCookie(session.secret)
 
     return { success: true }
