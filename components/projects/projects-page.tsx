@@ -56,9 +56,9 @@ type ProjectStatus = "draft" | "active" | "on_hold" | "completed" | "cancelled"
 const statusColumns: { id: ProjectStatus; title: string; color: string }[] = [
   { id: "draft", title: "Draft", color: "bg-muted" },
   { id: "active", title: "Active", color: "bg-primary" },
-  { id: "on_hold", title: "On Hold", color: "bg-yellow-500" },
-  { id: "completed", title: "Completed", color: "bg-green-500" },
-  { id: "cancelled", title: "Cancelled", color: "bg-red-500" },
+  { id: "on_hold", title: "On Hold", color: "bg-neutral-500" },
+  { id: "completed", title: "Completed", color: "bg-neutral-500" },
+  { id: "cancelled", title: "Cancelled", color: "bg-neutral-500" },
 ]
 
 export function ProjectsPage() {
@@ -477,8 +477,8 @@ export function ProjectsPage() {
                                     project.priority === "urgent" || project.priority === "high"
                                       ? "border-destructive text-destructive"
                                       : project.priority === "medium"
-                                        ? "border-yellow-500 text-yellow-600"
-                                        : "border-green-500 text-green-600"
+                                        ? "border-neutral-500 text-neutral-600"
+                                        : "border-neutral-500 text-neutral-600"
                                   }`}
                                 >
                                   {project.priority?.toUpperCase() || "MEDIUM"}
@@ -545,7 +545,7 @@ export function ProjectsPage() {
                                         task.priority === "high" || task.priority === "urgent"
                                           ? "bg-destructive"
                                           : task.priority === "medium"
-                                            ? "bg-yellow-500"
+                                            ? "bg-neutral-500"
                                             : "bg-muted-foreground"
                                       }`}
                                     />
@@ -632,7 +632,7 @@ export function ProjectsPage() {
                 <div className="flex items-center gap-2">
                   <Badge
                     variant={viewingProject.status === "completed" ? "default" : viewingProject.status === "active" ? "secondary" : "outline"}
-                    className={viewingProject.status === "completed" ? "bg-green-500" : viewingProject.status === "active" ? "bg-primary" : ""}
+                    className={viewingProject.status === "completed" ? "bg-neutral-500" : viewingProject.status === "active" ? "bg-primary" : ""}
                   >
                     {viewingProject.status.replace("_", " ")}
                   </Badge>
@@ -642,8 +642,8 @@ export function ProjectsPage() {
                       viewingProject.priority === "high" || viewingProject.priority === "urgent"
                         ? "border-destructive text-destructive"
                         : viewingProject.priority === "medium"
-                          ? "border-yellow-500 text-yellow-600"
-                          : "border-green-500 text-green-600"
+                          ? "border-neutral-500 text-neutral-600"
+                          : "border-neutral-500 text-neutral-600"
                     }
                   >
                     {viewingProject.priority?.toUpperCase()} Priority

@@ -169,8 +169,8 @@ export function TimeLogsPage() {
       {/* Stats */}
       {selectedTask && (
         <div className="grid grid-cols-3 gap-4">
-          <Card><CardContent className="pt-6"><div className="flex items-center gap-3"><Clock className="h-5 w-5 text-blue-500" /><div><p className="text-2xl font-bold">{formatHours(stats.total)}</p><p className="text-sm text-muted-foreground">Total Logged</p></div></div></CardContent></Card>
-          <Card><CardContent className="pt-6"><div className="flex items-center gap-3"><Timer className="h-5 w-5 text-green-500" /><div><p className="text-2xl font-bold">{formatHours(stats.today)}</p><p className="text-sm text-muted-foreground">Today</p></div></div></CardContent></Card>
+          <Card><CardContent className="pt-6"><div className="flex items-center gap-3"><Clock className="h-5 w-5 text-neutral-500" /><div><p className="text-2xl font-bold">{formatHours(stats.total)}</p><p className="text-sm text-muted-foreground">Total Logged</p></div></div></CardContent></Card>
+          <Card><CardContent className="pt-6"><div className="flex items-center gap-3"><Timer className="h-5 w-5 text-neutral-500" /><div><p className="text-2xl font-bold">{formatHours(stats.today)}</p><p className="text-sm text-muted-foreground">Today</p></div></div></CardContent></Card>
           <Card><CardContent className="pt-6"><div className="flex items-center gap-3"><TrendingUp className="h-5 w-5 text-muted-foreground" /><div><p className="text-2xl font-bold">{stats.entries}</p><p className="text-sm text-muted-foreground">Entries</p></div></div></CardContent></Card>
         </div>
       )}

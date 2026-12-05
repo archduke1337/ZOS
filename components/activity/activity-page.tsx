@@ -44,18 +44,18 @@ const actionIcons: Record<string, React.ReactNode> = {
 
 const targetTypeColors: Record<string, string> = {
   project: "bg-primary/10 text-primary border-primary/20",
-  task: "bg-yellow-500/10 text-yellow-500 border-yellow-500/20",
-  client: "bg-pink-500/10 text-pink-500 border-pink-500/20",
-  quotation: "bg-blue-500/10 text-blue-500 border-blue-500/20",
-  invoice: "bg-indigo-500/10 text-indigo-500 border-indigo-500/20",
-  expense: "bg-green-500/10 text-green-500 border-green-500/20",
-  document: "bg-purple-500/10 text-purple-500 border-purple-500/20",
-  time_log: "bg-orange-500/10 text-orange-500 border-orange-500/20",
-  team: "bg-cyan-500/10 text-cyan-500 border-cyan-500/20",
-  milestone: "bg-teal-500/10 text-teal-500 border-teal-500/20",
-  case_study: "bg-rose-500/10 text-rose-500 border-rose-500/20",
-  budget: "bg-emerald-500/10 text-emerald-500 border-emerald-500/20",
-  service: "bg-violet-500/10 text-violet-500 border-violet-500/20",
+  task: "bg-neutral-500/10 text-neutral-500 border-neutral-500/20",
+  client: "bg-neutral-500/10 text-neutral-500 border-neutral-500/20",
+  quotation: "bg-neutral-500/10 text-neutral-500 border-neutral-500/20",
+  invoice: "bg-neutral-500/10 text-neutral-500 border-neutral-500/20",
+  expense: "bg-neutral-500/10 text-neutral-500 border-neutral-500/20",
+  document: "bg-neutral-500/10 text-neutral-500 border-neutral-500/20",
+  time_log: "bg-neutral-500/10 text-neutral-500 border-neutral-500/20",
+  team: "bg-neutral-500/10 text-neutral-500 border-neutral-500/20",
+  milestone: "bg-neutral-500/10 text-neutral-500 border-neutral-500/20",
+  case_study: "bg-neutral-500/10 text-neutral-500 border-neutral-500/20",
+  budget: "bg-neutral-500/10 text-neutral-500 border-neutral-500/20",
+  service: "bg-neutral-500/10 text-neutral-500 border-neutral-500/20",
 }
 
 export function ActivityPage() {

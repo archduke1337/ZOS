@@ -212,7 +212,7 @@ export function ProfilePage() {
                     Profile Information
                   </CardTitle>
                   {currentTeamMember && (
-                    <Badge variant="outline" className="gap-1 bg-green-500/10 text-green-700 border-green-500/20">
+                    <Badge variant="outline" className="gap-1 bg-neutral-500/10 text-neutral-700 border-neutral-500/20">
                       <CheckCircle2 className="h-3 w-3" />
                       Synced
                     </Badge>

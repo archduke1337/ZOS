@@ -2,7 +2,7 @@
 
 import type React from "react"
 import Link from "next/link"
-import { usePathname, useRouter } from "next/navigation"
+import { usePathname } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { usePortalClient } from "@/hooks/use-data"
 import { signOut } from "@/lib/appwrite/auth-actions"
@@ -23,12 +23,10 @@ const portalNav = [
 
 export function PortalLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
-  const router = useRouter()
   const { client } = usePortalClient()
 
   const handleSignOut = async () => {
     await signOut()
-    router.push("/login")
   }
 
   return (
@@ -37,23 +35,23 @@ export function PortalLayout({ children }: { children: React.ReactNode }) {
       <header className="sticky top-0 z-50 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
         <div className="mx-auto flex h-14 max-w-7xl items-center gap-4 px-4">
           <Link href="/portal" className="font-bold text-lg">
-            Zocav <span className="text-muted-foreground text-sm font-normal">Portal</span>
+            ZOS <span className="text-muted-foreground text-sm font-normal">Portal</span>
           </Link>
 
           <nav className="flex items-center gap-1 ml-6">
             {portalNav.map((item) => {
               const isActive = pathname === item.href || (item.href !== "/portal" && pathname.startsWith(item.href))
               return (
-                <Link key={item.href} href={item.href}>
-                  <Button
+                <Button asChild key={item.href}
                     variant={isActive ? "secondary" : "ghost"}
                     size="sm"
                     className="gap-2"
                   >
+                    <Link href={item.href} aria-label={item.name} aria-current={isActive ? "page" : undefined}>
                     <item.icon className="h-4 w-4" />
                     <span className="hidden sm:inline">{item.name}</span>
+                    </Link>
                   </Button>
-                </Link>
               )
             })}
           </nav>
@@ -64,7 +62,7 @@ export function PortalLayout({ children }: { children: React.ReactNode }) {
                 {client.name}
               </span>
             )}
-            <Button variant="ghost" size="sm" onClick={handleSignOut}>
+            <Button variant="ghost" size="sm" aria-label="Sign out" onClick={handleSignOut}>
               <LogOut className="h-4 w-4" />
             </Button>
           </div>

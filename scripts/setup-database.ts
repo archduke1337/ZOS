@@ -13,8 +13,6 @@ import {
   Client,
   TablesDB,
   ID,
-  Permission,
-  Role,
   ColumnStatus,
   TablesDBIndexType,
   OrderBy,
@@ -491,8 +489,7 @@ async function seedDefaultData() {
     try {
       // Check if role already exists by listing and filtering
       const existing = await databases.listRows(
-        DATABASE_ID!,
-        collectionId("roles")
+        { databaseId: DATABASE_ID!, tableId: collectionId("roles") }
       );
       const exists = existing.rows.some(
         (doc) => (doc as { name?: string }).name === role.name
@@ -503,10 +500,7 @@ async function seedDefaultData() {
       }
 
       await databases.createRow(
-        DATABASE_ID!,
-        collectionId("roles"),
-        ID.unique(),
-        role
+        { databaseId: DATABASE_ID!, tableId: collectionId("roles"), rowId: ID.unique(), data: role }
       );
       logSuccess(`Role: ${role.name}`);
     } catch (e) {
@@ -523,18 +517,18 @@ async function bootstrapAdmin() {
   }
 
   const databaseId = DATABASE_ID!;
-  const roles = await databases.listRows(databaseId, collectionId("roles"), [
+  const roles = await databases.listRows({ databaseId, tableId: collectionId("roles"), queries: [
     Query.equal("name", ["admin", "super_admin"]),
-  ]);
+  ] });
   const superAdmin = roles.rows.find((role) => role.name === "super_admin");
   if (!superAdmin) failSetup("The super_admin role could not be found after seeding.");
 
   const tableId = collectionId("user_roles");
-  const existing = await databases.listRows(databaseId, tableId, [
+  const existing = await databases.listRows({ databaseId, tableId, queries: [
     Query.equal("userId", BOOTSTRAP_ADMIN_USER_ID),
     Query.select(["*", "role.*"]),
     Query.limit(1),
-  ]);
+  ] });
   const assignment = existing.rows[0];
   if (assignment) {
     const roleId = typeof assignment.role === "string" ? assignment.role : assignment.role?.$id;
@@ -545,17 +539,17 @@ async function bootstrapAdmin() {
     return;
   }
 
-  const administrators = await databases.listRows(databaseId, tableId, [
+  const administrators = await databases.listRows({ databaseId, tableId, queries: [
     Query.equal("role", roles.rows.map((role) => role.$id)),
     Query.limit(1),
-  ]);
+  ] });
   if (administrators.rows.length > 0) failSetup("An administrator already exists. Use the existing administrator to assign additional roles.");
 
   await users.get({ userId: BOOTSTRAP_ADMIN_USER_ID });
-  await databases.createRow(databaseId, tableId, "bootstrap-admin", {
+  await databases.createRow({ databaseId, tableId, rowId: "bootstrap-admin", data: {
     userId: BOOTSTRAP_ADMIN_USER_ID,
     role: superAdmin.$id,
-  });
+  } });
   logSuccess("First administrator assigned");
 }
 
@@ -596,17 +590,16 @@ async function ensureBuckets() {
       await storage.createBucket({
         bucketId: bucket.id,
         name: bucket.name,
-        permissions: [
-          Permission.read(Role.users()),
-          Permission.write(Role.users()),
-        ],
+        permissions: [],
+        fileSecurity: false,
         maximumFileSize: bucket.maxFileSize,
         enabled: true,
       });
       logSuccess(`Bucket: ${bucket.name}`);
     } catch (e) {
       if (errorCode(e) === 409) {
-        logSkip(`Bucket: ${bucket.name}`);
+        await storage.updateBucket({ bucketId: bucket.id, name: bucket.name, permissions: [], fileSecurity: false });
+        logSuccess(`Secured bucket: ${bucket.name}`);
       } else {
         if (errorCode(e) === 401 || errorCode(e) === 403) throw e;
         failSetup(`Bucket ${bucket.name}: ${errorMessage(e)}`);

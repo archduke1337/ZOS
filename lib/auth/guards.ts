@@ -40,10 +40,10 @@ async function resolveRoleName(
   databases: Awaited<ReturnType<typeof createAdminClient>>["databases"],
   userId: string,
 ): Promise<string | null> {
-  const userRoles = await databases.listRows(DB, C.userRoles, [
+  const userRoles = await databases.listRows({ databaseId: DB, tableId: C.userRoles, queries: [
     Query.equal("userId", userId),
     Query.limit(1),
-  ])
+  ] })
 
   const link = userRoles.rows[0] as unknown as { role?: unknown } | undefined
   if (!link) return null
@@ -54,7 +54,7 @@ async function resolveRoleName(
     return typeof name === "string" ? name : null
   }
   if (typeof role === "string" && role) {
-    const document = await databases.getRow(DB, C.roles, role)
+    const document = await databases.getRow({ databaseId: DB, tableId: C.roles, rowId: role })
     const name = (document as { name?: unknown }).name
     return typeof name === "string" ? name : null
   }
@@ -69,10 +69,10 @@ const getStaffContext = cache(async (): Promise<StaffContext> => {
   let portalLinked: boolean
   try {
     roleName = await resolveRoleName(databases, user.$id)
-    const links = await databases.listRows(DB, C.clientUsers, [
+    const links = await databases.listRows({ databaseId: DB, tableId: C.clientUsers, queries: [
       Query.equal("userId", user.$id),
       Query.limit(1),
-    ])
+    ] })
     portalLinked = links.rows.length > 0
   } catch (error) {
     console.error("[auth] unable to resolve access", error)
@@ -104,3 +104,26 @@ export async function createStaffClient() {
   await requireStaff()
   return createAdminClient()
 }
+
+export const isWorkspaceAdmin = cache(async () => {
+  const { roleName } = await getStaffContext()
+  return !!roleName && ADMIN_ROLES.has(roleName)
+})
+
+export async function requireAdmin() {
+  if (!(await isWorkspaceAdmin())) throw new AppError("forbidden")
+}
+
+export const workspaceDestination = cache(async () => {
+  const user = await getLoggedInUser()
+  if (!user) return "/login"
+  try {
+    await requireStaff()
+    return "/dashboard"
+  } catch (error) {
+    if (!(error instanceof AppError) || error.code !== "forbidden") throw error
+  }
+  const { databases } = await createAdminClient()
+  const links = await databases.listRows({ databaseId: DB, tableId: C.clientUsers, queries: [Query.equal("userId", user.$id), Query.limit(1)] })
+  return links.rows.length ? "/portal" : "/access"
+})

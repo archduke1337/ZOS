@@ -43,10 +43,10 @@ type QuotationStatusType = "draft" | "sent" | "accepted" | "rejected" | "expired
 
 const statusColumns: { id: QuotationStatusType; title: string; color: string }[] = [
   { id: "draft", title: "Draft", color: "bg-muted" },
-  { id: "sent", title: "Sent", color: "bg-blue-500" },
-  { id: "accepted", title: "Accepted", color: "bg-green-500" },
+  { id: "sent", title: "Sent", color: "bg-neutral-500" },
+  { id: "accepted", title: "Accepted", color: "bg-neutral-500" },
   { id: "rejected", title: "Rejected", color: "bg-destructive" },
-  { id: "expired", title: "Expired", color: "bg-yellow-500" },
+  { id: "expired", title: "Expired", color: "bg-neutral-500" },
 ]
 
 interface LineItem {
@@ -457,7 +457,7 @@ export function QuotesPage() {
                       return (
                         <Card
                           key={quotation.$id}
-                          className={expiringSoon && quotation.status === "sent" ? "border-yellow-500/50" : ""}
+                          className={expiringSoon && quotation.status === "sent" ? "border-neutral-500/50" : ""}
                         >
                           <CardContent className="p-4">
                             <div className="flex items-start justify-between mb-2">
@@ -530,7 +530,7 @@ export function QuotesPage() {
                               </span>
                               {quotation.status === "sent" && daysLeft !== null && (
                                 <div
-                                  className={`flex items-center gap-1 text-xs ${daysLeft <= 7 ? "text-yellow-500" : "text-muted-foreground"}`}
+                                  className={`flex items-center gap-1 text-xs ${daysLeft <= 7 ? "text-neutral-500" : "text-muted-foreground"}`}
                                 >
                                   {daysLeft <= 7 && <AlertTriangle className="h-3 w-3" />}
                                   {daysLeft > 0 ? `${daysLeft}d left` : "Expired"}
@@ -563,9 +563,9 @@ export function QuotesPage() {
 
           {/* Expiring Soon Alert */}
           {quotations.filter((q) => q.status === "sent" && getDaysUntilExpiry(q.validUntil) !== null && (getDaysUntilExpiry(q.validUntil) || 0) <= 7 && (getDaysUntilExpiry(q.validUntil) || 0) > 0).length > 0 && (
-            <Card className="border-yellow-500/50 bg-yellow-500/5">
+            <Card className="border-neutral-500/50 bg-neutral-500/5">
               <CardHeader className="pb-2">
-                <CardTitle className="text-base flex items-center gap-2 text-yellow-500">
+                <CardTitle className="text-base flex items-center gap-2 text-neutral-500">
                   <AlertTriangle className="h-4 w-4" />
                   Expiring Soon
                 </CardTitle>
@@ -598,11 +598,11 @@ export function QuotesPage() {
                     variant={viewingQuotation.status === "accepted" ? "default" : "outline"}
                     className={
                       viewingQuotation.status === "accepted"
-                        ? "bg-green-500"
+                        ? "bg-neutral-500"
                         : viewingQuotation.status === "rejected"
                           ? "bg-destructive text-white"
                           : viewingQuotation.status === "sent"
-                            ? "bg-blue-500 text-white"
+                            ? "bg-neutral-500 text-white"
                             : ""
                     }
                   >

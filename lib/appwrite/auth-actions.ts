@@ -45,7 +45,7 @@ export async function signUp(formData: FormData): Promise<AuthResult> {
   try {
     const { account } = await createAdminClient()
 
-    await account.create(ID.unique(), email, password, name)
+    await account.create({ userId: ID.unique(), email: parsed.data.email, password: parsed.data.password, name: parsed.data.name })
     const session = await account.createEmailPasswordSession({ email, password })
     await setSessionCookie(session.secret)
 
@@ -98,7 +98,7 @@ export async function signIn(formData: FormData): Promise<AuthResult> {
 export async function signOut(): Promise<void> {
   try {
     const { account } = await createSessionClient()
-    await account.deleteSession("current")
+    await account.deleteSession({ sessionId: "current" })
   } catch {
     // Session might already be invalid
   }
@@ -123,10 +123,10 @@ export async function getCurrentUser(): Promise<{
     const { databases } = await createAdminClient()
 
     // Fetch user role
-    const userRoles = await databases.listRows(DB, C.userRoles, [
+    const userRoles = await databases.listRows({ databaseId: DB, tableId: C.userRoles, queries: [
       Query.equal("userId", user.$id),
       Query.limit(1),
-    ])
+    ] })
 
     let role: Role | null = null
     if (userRoles.rows.length > 0) {
@@ -135,7 +135,7 @@ export async function getCurrentUser(): Promise<{
         role = ur.role as unknown as Role
       } else {
         try {
-          role = (await databases.getRow(DB, C.roles, ur.role)) as unknown as Role
+          role = (await databases.getRow({ databaseId: DB, tableId: C.roles, rowId: ur.role })) as unknown as Role
         } catch {
           // Role document may not exist
         }
@@ -161,12 +161,12 @@ export async function getCurrentUser(): Promise<{
 /** Wrapper used by AuthProvider – returns raw Appwrite user for client-side context */
 export async function getCurrentUserAction(): Promise<{
   success: boolean
-  user: Awaited<ReturnType<typeof getLoggedInUser>>
+  user: { $id: string; name: string; email: string } | null
 }> {
   try {
     const user = await getLoggedInUser()
     if (!user) return { success: false, user: null }
-    return { success: true, user }
+    return { success: true, user: { $id: user.$id, name: user.name, email: user.email } }
   } catch {
     return { success: false, user: null }
   }
@@ -186,7 +186,7 @@ export async function updateProfile(formData: FormData): Promise<AuthResult> {
     }
 
     const { account } = await createSessionClient()
-    await account.updateName(name)
+    await account.updateName({ name })
 
     return { success: true }
   } catch (error: unknown) {
@@ -199,13 +199,13 @@ export async function updatePassword(formData: FormData): Promise<AuthResult> {
   const currentPassword = formData.get("currentPassword") as string
   const newPassword = formData.get("newPassword") as string
 
-  if (newPassword.length < 8) {
+  if (typeof newPassword !== "string" || typeof currentPassword !== "string" || newPassword.length < 8) {
     return { success: false, error: "New password must be at least 8 characters" }
   }
 
   try {
     const { account } = await createSessionClient()
-    await account.updatePassword(newPassword, currentPassword)
+    await account.updatePassword({ password: newPassword, oldPassword: currentPassword })
     return { success: true }
   } catch (error: unknown) {
     const err = error as { code?: number }

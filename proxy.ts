@@ -23,14 +23,11 @@ const protectedRoutes = [
   "/portal",
 ]
 
-// Routes that should redirect to dashboard if authenticated
-const authRoutes = ["/login", "/signup"]
-
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl
 
   // Get session cookie (check both possible names)
-  const sessionCookie = request.cookies.get("appwrite-session") || request.cookies.get("zocav-session")
+  const sessionCookie = request.cookies.get("zocav-session")
   const isAuthenticated = !!sessionCookie?.value
 
   // Allow home page for everyone
@@ -47,13 +44,6 @@ export function proxy(request: NextRequest) {
     const loginUrl = new URL("/login", request.url)
     loginUrl.searchParams.set("redirect", pathname)
     return NextResponse.redirect(loginUrl)
-  }
-
-  // Redirect authenticated users away from auth pages
-  const isAuthRoute = authRoutes.some((route) => pathname === route)
-
-  if (isAuthRoute && isAuthenticated) {
-    return NextResponse.redirect(new URL("/dashboard", request.url))
   }
 
   return NextResponse.next()

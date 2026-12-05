@@ -147,9 +147,7 @@ async function main(): Promise<void> {
     if (cursor) queries.push(Query.cursorAfter(cursor));
 
     const page = await databases.listRows(
-      DATABASE_ID!,
-      ACTIVITIES_COLLECTION,
-      queries,
+      { databaseId: DATABASE_ID!, tableId: ACTIVITIES_COLLECTION, queries },
     );
     const documents = page.rows as unknown as ActivityDocument[];
     if (documents.length === 0) break;
@@ -185,10 +183,7 @@ async function main(): Promise<void> {
 
       try {
         await databases.updateRow(
-          DATABASE_ID!,
-          ACTIVITIES_COLLECTION,
-          document.$id,
-          { projectId },
+          { databaseId: DATABASE_ID!, tableId: ACTIVITIES_COLLECTION, rowId: document.$id, data: { projectId } },
         );
         resolved += 1;
       } catch (error) {

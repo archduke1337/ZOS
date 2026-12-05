@@ -96,7 +96,7 @@ export function Header() {
         )}
         {isOnline && (
           <Badge variant="secondary" className="gap-1 hidden sm:flex">
-            <Wifi className="h-3 w-3 text-green-500" />
+            <Wifi className="h-3 w-3 text-neutral-500" />
             Online
           </Badge>
         )}
@@ -120,8 +120,8 @@ export function Header() {
               activities.slice(0, 5).map((activity) => (
                 <DropdownMenuItem key={activity.$id} className="flex flex-col items-start gap-1 py-3 cursor-default">
                   <div className="flex items-center gap-2">
-                    {activity.action === "updated" && <RefreshCw className="h-3 w-3 text-blue-500" />}
-                    {activity.action === "status_changed" && <CheckCircle2 className="h-3 w-3 text-green-500" />}
+                    {activity.action === "updated" && <RefreshCw className="h-3 w-3 text-neutral-500" />}
+                    {activity.action === "status_changed" && <CheckCircle2 className="h-3 w-3 text-neutral-500" />}
                     <p className="text-sm font-medium">{activity.action}: {activity.target}</p>
                   </div>
                   <p className="text-xs text-muted-foreground">

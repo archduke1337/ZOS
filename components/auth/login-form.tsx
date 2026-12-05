@@ -4,8 +4,6 @@ import { useState } from "react"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import Link from "next/link"
-import Image from "next/image"
-import { useRouter } from "next/navigation"
 import { signIn } from "@/lib/appwrite/auth-actions"
 import { loginSchema, type LoginInput } from "@/lib/validations/auth"
 import { Button } from "@/components/ui/button"
@@ -16,7 +14,6 @@ import { Loader2, AlertTriangle } from "lucide-react"
 import { appwriteConfig } from "@/lib/appwrite/config"
 
 export function LoginForm() {
-  const router = useRouter()
   const [error, setError] = useState<string | null>(null)
   const [configError] = useState<string | null>(() => {
     if (!appwriteConfig.endpoint || !appwriteConfig.projectId) {
@@ -43,7 +40,7 @@ export function LoginForm() {
     const result = await signIn(formData)
 
     if (result.success) {
-      router.push("/dashboard")
+      window.location.replace("/access")
     } else {
       setError(result.error || "Failed to sign in")
     }
@@ -52,19 +49,16 @@ export function LoginForm() {
   return (
     <Card className="w-full max-w-md border-border/50 bg-card/50 backdrop-blur">
       <CardHeader className="space-y-1 text-center">
-        <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center">
-          <Image src="/logo.png" alt="Zocav" width={48} height={48} className="h-12 w-12" />
-        </div>
         <CardTitle className="text-2xl font-bold">Welcome back</CardTitle>
         <CardDescription>Sign in to your Zocav account</CardDescription>
       </CardHeader>
       <CardContent>
         {configError && (
-          <div className="mb-4 rounded-lg border border-yellow-500/50 bg-yellow-500/10 p-4 text-sm">
+          <div className="mb-4 rounded-lg border border-neutral-500/50 bg-neutral-500/10 p-4 text-sm">
             <div className="flex items-start gap-2">
-              <AlertTriangle className="h-5 w-5 text-yellow-500 shrink-0 mt-0.5" />
+              <AlertTriangle className="h-5 w-5 text-neutral-500 shrink-0 mt-0.5" />
               <div>
-                <p className="font-medium text-yellow-500">Configuration Required</p>
+                <p className="font-medium text-neutral-500">Configuration Required</p>
                 <p className="text-muted-foreground mt-1">{configError}</p>
               </div>
             </div>

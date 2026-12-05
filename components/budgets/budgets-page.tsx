@@ -340,14 +340,14 @@ export function BudgetsPage() {
                   {/* Stats row */}
                   <div className="grid grid-cols-2 gap-3">
                     <div className="flex items-center gap-2 p-3 rounded-lg border">
-                      <CheckCircle2 className="h-4 w-4 text-green-500" />
+                      <CheckCircle2 className="h-4 w-4 text-neutral-500" />
                       <div>
                         <p className="text-sm font-medium">{formatCurrency(stats.paid, selectedBudget.currency)}</p>
                         <p className="text-xs text-muted-foreground">Paid</p>
                       </div>
                     </div>
                     <div className="flex items-center gap-2 p-3 rounded-lg border">
-                      <Clock className="h-4 w-4 text-yellow-500" />
+                      <Clock className="h-4 w-4 text-neutral-500" />
                       <div>
                         <p className="text-sm font-medium">{formatCurrency(stats.pending, selectedBudget.currency)}</p>
                         <p className="text-xs text-muted-foreground">Pending</p>

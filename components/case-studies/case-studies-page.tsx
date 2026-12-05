@@ -178,8 +178,8 @@ export function CaseStudiesPage() {
 
       {/* Stats */}
       <div className="grid grid-cols-3 gap-4">
-        <Card><CardContent className="pt-6"><div className="flex items-center gap-3"><BookOpen className="h-5 w-5 text-blue-500" /><div><p className="text-2xl font-bold">{stats.total}</p><p className="text-sm text-muted-foreground">Total</p></div></div></CardContent></Card>
-        <Card><CardContent className="pt-6"><div className="flex items-center gap-3"><Globe className="h-5 w-5 text-green-500" /><div><p className="text-2xl font-bold">{stats.published}</p><p className="text-sm text-muted-foreground">Published</p></div></div></CardContent></Card>
+        <Card><CardContent className="pt-6"><div className="flex items-center gap-3"><BookOpen className="h-5 w-5 text-neutral-500" /><div><p className="text-2xl font-bold">{stats.total}</p><p className="text-sm text-muted-foreground">Total</p></div></div></CardContent></Card>
+        <Card><CardContent className="pt-6"><div className="flex items-center gap-3"><Globe className="h-5 w-5 text-neutral-500" /><div><p className="text-2xl font-bold">{stats.published}</p><p className="text-sm text-muted-foreground">Published</p></div></div></CardContent></Card>
         <Card><CardContent className="pt-6"><div className="flex items-center gap-3"><Pencil className="h-5 w-5 text-muted-foreground" /><div><p className="text-2xl font-bold">{stats.draft}</p><p className="text-sm text-muted-foreground">Drafts</p></div></div></CardContent></Card>
       </div>
 

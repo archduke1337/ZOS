@@ -7,8 +7,7 @@ import { timingSafeEqual } from "node:crypto"
  *
  * Mode is controlled by `SIGNUP_MODE`:
  * - `invite` (default, fail closed): requires `SIGNUP_INVITE_CODE`.
- * - `open`: public self-serve sign-up. Only appropriate once data is
- *   tenant-scoped; every new account currently gets staff-level access.
+ * - `open`: public account creation. An administrator must grant workspace access.
  * - `closed`: no new accounts; administrators provision users out of band.
  *
  * When invite mode is active but no code is configured, sign-up is refused
