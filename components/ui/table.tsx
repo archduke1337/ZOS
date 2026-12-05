@@ -1,104 +1,123 @@
-'use client'
+"use client"
 
-import * as React from 'react'
+import * as React from "react"
+import { Table as HeroTable } from "@heroui/react"
 
-import { cn } from '@/lib/utils'
+import { cn } from "@/lib/utils"
 
-function Table({ className, ...props }: React.ComponentProps<'table'>) {
+const TableSectionContext = React.createContext<"header" | "body" | null>(null)
+
+function Table({
+  className,
+  children,
+  ...props
+}: React.ComponentProps<typeof HeroTable.Content>) {
   return (
-    <div
-      data-slot="table-container"
-      className="relative w-full overflow-x-auto"
-    >
-      <table
-        data-slot="table"
-        className={cn('w-full caption-bottom text-sm', className)}
-        {...props}
-      />
-    </div>
+    <HeroTable data-slot="table" className={cn("w-full", className)}>
+      <HeroTable.ScrollContainer>
+        <HeroTable.Content {...props}>{children}</HeroTable.Content>
+      </HeroTable.ScrollContainer>
+    </HeroTable>
   )
 }
 
-function TableHeader({ className, ...props }: React.ComponentProps<'thead'>) {
+function TableHeader({
+  className,
+  children,
+  ...props
+}: React.ComponentProps<typeof HeroTable.Header>) {
   return (
-    <thead
+    <HeroTable.Header
       data-slot="table-header"
-      className={cn('[&_tr]:border-b', className)}
+      className={cn(className)}
       {...props}
-    />
+    >
+      <TableSectionContext.Provider value="header">
+        {children as React.ReactNode}
+      </TableSectionContext.Provider>
+    </HeroTable.Header>
   )
 }
 
-function TableBody({ className, ...props }: React.ComponentProps<'tbody'>) {
+function TableBody({
+  className,
+  children,
+  ...props
+}: React.ComponentProps<typeof HeroTable.Body>) {
   return (
-    <tbody
-      data-slot="table-body"
-      className={cn('[&_tr:last-child]:border-0', className)}
-      {...props}
-    />
+    <HeroTable.Body data-slot="table-body" className={cn(className)} {...props}>
+      <TableSectionContext.Provider value="body">
+        {children as React.ReactNode}
+      </TableSectionContext.Provider>
+    </HeroTable.Body>
   )
 }
 
-function TableFooter({ className, ...props }: React.ComponentProps<'tfoot'>) {
+function TableFooter({
+  className,
+  ...props
+}: React.ComponentProps<typeof HeroTable.Footer>) {
   return (
-    <tfoot
+    <HeroTable.Footer
       data-slot="table-footer"
-      className={cn(
-        'bg-muted/50 border-t font-medium [&>tr]:last:border-b-0',
-        className,
-      )}
+      className={cn(className)}
       {...props}
     />
   )
 }
 
-function TableRow({ className, ...props }: React.ComponentProps<'tr'>) {
+function TableRow({
+  className,
+  children,
+  ...props
+}: React.ComponentProps<typeof HeroTable.Row>) {
+  const section = React.useContext(TableSectionContext)
+
+  if (section === "header") {
+    return <>{children}</>
+  }
+
   return (
-    <tr
-      data-slot="table-row"
-      className={cn(
-        'hover:bg-muted/50 data-[state=selected]:bg-muted border-b transition-colors',
-        className,
-      )}
-      {...props}
-    />
+    <HeroTable.Row data-slot="table-row" className={cn(className)} {...props}>
+      {children}
+    </HeroTable.Row>
   )
 }
 
-function TableHead({ className, ...props }: React.ComponentProps<'th'>) {
+function TableHead({
+  className,
+  id,
+  ...props
+}: React.ComponentProps<typeof HeroTable.Column>) {
+  const generatedId = React.useId()
+
   return (
-    <th
+    <HeroTable.Column
       data-slot="table-head"
-      className={cn(
-        'text-foreground h-10 px-2 text-left align-middle font-medium whitespace-nowrap [&:has([role=checkbox])]:pr-0 [&>[role=checkbox]]:translate-y-[2px]',
-        className,
-      )}
+      id={id ?? generatedId}
+      className={cn(className)}
       {...props}
     />
   )
 }
 
-function TableCell({ className, ...props }: React.ComponentProps<'td'>) {
+function TableCell({
+  className,
+  ...props
+}: React.ComponentProps<typeof HeroTable.Cell>) {
   return (
-    <td
-      data-slot="table-cell"
-      className={cn(
-        'p-2 align-middle whitespace-nowrap [&:has([role=checkbox])]:pr-0 [&>[role=checkbox]]:translate-y-[2px]',
-        className,
-      )}
-      {...props}
-    />
+    <HeroTable.Cell data-slot="table-cell" className={cn(className)} {...props} />
   )
 }
 
 function TableCaption({
   className,
   ...props
-}: React.ComponentProps<'caption'>) {
+}: React.ComponentProps<"caption">) {
   return (
     <caption
       data-slot="table-caption"
-      className={cn('text-muted-foreground mt-4 text-sm', className)}
+      className={cn("text-muted-foreground mt-4 text-sm", className)}
       {...props}
     />
   )

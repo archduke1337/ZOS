@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "@heroui/styles";
 @import "tw-animate-css";
 @import "lenis/dist/lenis.css";
 
@@ -48,7 +49,7 @@ html.lenis body {
   --primary-foreground: oklch(1 0 0);
   --secondary: oklch(0.95 0.01 270);
   --secondary-foreground: oklch(0.25 0.02 270);
-  --muted: oklch(0.95 0.005 270);
+  --muted-bg: oklch(0.95 0.005 270);
   --muted-foreground: oklch(0.5 0.02 270);
   --accent: oklch(0.55 0.25 285);
   --accent-foreground: oklch(1 0 0);
@@ -88,7 +89,7 @@ html.lenis body {
   --primary-foreground: oklch(1 0 0);
   --secondary: oklch(0.22 0.02 270);
   --secondary-foreground: oklch(0.95 0.01 270);
-  --muted: oklch(0.22 0.02 270);
+  --muted-bg: oklch(0.22 0.02 270);
   --muted-foreground: oklch(0.65 0.02 270);
   --accent: oklch(0.65 0.25 285);
   --accent-foreground: oklch(1 0 0);
@@ -129,7 +130,7 @@ html.lenis body {
   --color-primary-foreground: var(--primary-foreground);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
-  --color-muted: var(--muted);
+  --color-muted: var(--muted-bg);
   --color-muted-foreground: var(--muted-foreground);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
@@ -168,4 +169,25 @@ html.lenis body {
   body {
     @apply bg-background text-foreground;
   }
+}
+
+/* Bridge HeroUI semantic tokens to the existing Zocav palette */
+:root {
+  --surface: var(--card);
+  --surface-foreground: var(--card-foreground);
+  --overlay: var(--popover);
+  --overlay-foreground: var(--popover-foreground);
+  --muted: var(--muted-foreground);
+  --danger: var(--destructive);
+  --danger-foreground: var(--destructive-foreground);
+  --default: var(--secondary);
+  --default-foreground: var(--secondary-foreground);
+  --field-background: var(--card);
+  --field-foreground: var(--foreground);
+  --field-placeholder: var(--muted-foreground);
+  --separator: var(--border);
+  --focus: var(--ring);
+  --link: var(--primary);
+  --accent: var(--primary);
+  --accent-foreground: var(--primary-foreground);
 }

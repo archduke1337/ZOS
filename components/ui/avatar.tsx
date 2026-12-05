@@ -1,34 +1,27 @@
-'use client'
+"use client"
 
-import * as React from 'react'
-import * as AvatarPrimitive from '@radix-ui/react-avatar'
+import * as React from "react"
+import { Avatar as HeroAvatar } from "@heroui/react"
 
-import { cn } from '@/lib/utils'
+import { cn } from "@/lib/utils"
 
 function Avatar({
   className,
   ...props
-}: React.ComponentProps<typeof AvatarPrimitive.Root>) {
+}: React.ComponentProps<typeof HeroAvatar>) {
   return (
-    <AvatarPrimitive.Root
-      data-slot="avatar"
-      className={cn(
-        'relative flex size-8 shrink-0 overflow-hidden rounded-full',
-        className,
-      )}
-      {...props}
-    />
+    <HeroAvatar data-slot="avatar" className={cn(className)} {...props} />
   )
 }
 
 function AvatarImage({
   className,
   ...props
-}: React.ComponentProps<typeof AvatarPrimitive.Image>) {
+}: React.ComponentProps<typeof HeroAvatar.Image>) {
   return (
-    <AvatarPrimitive.Image
+    <HeroAvatar.Image
       data-slot="avatar-image"
-      className={cn('aspect-square size-full', className)}
+      className={cn("aspect-square size-full", className)}
       {...props}
     />
   )
@@ -37,14 +30,11 @@ function AvatarImage({
 function AvatarFallback({
   className,
   ...props
-}: React.ComponentProps<typeof AvatarPrimitive.Fallback>) {
+}: React.ComponentProps<typeof HeroAvatar.Fallback>) {
   return (
-    <AvatarPrimitive.Fallback
+    <HeroAvatar.Fallback
       data-slot="avatar-fallback"
-      className={cn(
-        'bg-muted flex size-full items-center justify-center rounded-full',
-        className,
-      )}
+      className={cn("flex size-full items-center justify-center", className)}
       {...props}
     />
   )

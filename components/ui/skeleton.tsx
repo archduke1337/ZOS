@@ -1,10 +1,18 @@
-import { cn } from '@/lib/utils'
+"use client"
 
-function Skeleton({ className, ...props }: React.ComponentProps<'div'>) {
+import * as React from "react"
+import { Skeleton as HeroSkeleton } from "@heroui/react"
+
+import { cn } from "@/lib/utils"
+
+function Skeleton({
+  className,
+  ...props
+}: React.ComponentProps<typeof HeroSkeleton>) {
   return (
-    <div
+    <HeroSkeleton
       data-slot="skeleton"
-      className={cn('bg-accent animate-pulse rounded-md', className)}
+      className={cn("rounded-md", className)}
       {...props}
     />
   )
