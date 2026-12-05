@@ -5,6 +5,11 @@ import { Modal } from "@heroui/react"
 
 import { cn } from "@/lib/utils"
 
+const DialogStateContext = React.createContext<{
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
+}>({})
+
 function Dialog({
   open,
   onOpenChange,
@@ -14,12 +19,9 @@ function Dialog({
   onOpenChange?: (open: boolean) => void
 }) {
   return (
-    <Modal
-      data-slot="dialog"
-      isOpen={open}
-      onOpenChange={onOpenChange}
-      {...props}
-    />
+    <DialogStateContext.Provider value={{ open, onOpenChange }}>
+      <Modal data-slot="dialog" isOpen={open} onOpenChange={onOpenChange} {...props} />
+    </DialogStateContext.Provider>
   )
 }
 
@@ -70,8 +72,9 @@ function DialogContent({
 }: React.ComponentProps<typeof Modal.Dialog> & {
   showCloseButton?: boolean
 }) {
+  const { open, onOpenChange } = React.useContext(DialogStateContext)
   return (
-    <Modal.Backdrop data-slot="dialog-portal" data-lenis-prevent>
+    <Modal.Backdrop isOpen={open} onOpenChange={onOpenChange} data-slot="dialog-portal" data-lenis-prevent>
       <Modal.Container className={cn("sm:max-w-lg", className)}>
         <Modal.Dialog data-slot="dialog-content" {...props}>
           {children as React.ReactNode}

@@ -56,7 +56,7 @@ export function PortalQuotes() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Quote #</TableHead>
+                  <TableHead isRowHeader>Quote #</TableHead>
                   <TableHead>Valid Until</TableHead>
                   <TableHead className="text-right">Total</TableHead>
                   <TableHead>Status</TableHead>

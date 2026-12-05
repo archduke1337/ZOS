@@ -266,7 +266,7 @@ export function BudgetsPage() {
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead>Amount</TableHead>
+                      <TableHead isRowHeader>Amount</TableHead>
                       <TableHead>Currency</TableHead>
                       <TableHead>Notes</TableHead>
                       <TableHead className="w-12"></TableHead>

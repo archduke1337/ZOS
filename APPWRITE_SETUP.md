@@ -284,3 +284,9 @@ Run `npm run setup-db` and apply the same schema update to each organization wit
 On Team, create an invitation using the recipient's email and choose staff or a client portal. Copy the link and deliver it to that recipient. Invitees can create an account when signups are enabled or sign in with their existing account. The link expires in seven days and can be revoked from Team before acceptance. Assign administrators under Workspace access.
 
 Staging checks should cover administrator creation and revocation, acceptance by new and existing accounts, recipient mismatch, expiration, repeated acceptance, and rejection on another workspace host.
+
+### Reviewing and removing access
+
+Administrators can review staff accounts and client portal links under **Team → Current access**. Removing access is local to that workspace. The account, previous activity, and project records remain available to the administrators who manage them.
+
+Workspace owners can assign administrator access and manage other administrators. Administrators can manage staff members and client portal links. To change a workspace owner, use the deployment’s owner provisioning process. Staging checks should cover administration by both roles and access on a new request after removal.

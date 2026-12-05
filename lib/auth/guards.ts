@@ -112,7 +112,9 @@ export const isWorkspaceAdmin = cache(async () => {
 })
 
 export async function requireAdmin() {
-  if (!(await isWorkspaceAdmin())) throw new AppError("forbidden")
+  const { user, roleName } = await getStaffContext()
+  if (!roleName || !ADMIN_ROLES.has(roleName)) throw new AppError("forbidden")
+  return { user, roleName }
 }
 
 export const workspaceDestination = cache(async () => {

@@ -1,5 +1,7 @@
 "use server"
 
+import { z } from "zod"
+import { canChangeStaffAccess } from "@/lib/auth/access-policy"
 import { ID, Query } from "node-appwrite"
 import { createAdminClient, getLoggedInUser } from "./server"
 import { summarizeCollections } from "@/lib/finance/collections"
@@ -248,29 +250,115 @@ export async function getRoles(): Promise<Role[]> {
   }
 }
 
-export async function assignUserRole(userId: string, roleId: string) {
-  await requireAdmin()
-  const { databases, users } = await createStaffClient()
-  await users.get({ userId })
-  const targetRole = await databases.getRow({ databaseId: await workspaceDatabaseId(), tableId: C.roles, rowId: roleId })
-  if (!["admin", "member"].includes(targetRole.name)) throw new AppError("invalid", "Choose an admin or member role.")
-  const existingRole = await getUserRole(userId)
-  if (existingRole?.name === "super_admin") throw new AppError("forbidden")
-  if ((await requireStaff()).$id === userId) throw new AppError("forbidden", "Ask another administrator to change your role.")
+const accessIdSchema = z.string().min(1).max(36)
 
-  const existing = await databases.listRows({ databaseId: await workspaceDatabaseId(), tableId: C.userRoles, queries: [
-    Query.equal("userId", userId),
-    Query.limit(1),
-  ] })
-
-  if (existing.rows.length > 0) {
-    await databases.updateRow({ databaseId: await workspaceDatabaseId(), tableId: C.userRoles, rowId: existing.rows[0].$id, data: { role: roleId } })
-  } else {
-    await databases.createRow({ databaseId: await workspaceDatabaseId(), tableId: C.userRoles, rowId: ID.unique(), data: { userId, role: roleId } })
+async function accessRoleName(databases: StaffDatabases, databaseId: string, relation: unknown, transactionId?: string) {
+  if (typeof relation === "object" && relation !== null && "name" in relation && typeof relation.name === "string") {
+    return relation.name
   }
+  const roleId = relationId(relation)
+  if (!roleId) return undefined
+  const role = await databases.getRow({ databaseId, tableId: C.roles, rowId: roleId, transactionId })
+  return typeof role.name === "string" ? role.name : undefined
+}
+
+export async function assignUserRole(userId: string, roleId: string) {
+  const { user, roleName } = await requireAdmin()
+  assertInput(accessIdSchema, userId)
+  assertInput(accessIdSchema, roleId)
+  const { databases, users } = await createStaffClient()
+  const databaseId = await workspaceDatabaseId()
+  await users.get({ userId })
+  const nextRole = await accessRoleName(databases, databaseId, roleId)
+  if (!nextRole) throw new AppError("invalid", "Choose a valid staff role.")
+
+  await withTransaction(databases, async transactionId => {
+    const existing = await databases.listRows({ databaseId, tableId: C.userRoles, transactionId, queries: [
+      Query.equal("userId", userId), Query.limit(1),
+    ] })
+    const link = existing.rows[0]
+    const currentRole = link ? await accessRoleName(databases, databaseId, link.role, transactionId) : undefined
+    if ((link && !currentRole) || !canChangeStaffAccess({ actorId: user.$id, actorRole: roleName, targetId: userId, currentRole, nextRole })) {
+      throw new AppError("forbidden")
+    }
+    if (link) {
+      await databases.updateRow({ databaseId, tableId: C.userRoles, rowId: link.$id, data: { role: roleId }, transactionId })
+    } else {
+      await databases.createRow({ databaseId, tableId: C.userRoles, rowId: userId, data: { userId, role: roleId }, transactionId })
+    }
+  })
 
   await logActivity("updated", userId, "role", "Role assigned")
   revalidatePath("/team")
+}
+
+export async function revokeWorkspaceStaff(id: string) {
+  const { user, roleName } = await requireAdmin()
+  assertInput(accessIdSchema, id)
+  const { databases } = await createStaffClient()
+  const databaseId = await workspaceDatabaseId()
+
+  const targetId = await withTransaction(databases, async transactionId => {
+    const link = await databases.getRow({ databaseId, tableId: C.userRoles, rowId: id, transactionId })
+    const currentRole = await accessRoleName(databases, databaseId, link.role, transactionId)
+    if (!currentRole || !canChangeStaffAccess({ actorId: user.$id, actorRole: roleName, targetId: link.userId, currentRole })) {
+      throw new AppError("forbidden")
+    }
+    await databases.deleteRow({ databaseId, tableId: C.userRoles, rowId: id, transactionId })
+    return String(link.userId)
+  })
+
+  await logActivity("deleted", targetId, "role", "Staff access removed")
+  revalidatePath("/team")
+}
+
+export async function getWorkspaceAccessDirectory() {
+  const { user, roleName } = await requireAdmin()
+  const { databases, users } = await createStaffClient()
+  const [staff, links, roles, clients] = await Promise.all([
+    listAllDocuments<UserRole>(databases, C.userRoles, [Query.orderAsc("$id")]),
+    listAllDocuments<ClientUser>(databases, C.clientUsers, [Query.orderAsc("$id")]),
+    getRoles(),
+    getClients(),
+  ])
+  const usersById = new Map<string, { name: string; email: string }>()
+  const ids = [...new Set([...staff, ...links].map(link => link.userId))]
+  for (let offset = 0; offset < ids.length; offset += 8) {
+    await Promise.all(ids.slice(offset, offset + 8).map(async userId => {
+      try {
+        const account = await users.get({ userId })
+        usersById.set(userId, { name: account.name, email: account.email })
+      } catch (error) {
+        if (!isNotFoundError(error)) throw toActionError(error, "workspace account")
+      }
+    }))
+  }
+
+  const rolesById = new Map(roles.map(role => [role.$id, role.name]))
+  const clientsById = new Map(clients.map(client => [client.$id, client.name]))
+  return {
+    canGrantAdmin: roleName === "super_admin",
+    staff: staff.map(link => {
+      const relation: unknown = link.role
+      const role = typeof relation === "object" && relation !== null && "name" in relation && typeof relation.name === "string"
+        ? relation.name
+        : rolesById.get(relationId(relation) ?? "") ?? "Unknown role"
+      return {
+        id: link.$id,
+        userId: link.userId,
+        account: usersById.get(link.userId) ?? null,
+        access: role,
+        canRemove: role !== "Unknown role" && canChangeStaffAccess({ actorId: user.$id, actorRole: roleName, targetId: link.userId, currentRole: role }),
+      }
+    }),
+    clients: links.map(link => ({
+      id: link.$id,
+      userId: link.userId,
+      account: usersById.get(link.userId) ?? null,
+      access: clientsById.get(relationId(link.client) ?? "") ?? "Client unavailable",
+      canRemove: true,
+    })),
+  }
 }
 
 export async function getUserRoleByUserId(userId: string): Promise<UserRole | null> {
@@ -400,6 +488,7 @@ export async function addClientUser(clientId: string, userId: string, role: stri
       client: clientId,
     } })
     revalidatePath("/clients")
+    revalidatePath("/team")
     return doc
   } catch (e) {
     console.error("addClientUser failed:", e)
@@ -409,9 +498,14 @@ export async function addClientUser(clientId: string, userId: string, role: stri
 
 export async function removeClientUser(id: string) {
   await requireAdmin()
+  assertInput(accessIdSchema, id)
   const { databases } = await createStaffClient()
-  await databases.deleteRow({ databaseId: await workspaceDatabaseId(), tableId: C.clientUsers, rowId: id })
+  const databaseId = await workspaceDatabaseId()
+  const link = await databases.getRow({ databaseId, tableId: C.clientUsers, rowId: id })
+  await databases.deleteRow({ databaseId, tableId: C.clientUsers, rowId: id })
+  await logActivity("deleted", String(link.userId), "role", "Client portal access removed")
   revalidatePath("/clients")
+  revalidatePath("/team")
 }
 
 // ============================================================================
