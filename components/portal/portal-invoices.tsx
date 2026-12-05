@@ -1,5 +1,7 @@
 "use client"
 
+import { PageHeading } from "@/components/ui/page-heading"
+
 import { usePortalInvoices } from "@/hooks/use-data"
 import { PortalLayout } from "./portal-layout"
 import { Card, CardContent } from "@/components/ui/card"
@@ -33,7 +35,7 @@ export function PortalInvoices() {
     <PortalLayout>
       <div className="space-y-6">
         <div className="flex items-center justify-between">
-          <h1 className="text-2xl font-bold tracking-tight">Invoices</h1>
+          <PageHeading title="Invoices" />
           <Input
             placeholder="Search by invoice #..."
             value={search}

@@ -1,5 +1,7 @@
 "use client"
 
+import { PageHeading } from "@/components/ui/page-heading"
+
 import { useState, useTransition, useMemo } from "react"
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
@@ -125,10 +127,9 @@ export function MilestonesPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between flex-wrap gap-4">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">Milestones</h1>
-          <p className="text-muted-foreground">Track project milestones and deliverable timelines</p>
+          <PageHeading title="Milestones" description="Project checkpoints and due dates." />
         </div>
       </div>
 
@@ -192,7 +193,7 @@ export function MilestonesPage() {
       ) : isLoading ? (
         <TableSkeleton />
       ) : milestones.length === 0 ? (
-        <Card><CardContent className="py-12 text-center text-muted-foreground">No milestones yet. Add the first one above.</CardContent></Card>
+        <Card><CardContent className="py-12 text-center text-muted-foreground">This project has no milestones.</CardContent></Card>
       ) : (
         <Card>
           <Table>

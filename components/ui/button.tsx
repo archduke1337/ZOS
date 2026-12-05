@@ -81,6 +81,7 @@ function Button({
         }),
         resolvedVariant === "link" && "underline-offset-4 hover:underline",
         child.props.className,
+        className,
       ),
     })
   }

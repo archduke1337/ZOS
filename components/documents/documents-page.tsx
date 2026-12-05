@@ -1,5 +1,7 @@
 "use client"
 
+import { PageHeading } from "@/components/ui/page-heading"
+
 import { useState, useTransition, useMemo } from "react"
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
@@ -114,10 +116,9 @@ export function DocumentsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between flex-wrap gap-4">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">Documents</h1>
-          <p className="text-muted-foreground">Upload and manage project documents</p>
+          <PageHeading title="Documents" description="Project files and supporting records." />
         </div>
         <Dialog open={uploadOpen} onOpenChange={setUploadOpen}>
           <DialogTrigger asChild>
@@ -166,7 +167,7 @@ export function DocumentsPage() {
       {isLoading ? (
         <TableSkeleton />
       ) : filteredDocs.length === 0 ? (
-        <Card><CardContent className="py-12 text-center text-muted-foreground">{searchQuery ? "No matching documents." : "No documents yet. Upload your first one."}</CardContent></Card>
+        <Card><CardContent className="py-12 text-center text-muted-foreground">{searchQuery ? "No matching documents." : "No documents have been uploaded."}</CardContent></Card>
       ) : (
         <Card>
           <Table>

@@ -9,7 +9,7 @@ import { signupSchema, type SignupInput } from "@/lib/validations/auth"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Card, CardContent, CardHeader } from "@/components/ui/card"
 import { Loader2 } from "lucide-react"
 
 export function SignupForm({ inviteRequired, createOrganization, invitation }: { inviteRequired: boolean; createOrganization: boolean; invitation?: string }) {
@@ -43,15 +43,14 @@ export function SignupForm({ inviteRequired, createOrganization, invitation }: {
   }
 
   return (
-    <Card className="w-full max-w-md border-border/50 bg-card/50 backdrop-blur">
-      <CardHeader className="space-y-1 text-center">
-        <CardTitle className="text-2xl font-bold">Create an account</CardTitle>
-        <CardDescription>Get started with Zocav</CardDescription>
+    <Card className="w-full max-w-md border bg-card">
+      <CardHeader className="space-y-2">
+        <h1 className="text-4xl font-normal">Create an account</h1>
       </CardHeader>
       <CardContent>
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
           {error && (
-            <div className="rounded-lg border border-destructive/50 bg-destructive/10 p-3 text-sm text-destructive">
+            <div role="alert" className="rounded-md border p-3 text-sm">
               {error}
             </div>
           )}

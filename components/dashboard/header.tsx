@@ -17,7 +17,7 @@ import { useAuth } from "@/components/auth/auth-provider"
 import { signOut } from "@/lib/appwrite/auth-actions"
 import { ThemeSwitcher } from "@/components/theme-switcher"
 import { useActivities } from "@/hooks/use-data"
-import { Search, Bell, Wifi, WifiOff, Loader2, LogOut, UserIcon, RefreshCw, CheckCircle2 } from "lucide-react"
+import { Search, Bell, WifiOff, Loader2, LogOut, UserIcon, RefreshCw, CheckCircle2 } from "lucide-react"
 import { useState, useEffect, useCallback, useSyncExternalStore } from "react"
 
 function subscribeOnline(callback: () => void) {
@@ -29,7 +29,7 @@ function subscribeOnline(callback: () => void) {
   }
 }
 
-export function Header() {
+export function Header({ workspaceName }: { workspaceName: string }) {
   const { user } = useAuth()
   const { activities } = useActivities(5)
   const isOnline = useSyncExternalStore(
@@ -70,20 +70,22 @@ export function Header() {
   return (
     <header
       suppressHydrationWarning
-      className="sticky top-0 z-50 flex h-16 items-center gap-4 border-b border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 px-4 md:px-6"
+      className="sticky top-0 z-50 flex h-16 items-center gap-2 sm:gap-4 border-b border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 px-4 md:px-6"
     >
-      <MobileSidebar />
+      <MobileSidebar workspaceName={workspaceName} />
 
-      <button
+      <Button
+        variant="secondary"
         onClick={() => setSearchOpen(true)}
-        className="relative flex-1 max-w-md flex items-center gap-2 rounded-md bg-secondary px-3 py-2 text-sm text-muted-foreground hover:bg-secondary/80 transition-colors"
+        aria-label="Search workspace"
+        className="min-w-0 max-w-md flex-1 justify-start gap-2 overflow-hidden"
       >
         <Search className="h-4 w-4" />
-        <span>Search projects, clients, tasks...</span>
+        <span className="truncate">Search workspace</span>
         <kbd className="ml-auto hidden sm:inline-flex h-5 items-center gap-1 rounded border bg-muted px-1.5 font-mono text-[10px]">
           Ctrl K
         </kbd>
-      </button>
+      </Button>
 
       <SearchDialog open={searchOpen} onOpenChange={setSearchOpen} />
 
@@ -94,12 +96,7 @@ export function Header() {
             Offline
           </Badge>
         )}
-        {isOnline && (
-          <Badge variant="secondary" className="gap-1 hidden sm:flex">
-            <Wifi className="h-3 w-3 text-neutral-500" />
-            Online
-          </Badge>
-        )}
+
 
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
@@ -110,7 +107,7 @@ export function Header() {
                   {Math.min(activities.length, 9)}
                 </span>
               )}
-              <span className="sr-only">Notifications</span>
+              <span className="sr-only">Activity</span>
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-80">
@@ -175,7 +172,7 @@ export function Header() {
               ) : (
                 <>
                   <LogOut className="mr-2 h-4 w-4" />
-                  Log out
+                  Sign out
                 </>
               )}
             </DropdownMenuItem>

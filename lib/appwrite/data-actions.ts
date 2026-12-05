@@ -1878,7 +1878,7 @@ export async function getDashboardStats() {
 // ============================================================================
 
 /** Find the client record linked to the current authenticated user */
-export async function getMyClient(): Promise<Client | null> {
+export async function getMyClient(): Promise<Pick<Client, "$id" | "name"> | null> {
   try {
     const user = await requireUser()
     const { databases } = await createAdminClient()
@@ -1888,8 +1888,10 @@ export async function getMyClient(): Promise<Client | null> {
     ] })
     if (links.rows.length === 0) return null
     const cu = links.rows[0] as unknown as ClientUser
-    const clientId = typeof cu.client === "object" ? (cu.client as unknown as Client).$id : cu.client
-    return (await databases.getRow({ databaseId: await workspaceDatabaseId(), tableId: C.clients, rowId: clientId })) as unknown as Client
+    const clientId = relationId(cu.client)
+    if (!clientId) return null
+    const client = await databases.getRow({ databaseId: await workspaceDatabaseId(), tableId: C.clients, rowId: clientId, queries: [Query.select(["name"])] })
+    return { $id: client.$id, name: client.name }
   } catch (error) {
     if (isNotFoundError(error)) return null
     throw toActionError(error)
@@ -1897,42 +1899,54 @@ export async function getMyClient(): Promise<Client | null> {
 }
 
 /** Projects that belong to this client */
-export async function getPortalProjects(): Promise<Project[]> {
+export async function getPortalProjects(): Promise<Pick<Project, "$id" | "name" | "status" | "priority" | "description" | "expectedEndDate">[]> {
   try {
     const client = await getMyClient()
     if (!client) return []
     const { databases } = await createAdminClient()
-    return await listAllDocuments<Project>(databases, C.projects, [
-      Query.equal("client", client.$id), Query.orderDesc("$createdAt"), Query.orderDesc("$id"),
+    const rows = await listAllDocuments<Pick<Project, "$id" | "name" | "status" | "priority" | "description" | "expectedEndDate">>(databases, C.projects, [
+      Query.equal("client", client.$id),
+      Query.notEqual("status", "draft"),
+      Query.select(["name", "status", "priority", "description", "expectedEndDate"]),
+      Query.orderDesc("$createdAt"), Query.orderDesc("$id"),
     ])
+    return rows.map(({ $id, name, status, priority, description, expectedEndDate }) => ({ $id, name, status, priority, description, expectedEndDate }))
   } catch (error) {
     throw toActionError(error)
   }
 }
 
 /** Invoices for this client */
-export async function getPortalInvoices(): Promise<Invoice[]> {
+export async function getPortalInvoices(): Promise<Pick<Invoice, "$id" | "invoiceNumber" | "status" | "total" | "issueDate" | "dueDate">[]> {
   try {
     const client = await getMyClient()
     if (!client) return []
     const { databases } = await createAdminClient()
-    return await listAllDocuments<Invoice>(databases, C.invoices, [
-      Query.equal("client", client.$id), Query.orderDesc("$createdAt"), Query.orderDesc("$id"),
+    const rows = await listAllDocuments<Pick<Invoice, "$id" | "invoiceNumber" | "status" | "total" | "issueDate" | "dueDate">>(databases, C.invoices, [
+      Query.equal("client", client.$id),
+      Query.notEqual("status", "draft"),
+      Query.select(["invoiceNumber", "status", "total", "issueDate", "dueDate"]),
+      Query.orderDesc("$createdAt"), Query.orderDesc("$id"),
     ])
+    return rows.map(({ $id, invoiceNumber, status, total, issueDate, dueDate }) => ({ $id, invoiceNumber, status, total, issueDate, dueDate }))
   } catch (error) {
     throw toActionError(error)
   }
 }
 
 /** Quotations for this client */
-export async function getPortalQuotations(): Promise<Quotation[]> {
+export async function getPortalQuotations(): Promise<Pick<Quotation, "$id" | "quotationNumber" | "status" | "total" | "validUntil">[]> {
   try {
     const client = await getMyClient()
     if (!client) return []
     const { databases } = await createAdminClient()
-    return await listAllDocuments<Quotation>(databases, C.quotations, [
-      Query.equal("client", client.$id), Query.orderDesc("$createdAt"), Query.orderDesc("$id"),
+    const rows = await listAllDocuments<Pick<Quotation, "$id" | "quotationNumber" | "status" | "total" | "validUntil">>(databases, C.quotations, [
+      Query.equal("client", client.$id),
+      Query.notEqual("status", "draft"),
+      Query.select(["quotationNumber", "status", "total", "validUntil"]),
+      Query.orderDesc("$createdAt"), Query.orderDesc("$id"),
     ])
+    return rows.map(({ $id, quotationNumber, status, total, validUntil }) => ({ $id, quotationNumber, status, total, validUntil }))
   } catch (error) {
     throw toActionError(error)
   }

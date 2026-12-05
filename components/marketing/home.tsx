@@ -1,49 +1,61 @@
 import Link from "next/link"
-import { ArrowUpRight } from "lucide-react"
+import { ArrowUpRight, CalendarDays, FileText, FolderKanban, UsersRound } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import type { SignupMode } from "@/lib/auth/signup-policy"
 
-const workflows = [
-  ["Plan the engagement", "Keep the client brief, services, quotation and project budget together."],
-  ["Deliver the work", "Assign tasks, set milestones and track the time your team spends on each project."],
-  ["Close the books", "Review invoices and expenses. Give clients a portal to follow projects, quotes and billing."],
+const areas = [
+  { title: "Client management", summary: "Maintain client records, prepare quotes, and give contacts access to a dedicated portal.", Icon: UsersRound },
+  { title: "Project delivery", summary: "Plan milestones, assign work, and track progress across engagements.", Icon: FolderKanban },
+  { title: "Team operations", summary: "Review workloads and log time against the work your team delivers.", Icon: CalendarDays },
+  { title: "Billing and budgets", summary: "Track project costs, issue invoices, and record payments.", Icon: FileText },
 ]
 
 export function Home({ mode, canCreateOrganization }: { mode: SignupMode; canCreateOrganization: boolean }) {
+  const destination = canCreateOrganization ? "/organizations/new" : mode === "closed" ? "/login" : "/signup"
+  const action = canCreateOrganization ? "Create a workspace" : mode === "closed" ? "Sign in" : mode === "invite" ? "Join with an invitation" : "Create an account"
+
   return (
-    <div className="mx-auto max-w-7xl px-6 sm:px-12">
-      <header className="flex items-center justify-between border-b py-5">
-        <Link href="/" className="font-serif text-2xl">ZOS</Link>
-        <nav aria-label="Main navigation" className="flex items-center gap-6 text-sm">
-          <a href="#workflow">Workflow</a>
+    <div className="mx-auto max-w-[90rem] px-5 sm:px-10 lg:px-16">
+      <header className="flex items-center justify-between gap-4 border-b py-5">
+        <Link href="/" className="text-lg font-semibold tracking-tight">ZOS</Link>
+        <nav aria-label="Main navigation" className="flex items-center gap-4 sm:gap-7">
+          <a href="#product" className="text-sm underline-offset-4 hover:underline">Product</a>
           <Button asChild variant="outline"><Link href="/login">Sign in</Link></Button>
         </nav>
       </header>
       <main>
-        <section className="grid gap-10 border-b py-16 md:grid-cols-[3fr_2fr] md:items-end md:py-28">
-          <div>
-            <p className="mb-6 text-sm">Agency management by Zocav Studios</p>
-            <h1 className="font-serif text-6xl font-normal leading-[.98] tracking-tight sm:text-8xl">From brief<br />to invoice.</h1>
-          </div>
-          <div className="max-w-sm">
-            <p className="mb-6 text-lg leading-relaxed">A shared workspace for growing marketing and web design agencies to manage client work, team schedules and billing.</p>
-            {canCreateOrganization ? (
-              <Button asChild><Link href="/organizations/new">Create an agency workspace <ArrowUpRight size={16} /></Link></Button>
-            ) : (
-            <Button asChild><Link href={mode === "closed" ? "/login" : "/signup"}>{mode === "closed" ? "Sign in to your workspace" : mode === "invite" ? "Join with an invite" : "Create an account"} <ArrowUpRight size={16} /></Link></Button>
-            )}
+        <section className="grid items-end gap-8 border-b border-foreground pb-14 pt-16 md:grid-cols-[minmax(0,1.8fr)_minmax(0,1fr)] md:gap-12 md:pb-20 md:pt-24">
+          <h1 className="max-w-[12ch] text-[clamp(3.2rem,8vw,8rem)] font-normal leading-[.95] tracking-tight">
+            A workspace for agency operations.
+          </h1>
+          <div className="max-w-md space-y-6">
+            <p className="text-base leading-relaxed sm:text-lg">Manage client engagements, project delivery, and billing in one place. Built for independent marketing, design, and web agencies.</p>
+            <Button asChild><Link href={destination}>{action}<ArrowUpRight size={16} aria-hidden /></Link></Button>
           </div>
         </section>
-        <section id="workflow" className="grid gap-8 border-b py-12 md:grid-cols-[1fr_2fr]">
-          <h2 className="font-serif text-4xl">Agency workflow</h2>
-          <dl className="divide-y">{workflows.map(([title, detail]) => (
-            <div key={title} className="grid gap-2 py-5 first:pt-0 sm:grid-cols-2">
-              <dt className="font-medium">{title}</dt><dd className="text-muted-foreground">{detail}</dd>
-            </div>
-          ))}</dl>
+        <section id="product" className="grid gap-7 border-b py-12 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] md:py-16">
+          <h2 className="text-4xl font-normal">Agency workflow</h2>
+          <div className="grid gap-x-8 sm:grid-cols-2">
+            {areas.map(({ title, summary, Icon }) => (
+              <div className="flex gap-4 border-b py-5 last:border-b-0 sm:[&:nth-last-child(2)]:border-b-0" key={title}>
+                <Icon className="mt-0.5 size-5 shrink-0" aria-hidden />
+                <div className="space-y-1">
+                  <h3 className="font-medium">{title}</h3>
+                  <p className="text-sm leading-relaxed text-muted-foreground">{summary}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+        <section className="grid gap-4 border-b py-12 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+          <h2 className="text-3xl font-normal">About ZOS</h2>
+          <p className="max-w-xl text-base leading-relaxed text-muted-foreground">Zocav Studios built ZOS for its own agency operations and adapted it for small teams managing client work.</p>
         </section>
       </main>
-      <footer className="max-w-2xl py-10 text-sm text-muted-foreground">Zocav Studios originally built ZOS to run its own agency. Today it brings that workflow to startups and small agency teams.</footer>
+      <footer className="flex flex-wrap items-center justify-between gap-3 py-6 text-sm text-muted-foreground">
+        <span>ZOS by Zocav Studios</span>
+        <Link href="/login" className="underline-offset-4 hover:underline">Sign in</Link>
+      </footer>
     </div>
   )
 }

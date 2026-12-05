@@ -1,5 +1,7 @@
 "use client"
 
+import { PageHeading } from "@/components/ui/page-heading"
+
 import { usePortalClient, usePortalProjects, usePortalInvoices, usePortalQuotations } from "@/hooks/use-data"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
@@ -52,8 +54,7 @@ export function PortalOverview() {
     <PortalLayout>
       <div className="space-y-6">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Welcome, {client.name}</h1>
-          <p className="text-muted-foreground">Here&apos;s an overview of your account.</p>
+          <PageHeading title={client.name} description="Projects, quotes, and invoices for your account." />
         </div>
 
         {/* Stat cards */}

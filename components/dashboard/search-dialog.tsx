@@ -1,5 +1,7 @@
 "use client"
 
+import { Button } from "@/components/ui/button"
+
 import { useState, useMemo, useCallback } from "react"
 import { useRouter } from "next/navigation"
 import { Dialog, DialogContent } from "@/components/ui/dialog"
@@ -115,10 +117,10 @@ export function SearchDialog({
           {results.length > 0 && (
             <div className="p-2 space-y-0.5">
               {results.map((r) => (
-                <button
+                <Button variant="ghost"
                   key={`${r.type}-${r.id}`}
                   onClick={() => navigate(r.href)}
-                  className="w-full flex items-center gap-3 rounded-md px-3 py-2 text-left hover:bg-accent transition-colors"
+                  className="h-auto min-h-11 w-full justify-start gap-3 px-3 py-2 text-left"
                 >
                   <r.icon className="h-4 w-4 text-muted-foreground shrink-0" />
                   <div className="flex-1 min-w-0">
@@ -126,13 +128,13 @@ export function SearchDialog({
                     <p className="text-xs text-muted-foreground truncate">{r.subtitle}</p>
                   </div>
                   <span className="text-xs text-muted-foreground shrink-0">{r.type}</span>
-                </button>
+                </Button>
               ))}
             </div>
           )}
           {!query && (
             <div className="py-10 text-center text-sm text-muted-foreground">
-              Start typing to search...
+              Search by project, task, or client name.
             </div>
           )}
         </div>

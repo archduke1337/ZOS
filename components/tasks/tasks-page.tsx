@@ -1,5 +1,7 @@
 "use client"
 
+import { PageHeading } from "@/components/ui/page-heading"
+
 import React from "react"
 import { useState, useTransition } from "react"
 import { Card, CardContent } from "@/components/ui/card"
@@ -208,7 +210,7 @@ export function TasksPage() {
       try {
         await deleteTask(taskId)
         await mutate()
-        toast({ title: "Success", description: "Task deleted successfully" })
+        toast({ title: "Task deleted" })
       } catch {
         toast({
           title: "Error",
@@ -271,7 +273,7 @@ export function TasksPage() {
         await mutate()
         setEditModalOpen(false)
         setEditingTask(null)
-        toast({ title: "Success", description: "Task updated successfully" })
+        toast({ title: "Task updated" })
       } catch (error) {
         toast({
           title: "Error",
@@ -290,8 +292,7 @@ export function TasksPage() {
     return (
       <div className="space-y-6">
         <div>
-          <h1 className="text-2xl font-bold text-foreground">Tasks</h1>
-          <p className="text-muted-foreground">Manage all tasks across projects</p>
+          <PageHeading title="Tasks" description="Assignments, priorities, and due dates." />
         </div>
         <KanbanSkeleton />
       </div>
@@ -300,10 +301,9 @@ export function TasksPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between flex-wrap gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-foreground">Tasks</h1>
-          <p className="text-muted-foreground">Manage all tasks across projects with Kanban</p>
+          <PageHeading title="Tasks" description="Assignments, priorities, and due dates." />
         </div>
         <Dialog open={createDialogOpen} onOpenChange={setCreateDialogOpen}>
           <DialogTrigger asChild>

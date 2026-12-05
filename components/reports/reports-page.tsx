@@ -1,5 +1,7 @@
 "use client"
 
+import { PageHeading } from "@/components/ui/page-heading"
+
 import { useState, useMemo } from "react"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
@@ -238,8 +240,7 @@ export function ReportsPage() {
     return (
       <div className="space-y-6">
         <div>
-          <h1 className="text-2xl font-bold">Reports & Analytics</h1>
-          <p className="text-muted-foreground">Comprehensive business intelligence dashboard</p>
+          <PageHeading title="Reports" description="Billing, expenses, and project activity." />
         </div>
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
           {[...Array(4)].map((_, i) => (
@@ -260,9 +261,9 @@ export function ReportsPage() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between flex-wrap gap-4">
         <div>
-          <h1 className="text-2xl font-bold">Reports & Analytics</h1>
+          <PageHeading title="Reports" description="Billing, expenses, and project activity." />
           <div className="flex items-center gap-2 text-muted-foreground">
             <span>Comprehensive business intelligence dashboard</span>
             {isValidating && (

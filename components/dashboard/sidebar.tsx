@@ -6,7 +6,7 @@ import { usePathname } from "next/navigation"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { ScrollArea } from "@/components/ui/scroll-area"
-import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet"
+import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet"
 import {
   LayoutDashboard,
   FolderKanban,
@@ -19,7 +19,6 @@ import {
   Activity,
   Menu,
   ChevronLeft,
-  User,
   CheckSquare,
   Flag,
   Clock,
@@ -29,128 +28,89 @@ import {
   DollarSign,
 } from "lucide-react"
 
-const navItems = [
-  { name: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
-  { name: "Projects", href: "/projects", icon: FolderKanban },
-  { name: "Tasks", href: "/tasks", icon: CheckSquare },
-  { name: "Milestones", href: "/milestones", icon: Flag },
-  { name: "Time Logs", href: "/time-logs", icon: Clock },
-  { name: "Clients", href: "/clients", icon: Users },
-  { name: "Team", href: "/team", icon: UsersRound },
-  { name: "Services", href: "/services", icon: Briefcase },
-  { name: "Quotes", href: "/quotes", icon: FileText },
-  { name: "Invoices", href: "/invoices", icon: Receipt },
-  { name: "Budgets", href: "/budgets", icon: DollarSign },
-  { name: "Expenses", href: "/expenses", icon: Wallet },
-  { name: "Documents", href: "/documents", icon: File },
-  { name: "Case Studies", href: "/case-studies", icon: BookOpen },
-  { name: "Reports", href: "/reports", icon: BarChart3 },
-  { name: "Activity Log", href: "/activity", icon: Activity },
-  { name: "Profile", href: "/profile", icon: User },
+const navigation = [
+  { label: "Workspace", items: [
+    { name: "Overview", href: "/dashboard", icon: LayoutDashboard },
+    { name: "Activity", href: "/activity", icon: Activity },
+    { name: "Reports", href: "/reports", icon: BarChart3 },
+  ] },
+  { label: "Delivery", items: [
+    { name: "Projects", href: "/projects", icon: FolderKanban },
+    { name: "Tasks", href: "/tasks", icon: CheckSquare },
+    { name: "Milestones", href: "/milestones", icon: Flag },
+    { name: "Time logs", href: "/time-logs", icon: Clock },
+    { name: "Documents", href: "/documents", icon: File },
+  ] },
+  { label: "Agency", items: [
+    { name: "Clients", href: "/clients", icon: Users },
+    { name: "Team", href: "/team", icon: UsersRound },
+    { name: "Services", href: "/services", icon: Briefcase },
+    { name: "Case studies", href: "/case-studies", icon: BookOpen },
+  ] },
+  { label: "Finance", items: [
+    { name: "Quotes", href: "/quotes", icon: FileText },
+    { name: "Invoices", href: "/invoices", icon: Receipt },
+    { name: "Budgets", href: "/budgets", icon: DollarSign },
+    { name: "Expenses", href: "/expenses", icon: Wallet },
+  ] },
 ]
+
+function Navigation({ collapsed, onNavigate }: { collapsed?: boolean; onNavigate?: () => void }) {
+  const pathname = usePathname()
+  return (
+    <nav aria-label="Workspace navigation" className="space-y-4 px-2 py-4">
+      {navigation.map(({ label, items }) => (
+        <div key={label} role="group" aria-label={label} className="space-y-0.5">
+          {!collapsed && <p aria-hidden className="px-3 pb-1 text-xs font-medium text-muted-foreground">{label}</p>}
+          {items.map(({ name, href, icon: Icon }) => (
+            <Link
+              key={href}
+              href={href}
+              onClick={onNavigate}
+              aria-current={pathname === href ? "page" : undefined}
+              title={collapsed ? name : undefined}
+              className={cn("flex min-h-9 items-center gap-3 rounded-md px-3 text-sm hover:bg-sidebar-accent",
+                pathname === href && "bg-sidebar-accent font-semibold", collapsed && "justify-center")}
+            >
+              <Icon className="size-4 shrink-0" aria-hidden />
+              <span className={collapsed ? "sr-only" : undefined}>{name}</span>
+            </Link>
+          ))}
+        </div>
+      ))}
+    </nav>
+  )
+}
 
 interface SidebarProps {
   collapsed: boolean
   onToggle: () => void
 }
 
-export function Sidebar({ collapsed, onToggle }: SidebarProps) {
-  const pathname = usePathname()
-
+export function Sidebar({ collapsed, onToggle, workspaceName }: SidebarProps & { workspaceName: string }) {
   return (
-    <aside
-      className={cn(
-        "hidden md:flex flex-col border-r border-border bg-sidebar transition-all duration-300",
-        collapsed ? "w-16" : "w-64",
-      )}
-    >
-      <div className="flex h-16 items-center justify-between px-4 border-b border-sidebar-border">
-        {!collapsed && (
-          <Link href="/" className="flex items-center gap-2">
-            <span className="text-xl font-bold text-sidebar-foreground">ZOS</span>
-          </Link>
-        )}
-        <Button variant="ghost" size="icon" onClick={onToggle} aria-label={collapsed ? "Expand navigation" : "Collapse navigation"} className="h-8 w-8">
-          <ChevronLeft className={cn("h-4 w-4", collapsed && "rotate-180")} />
+    <aside className={cn("hidden shrink-0 flex-col border-r bg-sidebar md:flex", collapsed ? "w-14" : "w-56")}>
+      <div className="flex h-16 items-center justify-between gap-1 border-b px-2">
+        {!collapsed && <Link href="/dashboard" className="truncate px-2 font-semibold">{workspaceName}</Link>}
+        <Button variant="ghost" size="icon" onClick={onToggle} aria-label={collapsed ? "Expand navigation" : "Collapse navigation"}>
+          <ChevronLeft className={cn("size-4", collapsed && "rotate-180")} />
         </Button>
       </div>
-
-      <ScrollArea className="flex-1 py-4">
-        <nav className="flex flex-col gap-1 px-2">
-          {navItems.map((item) => {
-            const isActive = pathname === item.href
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                className={cn(
-                  "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors",
-                  isActive
-                    ? "bg-sidebar-accent text-sidebar-primary"
-                    : "text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
-                  collapsed && "justify-center px-2",
-                )}
-              >
-                <item.icon className={cn("h-5 w-5 flex-shrink-0", isActive && "text-primary")} />
-                {!collapsed && <span>{item.name}</span>}
-              </Link>
-            )
-          })}
-        </nav>
-      </ScrollArea>
-
-      {collapsed && (
-        <div className="p-2 border-t border-sidebar-border">
-          <Button variant="ghost" size="icon" onClick={onToggle} className="w-full h-8">
-            <ChevronLeft className="h-4 w-4 rotate-180" />
-          </Button>
-        </div>
-      )}
+      <ScrollArea className="min-h-0 flex-1"><Navigation collapsed={collapsed} /></ScrollArea>
     </aside>
   )
 }
 
-export function MobileSidebar() {
+export function MobileSidebar({ workspaceName }: { workspaceName: string }) {
   const [open, setOpen] = useState(false)
-  const pathname = usePathname()
-
   return (
     <Sheet open={open} onOpenChange={setOpen}>
       <SheetTrigger asChild>
-        <Button variant="ghost" size="icon" className="md:hidden">
-          <Menu className="h-5 w-5" />
-          <span className="sr-only">Toggle menu</span>
-        </Button>
+        <Button variant="ghost" size="icon" className="md:hidden" aria-label="Open workspace navigation"><Menu className="size-5" /></Button>
       </SheetTrigger>
-      <SheetContent side="left" className="w-64 p-0 bg-sidebar">
-        <div className="flex h-16 items-center px-4 border-b border-sidebar-border">
-          <Link href="/" className="flex items-center gap-2" onClick={() => setOpen(false)}>
-            <span className="text-xl font-bold text-sidebar-foreground">ZOS</span>
-          </Link>
-        </div>
-        <ScrollArea className="flex-1 py-4">
-          <nav className="flex flex-col gap-1 px-2">
-            {navItems.map((item) => {
-              const isActive = pathname === item.href
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  onClick={() => setOpen(false)}
-                  className={cn(
-                    "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors",
-                    isActive
-                      ? "bg-sidebar-accent text-sidebar-primary"
-                      : "text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
-                  )}
-                >
-                  <item.icon className={cn("h-5 w-5", isActive && "text-primary")} />
-                  <span>{item.name}</span>
-                </Link>
-              )
-            })}
-          </nav>
-        </ScrollArea>
+      <SheetContent side="left" className="flex w-64 flex-col bg-sidebar p-0">
+        <SheetTitle className="flex h-16 shrink-0 items-center border-b px-4">{workspaceName}</SheetTitle>
+        <ScrollArea className="min-h-0 flex-1"><Navigation onNavigate={() => setOpen(false)} /></ScrollArea>
       </SheetContent>
     </Sheet>
   )

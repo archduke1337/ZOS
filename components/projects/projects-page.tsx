@@ -1,5 +1,7 @@
 "use client"
 
+import { PageHeading } from "@/components/ui/page-heading"
+
 import type React from "react"
 import { useState, useTransition } from "react"
 import { Card, CardContent } from "@/components/ui/card"
@@ -167,7 +169,7 @@ export function ProjectsPage() {
         await mutateProjects()
         setAddDialogOpen(false)
         form.reset()
-        toast({ title: "Success", description: "Project created successfully" })
+        toast({ title: "Project created" })
       } catch (error) {
         toast({
           title: "Error",
@@ -183,7 +185,7 @@ export function ProjectsPage() {
       try {
         await deleteProject(id)
         await mutateProjects()
-        toast({ title: "Success", description: "Project deleted successfully" })
+        toast({ title: "Project deleted" })
       } catch (error) {
         toast({
           title: "Error",
@@ -228,7 +230,7 @@ export function ProjectsPage() {
         await mutateProjects()
         setEditModalOpen(false)
         setEditingProject(null)
-        toast({ title: "Success", description: "Project updated successfully" })
+        toast({ title: "Project updated" })
       } catch (error) {
         toast({
           title: "Error",
@@ -242,10 +244,9 @@ export function ProjectsPage() {
   if (projectsLoading) {
     return (
       <div className="space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between flex-wrap gap-4">
           <div>
-            <h1 className="text-2xl font-bold text-foreground">Projects</h1>
-            <p className="text-muted-foreground">Manage your projects with drag-and-drop Kanban</p>
+            <PageHeading title="Projects" description="Client engagements and delivery status." />
           </div>
         </div>
         <KanbanSkeleton />
@@ -255,10 +256,9 @@ export function ProjectsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between flex-wrap gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-foreground">Projects</h1>
-          <p className="text-muted-foreground">Manage your projects with drag-and-drop Kanban</p>
+          <PageHeading title="Projects" description="Client engagements and delivery status." />
         </div>
         <Dialog open={addDialogOpen} onOpenChange={setAddDialogOpen}>
           <DialogTrigger asChild>
@@ -535,10 +535,10 @@ export function ProjectsPage() {
                               </div>
                               <div className="space-y-1">
                                 {projectTasks.slice(0, 2).map((task) => (
-                                  <button
+                                  <Button variant="ghost" size="sm"
                                     key={task.$id}
                                     onClick={() => { setSelectedTask(task); setTaskModalOpen(true) }}
-                                    className="w-full text-left flex items-center gap-2 p-1.5 rounded hover:bg-muted/50 transition-colors"
+                                    className="h-auto w-full justify-start gap-2 p-1.5 text-left"
                                   >
                                     <div
                                       className={`h-1.5 w-1.5 rounded-full ${
@@ -550,7 +550,7 @@ export function ProjectsPage() {
                                       }`}
                                     />
                                     <span className="text-xs text-foreground truncate flex-1">{task.name}</span>
-                                  </button>
+                                  </Button>
                                 ))}
                               </div>
                             </div>

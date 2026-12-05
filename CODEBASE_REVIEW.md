@@ -1,0 +1,32 @@
+# ZOS codebase review
+
+The review covers application routes, shared UI primitives, feature components, static assets, Appwrite schema and server actions, provisioning scripts, tests, configuration and documentation. Zocav Studios built ZOS for small client-service teams.
+
+## Product and interface
+
+| Surface | Findings and decisions |
+| --- | --- |
+| Homepage | The previous homepage described a broad product through a billing slogan. The revised page identifies the audience and explains client management, delivery, staffing and billing. The primary action follows the deployment’s signup policy. |
+| Login, signup, access, invitations, organization registration | Each screen represents a step in the account lifecycle. Signup creates an account. Organization registration, administrator assignment or an invitation provides workspace access. The invitation survives sign-in and signup navigation. |
+| Workspace navigation and search | The flat sidebar used different desktop and mobile markup. A shared navigation component now groups destinations by responsibility and identifies the current page. Profile is available from the account menu. |
+| Overview, activity and reports | These pages share their hierarchy and use specific descriptions. Financial summaries still need agreed definitions for collections, outstanding balances and recognition dates. |
+| Clients, projects, tasks and milestones | Clients and delivery have separate navigation groups. Check status and assignment changes through keyboard and touch in board workflows. |
+| Team and time logs | Team shows task allocation against a 40-hour weekly capacity. Workspace access and project staffing are separate. Per-person schedules and holidays are absent from the capacity calculation. |
+| Services and case studies | Services include deliverables. Case studies record project outcomes. Both live in the agency group. |
+| Quotes, invoices, budgets and expenses | Staff and portal terminology now align. Check partial payments, cancellations, and retries against staging transactions. Historical UPI notes describe logo, QR and PDF features absent from the current invoice component. |
+| Documents | Workspace buckets use expiring file links. File uploads and metadata writes occur separately, so failed writes can leave files that need reconciliation. |
+| Client portal | Mobile navigation retains text labels. Queries scope data to the linked client, exclude drafts, and return fields used by the screens. |
+| Assets and components | Removed two unused logo assets and the unused PWA manifest. HeroUI powers buttons, inputs, cards, tables, dialogs, drawers, menus, and selectors. |
+
+## Backend and operations
+
+- Next.js routes render feature components. Server actions use Appwrite, with role and client-link checks in server guards. Proxy checks the host and provides an early session check.
+- Workspace hosts resolve to separate databases and private buckets. Organization registration claims a provisioned workspace. Apply changes to schema, runtime IDs and setup together. The activity backfill scripts operate on the configured database and must be pointed at each intended workspace.
+- Current admin and member distinctions mainly affect workspace access management. Many finance and project writes use the general staff guard. Define finer-grained capabilities with the intended agency roles before changing those permissions.
+- CI runs lint, unit tests and a production build. Tests cover validation, error normalization, signup policy, invite tokens, and workspace resource IDs. Production error rates and authenticated Appwrite behavior require access to telemetry and a configured Appwrite project.
+
+## Documentation
+
+- [HeroUI React MCP](https://github.com/heroui-inc/heroui-mcp)
+- [Appwrite TablesDB queries](https://appwrite.io/docs/products/databases/queries)
+- [Next.js Proxy](https://nextjs.org/docs/app/getting-started/proxy)
