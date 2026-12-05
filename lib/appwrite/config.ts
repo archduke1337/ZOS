@@ -17,6 +17,7 @@ export const appwriteConfig = {
   // ── Collection IDs ──────────────────────────────────────────────────────
   collections: {
     // Identity & Access Management
+    workspaceInvites: process.env.NEXT_PUBLIC_AMS_WORKSPACE_INVITES_COLLECTION_ID || "workspace_invites",
     roles: process.env.NEXT_PUBLIC_AMS_ROLES_COLLECTION_ID || "roles",
     userRoles: process.env.NEXT_PUBLIC_AMS_USER_ROLES_COLLECTION_ID || "user_roles",
 

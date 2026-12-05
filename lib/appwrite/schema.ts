@@ -580,9 +580,22 @@ const activities: CollDef = {
 // ============================================================================
 
 /** All 26 collections in creation order (independent first, dependents after) */
+const workspaceInvites: CollDef = {
+  id: "workspace_invites",
+  name: "Workspace invitations",
+  attributes: [
+    { key: "email", type: "email", required: true },
+    { key: "tokenHash", type: "string", size: 64, required: true },
+    { key: "kind", type: "enum", elements: ["staff", "client"], required: true },
+    { key: "targetId", type: "string", size: 36, required: true },
+    { key: "expiresAt", type: "datetime", required: true },
+  ],
+};
+
 export const COLLECTIONS: CollDef[] = [
   // Independent collections (no relationships to other AMS collections)
   roles,
+  workspaceInvites,
   clients,
   services,
   documents,
@@ -765,6 +778,8 @@ export const RELATIONSHIPS: RelDef[] = [
 
 /** Database indexes for query performance */
 export const INDEXES: IdxDef[] = [
+  { collection: "workspace_invites", key: "unique_hash", type: "unique", attributes: ["tokenHash"] },
+  { collection: "workspace_invites", key: "idx_expiry", type: "key", attributes: ["expiresAt"] },
   // Identity & Access
   { collection: "user_roles", key: "idx_userId", type: "key", attributes: ["userId"] },
   { collection: "user_roles", key: "idx_unique_userId", type: "unique", attributes: ["userId"] },

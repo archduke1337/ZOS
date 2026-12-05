@@ -9,6 +9,7 @@ import { ErrorBoundary } from "@/components/error-boundary"
 import { DataErrorProvider } from "@/components/data-error-provider"
 
 export const metadata: Metadata = {
+  referrer: "no-referrer",
   title: "ZOS · Agency management",
   description: "Manage client projects, team delivery and billing with ZOS by Zocav Studios.",
 }
