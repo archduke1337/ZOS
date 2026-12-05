@@ -36,6 +36,37 @@ import type {
 import type { Document as AMSDocument } from "./types"
 import { createStaffClient, requireStaff, requireUser } from "@/lib/auth/guards"
 import { isNotFoundError, toActionError } from "@/lib/errors"
+import {
+  assertInput,
+  assertUpdate,
+  budgetSchema,
+  caseStudySchema,
+  clientSchema,
+  clientUserSchema,
+  createInvoiceSchema,
+  deliverableSchema,
+  documentLinkSchema,
+  documentSchema,
+  expenseSchema,
+  installmentSchema,
+  installmentUpdateSchema,
+  invoiceItemSchema,
+  milestoneSchema,
+  milestoneStatusSchema,
+  paymentSchema,
+  projectSchema,
+  quotationItemSchema,
+  quotationSchema,
+  quotationStatusSchema,
+  serviceSchema,
+  taskCommentSchema,
+  taskSchema,
+  taskStatusSchema,
+  teamMemberSchema,
+  teamSchema,
+  timeLogSchema,
+  updateInvoiceSchema,
+} from "@/lib/validations"
 import { relationId, resolveActivityProjectId } from "./activity-project"
 
 // ============================================================================
@@ -84,6 +115,34 @@ function buildQueries(params?: ListParams): string[] {
   q.push(Query.limit(params?.limit ?? 100))
   if (params?.offset) q.push(Query.offset(params.offset))
   return q
+}
+
+/**
+ * Page through a collection for aggregates.
+ *
+ * Appwrite has no server-side aggregate queries, so totals are computed in
+ * memory. Paging avoids silently truncating at a single page limit; the cap
+ * keeps a runaway collection from exhausting function memory.
+ */
+const AGGREGATE_PAGE_SIZE = 100
+const AGGREGATE_MAX_DOCS = 5000
+
+async function listAllDocuments<T>(
+  databases: Awaited<ReturnType<typeof createStaffClient>>["databases"],
+  collectionId: string,
+  queries: string[] = [],
+): Promise<T[]> {
+  const documents: T[] = []
+  for (let offset = 0; offset < AGGREGATE_MAX_DOCS; offset += AGGREGATE_PAGE_SIZE) {
+    const res = await databases.listDocuments(DB, collectionId, [
+      ...queries,
+      Query.limit(AGGREGATE_PAGE_SIZE),
+      Query.offset(offset),
+    ])
+    documents.push(...(res.documents as unknown as T[]))
+    if (res.documents.length < AGGREGATE_PAGE_SIZE) break
+  }
+  return documents
 }
 
 // ============================================================================
@@ -247,6 +306,7 @@ export async function createClient(data: {
   status?: string
 }) {
   const user = await requireStaff()
+  assertInput(clientSchema, data)
   const { databases } = await createStaffClient()
 
   const doc = await databases.createDocument(DB, C.clients, ID.unique(), {
@@ -269,6 +329,7 @@ export async function createClient(data: {
 
 export async function updateClient(id: string, data: Record<string, unknown>) {
   await requireStaff()
+  assertUpdate(clientSchema, data)
   const { databases } = await createStaffClient()
   const doc = await databases.updateDocument(DB, C.clients, id, data)
   await logActivity("updated", doc.name, "client", "Client updated", id)
@@ -305,6 +366,7 @@ export async function getClientUsers(clientId: string): Promise<ClientUser[]> {
 export async function addClientUser(clientId: string, userId: string, role: string = "contact") {
   try {
     await requireStaff()
+    assertInput(clientUserSchema, { clientId, userId, role })
     const { databases } = await createStaffClient()
     const doc = await databases.createDocument(DB, C.clientUsers, ID.unique(), {
       userId,
@@ -364,6 +426,7 @@ export async function createProject(data: {
   expectedEndDate?: string
 }) {
   const user = await requireStaff()
+  assertInput(projectSchema, data)
   const { databases } = await createStaffClient()
 
   const doc = await databases.createDocument(DB, C.projects, ID.unique(), {
@@ -386,6 +449,7 @@ export async function createProject(data: {
 
 export async function updateProject(id: string, data: Record<string, unknown>) {
   await requireStaff()
+  assertUpdate(projectSchema, data)
   const { databases } = await createStaffClient()
   // The `client` attribute is a relationship; callers pass the friendlier `clientId`.
   const { clientId, ...rest } = data
@@ -433,6 +497,7 @@ export async function createMilestone(data: {
   sortOrder?: number
 }) {
   await requireStaff()
+  assertInput(milestoneSchema, data)
   const { databases } = await createStaffClient()
 
   const doc = await databases.createDocument(DB, C.milestones, ID.unique(), {
@@ -451,6 +516,7 @@ export async function createMilestone(data: {
 
 export async function updateMilestone(id: string, data: Record<string, unknown>) {
   await requireStaff()
+  assertUpdate(milestoneSchema.extend({ status: milestoneStatusSchema }), data)
   const { databases } = await createStaffClient()
   const doc = await databases.updateDocument(DB, C.milestones, id, data)
   await logActivity("updated", doc.name, "milestone", data.status ? `Status → ${data.status}` : "Milestone updated", id)
@@ -486,6 +552,7 @@ export async function getTeams(projectId: string): Promise<Team[]> {
 
 export async function createTeam(data: { projectId: string; name: string; description?: string }) {
   await requireStaff()
+  assertInput(teamSchema, data)
   const { databases } = await createStaffClient()
   const doc = await databases.createDocument(DB, C.teams, ID.unique(), {
     project: data.projectId,
@@ -544,6 +611,7 @@ export async function addTeamMember(data: {
   role?: string
 }) {
   await requireStaff()
+  assertInput(teamMemberSchema, data)
   const { databases } = await createStaffClient()
   const doc = await databases.createDocument(DB, C.teamMembers, ID.unique(), {
     team: data.teamId,
@@ -561,6 +629,7 @@ export async function addTeamMember(data: {
 
 export async function updateTeamMember(id: string, data: Record<string, unknown>) {
   await requireStaff()
+  assertUpdate(teamMemberSchema, data)
   const { databases } = await createStaffClient()
   const doc = await databases.updateDocument(DB, C.teamMembers, id, data)
   await logActivity("updated", doc.userName || "Member", "team", "Team member updated", id)
@@ -633,6 +702,7 @@ export async function createTask(data: {
   sortOrder?: number
 }) {
   await requireStaff()
+  assertInput(taskSchema, data)
   const { databases } = await createStaffClient()
 
   const doc = await databases.createDocument(DB, C.tasks, ID.unique(), {
@@ -657,6 +727,7 @@ export async function createTask(data: {
 
 export async function updateTask(id: string, data: Record<string, unknown>) {
   await requireStaff()
+  assertUpdate(taskSchema.extend({ status: taskStatusSchema }), data)
   const { databases } = await createStaffClient()
   const doc = await databases.updateDocument(DB, C.tasks, id, data)
 
@@ -743,6 +814,7 @@ export async function getTaskComments(taskId: string): Promise<TaskComment[]> {
 
 export async function addTaskComment(taskId: string, content: string) {
   const user = await requireStaff()
+  assertInput(taskCommentSchema, { taskId, content })
   const { databases } = await createStaffClient()
 
   const doc = await databases.createDocument(DB, C.taskComments, ID.unique(), {
@@ -803,6 +875,7 @@ export async function logTime(data: {
   logDate?: string
 }) {
   const user = await requireStaff()
+  assertInput(timeLogSchema, data)
   const { databases } = await createStaffClient()
 
   const doc = await databases.createDocument(DB, C.timeLogs, ID.unique(), {
@@ -861,6 +934,7 @@ export async function createBudget(data: {
   notes?: string
 }) {
   await requireStaff()
+  assertInput(budgetSchema, data)
   const { databases } = await createStaffClient()
   const doc = await databases.createDocument(DB, C.budgets, ID.unique(), {
     project: data.projectId,
@@ -875,6 +949,7 @@ export async function createBudget(data: {
 
 export async function updateBudget(id: string, data: Record<string, unknown>) {
   await requireStaff()
+  assertUpdate(budgetSchema, data)
   const { databases } = await createStaffClient()
   const doc = await databases.updateDocument(DB, C.budgets, id, data)
   revalidatePath("/projects")
@@ -912,6 +987,7 @@ export async function createInstallment(data: {
 }) {
   try {
     await requireStaff()
+    assertInput(installmentSchema, data)
     const { databases } = await createStaffClient()
     const doc = await databases.createDocument(DB, C.budgetInstallments, ID.unique(), {
       budget: data.budgetId,
@@ -931,6 +1007,7 @@ export async function createInstallment(data: {
 
 export async function updateInstallment(id: string, data: Record<string, unknown>) {
   await requireStaff()
+  assertUpdate(installmentUpdateSchema, data)
   const { databases } = await createStaffClient()
   const doc = await databases.updateDocument(DB, C.budgetInstallments, id, data)
   revalidatePath("/projects")
@@ -986,6 +1063,7 @@ export async function createExpense(data: {
   expenseDate?: string
 }) {
   const user = await requireStaff()
+  assertInput(expenseSchema, data)
   const { databases } = await createStaffClient()
 
   const doc = await databases.createDocument(DB, C.expenses, ID.unique(), {
@@ -1008,6 +1086,7 @@ export async function createExpense(data: {
 
 export async function updateExpense(id: string, data: Record<string, unknown>) {
   await requireStaff()
+  assertUpdate(expenseSchema, data)
   const { databases } = await createStaffClient()
   const doc = await databases.updateDocument(DB, C.expenses, id, data)
   revalidatePath("/expenses")
@@ -1064,6 +1143,7 @@ export async function createQuotation(data: {
   notes?: string
 }) {
   const user = await requireStaff()
+  assertInput(quotationSchema, data)
   const { databases } = await createStaffClient()
 
   const subtotal = data.items.reduce((sum, i) => sum + i.quantity * i.unitPrice, 0)
@@ -1106,6 +1186,7 @@ export async function createQuotation(data: {
 
 export async function updateQuotation(id: string, data: Record<string, unknown>) {
   await requireStaff()
+  assertUpdate(quotationSchema.extend({ status: quotationStatusSchema }), data)
   const { databases } = await createStaffClient()
   const doc = await databases.updateDocument(DB, C.quotations, id, data)
   await logActivity("updated", doc.quotationNumber, "quotation", data.status ? `Status → ${data.status}` : "Quotation updated", id)
@@ -1147,6 +1228,7 @@ export async function addQuotationItem(quotationId: string, data: {
 }) {
   try {
     await requireStaff()
+    assertInput(quotationItemSchema, data)
     const { databases } = await createStaffClient()
     const doc = await databases.createDocument(DB, C.quotationItems, ID.unique(), {
       quotation: quotationId,
@@ -1243,6 +1325,7 @@ export async function createInvoice(data: {
   upiId?: string
 }) {
   const user = await requireStaff()
+  assertInput(createInvoiceSchema, data)
   const { databases } = await createStaffClient()
 
   const subtotal = data.items.reduce((sum, i) => sum + i.quantity * i.unitPrice, 0)
@@ -1288,6 +1371,7 @@ export async function createInvoice(data: {
 
 export async function updateInvoice(id: string, data: Record<string, unknown>) {
   await requireStaff()
+  assertUpdate(updateInvoiceSchema, data)
   const { databases } = await createStaffClient()
   const doc = await databases.updateDocument(DB, C.invoices, id, data)
   await logActivity("updated", doc.invoiceNumber, "invoice", data.status ? `Status → ${data.status}` : "Invoice updated", id)
@@ -1329,6 +1413,7 @@ export async function addInvoiceItem(invoiceId: string, data: {
 }) {
   try {
     await requireStaff()
+    assertInput(invoiceItemSchema, data)
     const { databases } = await createStaffClient()
     const doc = await databases.createDocument(DB, C.invoiceItems, ID.unique(), {
       invoice: invoiceId,
@@ -1378,6 +1463,7 @@ export async function recordPayment(data: {
   notes?: string
 }) {
   await requireStaff()
+  assertInput(paymentSchema, data)
   const { databases } = await createStaffClient()
 
   const doc = await databases.createDocument(DB, C.invoicePayments, ID.unique(), {
@@ -1442,6 +1528,7 @@ export async function createDocument(data: {
 }) {
   try {
     const user = await requireStaff()
+    assertInput(documentSchema, data)
     const { databases } = await createStaffClient()
 
     const doc = await databases.createDocument(DB, C.documents, ID.unique(), {
@@ -1476,6 +1563,7 @@ export async function deleteDocument(id: string) {
 export async function linkDocument(documentId: string, entityType: string, entityId: string) {
   try {
     await requireStaff()
+    assertInput(documentLinkSchema, { documentId, entityType, entityId })
     const { databases } = await createStaffClient()
     const doc = await databases.createDocument(DB, C.documentLinks, ID.unique(), {
       document: documentId,
@@ -1536,6 +1624,7 @@ export async function createService(data: {
   defaultPrice?: number
 }) {
   await requireStaff()
+  assertInput(serviceSchema, data)
   const { databases } = await createStaffClient()
   const doc = await databases.createDocument(DB, C.services, ID.unique(), {
     name: data.name,
@@ -1551,6 +1640,7 @@ export async function createService(data: {
 
 export async function updateService(id: string, data: Record<string, unknown>) {
   await requireStaff()
+  assertUpdate(serviceSchema, data)
   const { databases } = await createStaffClient()
   const doc = await databases.updateDocument(DB, C.services, id, data)
   revalidatePath("/dashboard")
@@ -1586,6 +1676,7 @@ export async function createDeliverable(data: {
   estimatedHours?: number
 }) {
   await requireStaff()
+  assertInput(deliverableSchema, data)
   const { databases } = await createStaffClient()
   const doc = await databases.createDocument(DB, C.deliverables, ID.unique(), {
     service: data.serviceId,
@@ -1631,6 +1722,7 @@ export async function createCaseStudy(data: {
   featuredImageId?: string
 }) {
   await requireStaff()
+  assertInput(caseStudySchema, data)
   const { databases } = await createStaffClient()
   const doc = await databases.createDocument(DB, C.caseStudies, ID.unique(), {
     projectId: data.projectId || null,
@@ -1649,6 +1741,7 @@ export async function createCaseStudy(data: {
 
 export async function updateCaseStudy(id: string, data: Record<string, unknown>) {
   await requireStaff()
+  assertUpdate(caseStudySchema, data)
   const { databases } = await createStaffClient()
   const doc = await databases.updateDocument(DB, C.caseStudies, id, data)
   await logActivity("updated", doc.title, "case_study", data.status ? `Status → ${data.status}` : "Case study updated", id)
@@ -1671,12 +1764,13 @@ export async function deleteCaseStudy(id: string) {
 
 export async function getDashboardStats() {
   try {
+    const { databases } = await createStaffClient()
     const [clients, projects, expenses, invoices, quotations] = await Promise.all([
-      getClients({ limit: 500 }),
-      getProjects({ limit: 500 }),
-      getExpenses({ limit: 500 }),
-      getInvoices({ limit: 500 }),
-      getQuotations({ limit: 500 }),
+      listAllDocuments<Client>(databases, C.clients),
+      listAllDocuments<Project>(databases, C.projects),
+      listAllDocuments<Expense>(databases, C.expenses),
+      listAllDocuments<Invoice>(databases, C.invoices),
+      listAllDocuments<Quotation>(databases, C.quotations),
     ])
 
     const activeProjects = projects.filter((p) => p.status === "active").length

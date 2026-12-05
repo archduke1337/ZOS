@@ -16,6 +16,8 @@ export type ProjectInput = z.infer<typeof projectSchema>
 
 // ── Milestone ───────────────────────────────────────────────────────────
 
+export const milestoneStatusSchema = z.enum(["pending", "in_progress", "completed"])
+
 export const milestoneSchema = z.object({
   projectId: z.string().min(1, "Project is required"),
   name: z.string().min(2, "Milestone name must be at least 2 characters"),

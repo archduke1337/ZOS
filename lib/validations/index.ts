@@ -5,14 +5,21 @@ import { z } from "zod"
 export { signupSchema, loginSchema, type SignupInput, type LoginInput } from "./auth"
 
 // Client
-export { clientSchema, type ClientInput } from "./client"
+export { clientSchema, clientUserSchema, type ClientInput, type ClientUserInput } from "./client"
 
 // Project & Milestone
-export { projectSchema, milestoneSchema, type ProjectInput, type MilestoneInput } from "./project"
+export {
+  projectSchema,
+  milestoneSchema,
+  milestoneStatusSchema,
+  type ProjectInput,
+  type MilestoneInput,
+} from "./project"
 
 // Task, Comment, TimeLog
 export {
   taskSchema,
+  taskStatusSchema,
   taskCommentSchema,
   timeLogSchema,
   type TaskInput,
@@ -26,6 +33,7 @@ export { expenseSchema, type ExpenseInput } from "./expense"
 // Quotation
 export {
   quotationSchema,
+  quotationStatusSchema,
   quotationItemSchema,
   type QuotationInput,
   type QuotationItemInput,
@@ -60,6 +68,7 @@ export {
 export {
   budgetSchema,
   installmentSchema,
+  installmentUpdateSchema,
   type BudgetInput,
   type InstallmentInput,
 } from "./budget"
@@ -71,6 +80,9 @@ export {
   type DocumentInput,
   type DocumentLinkInput,
 } from "./document"
+
+// Server-side helpers
+export { parseInput, assertInput, assertUpdate } from "./validate"
 
 // Utility
 export function validateFormData<T extends z.ZodSchema>(

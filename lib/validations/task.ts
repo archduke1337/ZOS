@@ -2,6 +2,8 @@ import { z } from "zod"
 
 // ── Task ────────────────────────────────────────────────────────────────
 
+export const taskStatusSchema = z.enum(["backlog", "todo", "in_progress", "in_review", "done", "cancelled"])
+
 export const taskSchema = z.object({
   projectId: z.string().min(1, "Project is required"),
   milestoneId: z.string().optional(),

@@ -11,6 +11,8 @@ export const quotationItemSchema = z.object({
 
 // ── Quotation ───────────────────────────────────────────────────────────
 
+export const quotationStatusSchema = z.enum(["draft", "sent", "accepted", "rejected", "expired"])
+
 export const quotationSchema = z.object({
   clientId: z.string().min(1, "Client is required"),
   projectId: z.string().optional(),

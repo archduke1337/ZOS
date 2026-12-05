@@ -20,4 +20,9 @@ export const installmentSchema = z.object({
   notes: z.string().optional(),
 })
 
+export const installmentUpdateSchema = installmentSchema.partial().extend({
+  status: z.enum(["pending", "paid", "overdue"]).optional(),
+  paidDate: z.string().optional(),
+})
+
 export type InstallmentInput = z.infer<typeof installmentSchema>

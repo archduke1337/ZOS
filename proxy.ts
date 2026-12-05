@@ -26,9 +26,6 @@ const protectedRoutes = [
 // Routes that should redirect to dashboard if authenticated
 const authRoutes = ["/login", "/signup"]
 
-// Public routes accessible to everyone
-const publicRoutes = ["/"]
-
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl
 

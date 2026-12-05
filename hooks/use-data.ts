@@ -41,12 +41,21 @@ import type {
   Budget,
 } from "@/lib/appwrite/types"
 
-const REFRESH_INTERVAL = 30000
+/**
+ * Polling cadence in ms. Set NEXT_PUBLIC_SWR_REFRESH_INTERVAL=0 to disable
+ * polling (e.g. once Appwrite Realtime subscriptions are wired up).
+ */
+const REFRESH_INTERVAL = (() => {
+  const raw = Number(process.env.NEXT_PUBLIC_SWR_REFRESH_INTERVAL)
+  return Number.isFinite(raw) && raw >= 0 ? raw : 30000
+})()
 
 const realtimeOptions = {
   revalidateOnFocus: true,
   revalidateOnReconnect: true,
   refreshInterval: REFRESH_INTERVAL,
+  refreshWhenHidden: false,
+  refreshWhenOffline: false,
   dedupingInterval: 5000,
 }
 

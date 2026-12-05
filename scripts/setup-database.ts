@@ -15,7 +15,10 @@ import {
   ID,
   Permission,
   Role,
+  AttributeStatus,
   IndexType,
+  RelationshipType,
+  RelationMutate,
 } from "node-appwrite";
 import * as dotenv from "dotenv";
 import * as path from "path";
@@ -27,7 +30,6 @@ import {
   type AttrDef,
   type RelDef,
   type IdxDef,
-  type CollDef,
 } from "../lib/appwrite/schema";
 
 // Load environment variables from .env.local
@@ -69,36 +71,44 @@ function logError(msg: string) {
   console.error(`  ✗ ${msg}`);
 }
 
-/**
- * Map schema relationship type to Appwrite SDK constant string.
- * node-appwrite v21 uses string literals, not enums.
- */
-function mapRelType(type: RelDef["type"]): string {
-  const map: Record<string, string> = {
-    oneToOne: "oneToOne",
-    oneToMany: "oneToMany",
-    manyToOne: "manyToOne",
-    manyToMany: "manyToMany",
+function mapRelType(type: RelDef["type"]): RelationshipType {
+  const map: Record<RelDef["type"], RelationshipType> = {
+    oneToOne: RelationshipType.OneToOne,
+    oneToMany: RelationshipType.OneToMany,
+    manyToOne: RelationshipType.ManyToOne,
+    manyToMany: RelationshipType.ManyToMany,
   };
   return map[type];
 }
 
-function mapOnDelete(onDelete: RelDef["onDelete"]): string {
-  const map: Record<string, string> = {
-    cascade: "cascade",
-    setNull: "setNull",
-    restrict: "restrict",
+function mapOnDelete(onDelete: RelDef["onDelete"]): RelationMutate {
+  const map: Record<RelDef["onDelete"], RelationMutate> = {
+    cascade: RelationMutate.Cascade,
+    setNull: RelationMutate.SetNull,
+    restrict: RelationMutate.Restrict,
   };
   return map[onDelete];
 }
 
-function mapIndexType(type: IdxDef["type"]): string {
-  const map: Record<string, string> = {
-    key: "key",
-    fulltext: "fulltext",
-    unique: "unique",
+function mapIndexType(type: IdxDef["type"]): IndexType {
+  const map: Record<IdxDef["type"], IndexType> = {
+    key: IndexType.Key,
+    fulltext: IndexType.Fulltext,
+    unique: IndexType.Unique,
   };
   return map[type];
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+function errorCode(error: unknown): number | undefined {
+  if (typeof error === "object" && error !== null && "code" in error) {
+    const code = (error as { code?: unknown }).code;
+    return typeof code === "number" ? code : undefined;
+  }
+  return undefined;
 }
 
 // ============================================================================
@@ -167,14 +177,14 @@ async function cleanDatabase() {
           collectionId: col.$id,
         });
         logSuccess(`Deleted collection: ${col.name}`);
-      } catch (e: any) {
-        logError(`Failed to delete ${col.name}: ${e.message}`);
+      } catch (e) {
+        logError(`Failed to delete ${col.name}: ${errorMessage(e)}`);
       }
     }
     // Wait for deletions to propagate
     await sleep(2000);
-  } catch (e: any) {
-    logError(`Failed to list collections: ${e.message}`);
+  } catch (e) {
+    logError(`Failed to list collections: ${errorMessage(e)}`);
   }
 }
 
@@ -202,11 +212,11 @@ async function createCollections() {
         enabled: true,
       });
       logSuccess(col.name);
-    } catch (e: any) {
-      if (e.code === 409) {
+    } catch (e) {
+      if (errorCode(e) === 409) {
         logSkip(col.name);
       } else {
-        logError(`${col.name}: ${e.message}`);
+        logError(`${col.name}: ${errorMessage(e)}`);
       }
     }
   }
@@ -304,11 +314,11 @@ async function createAttributes() {
       try {
         await createAttributeForCollection(col.id, attr);
         logSuccess(`  ${attr.key} (${attr.type})`);
-      } catch (e: any) {
-        if (e.code === 409) {
+      } catch (e) {
+        if (errorCode(e) === 409) {
           logSkip(`  ${attr.key}`);
         } else {
-          logError(`  ${attr.key}: ${e.message}`);
+          logError(`  ${attr.key}: ${errorMessage(e)}`);
         }
       }
     }
@@ -329,9 +339,8 @@ async function waitForCollectionAttributes(collectionId: string): Promise<boolea
         databaseId: DATABASE_ID!,
         collectionId,
       });
-      const attrs = result.attributes as any[];
-      const pending = attrs.filter(
-        (a) => a.status === "processing"
+      const pending = result.attributes.filter(
+        (a) => a.status === AttributeStatus.Processing
       );
       if (pending.length === 0) return true;
       await sleep(1000);
@@ -366,18 +375,18 @@ async function createRelationships() {
         databaseId: DATABASE_ID!,
         collectionId: rel.from,
         relatedCollectionId: rel.to,
-        type: mapRelType(rel.type) as any,
+        type: mapRelType(rel.type),
         twoWay: rel.twoWay,
         key: rel.key,
         twoWayKey: rel.twoWayKey,
-        onDelete: mapOnDelete(rel.onDelete) as any,
+        onDelete: mapOnDelete(rel.onDelete),
       });
       logSuccess(`${rel.from}.${rel.key} → ${rel.to} (${rel.type})`);
-    } catch (e: any) {
-      if (e.code === 409) {
+    } catch (e) {
+      if (errorCode(e) === 409) {
         logSkip(`${rel.from}.${rel.key} → ${rel.to}`);
       } else {
-        logError(`${rel.from}.${rel.key} → ${rel.to}: ${e.message}`);
+        logError(`${rel.from}.${rel.key} → ${rel.to}: ${errorMessage(e)}`);
       }
     }
   }
@@ -395,16 +404,16 @@ async function createIndexes() {
         databaseId: DATABASE_ID!,
         collectionId: idx.collection,
         key: idx.key,
-        type: mapIndexType(idx.type) as any,
+        type: mapIndexType(idx.type),
         attributes: idx.attributes,
         ...(idx.orders ? { orders: idx.orders } : {}),
       });
       logSuccess(`${idx.collection}.${idx.key} (${idx.type})`);
-    } catch (e: any) {
-      if (e.code === 409) {
+    } catch (e) {
+      if (errorCode(e) === 409) {
         logSkip(`${idx.collection}.${idx.key}`);
       } else {
-        logError(`${idx.collection}.${idx.key}: ${e.message}`);
+        logError(`${idx.collection}.${idx.key}: ${errorMessage(e)}`);
       }
     }
   }
@@ -426,7 +435,7 @@ async function seedDefaultData() {
         "roles"
       );
       const exists = existing.documents.some(
-        (doc: any) => doc.name === role.name
+        (doc) => (doc as { name?: string }).name === role.name
       );
       if (exists) {
         logSkip(`Role: ${role.name}`);
@@ -440,8 +449,8 @@ async function seedDefaultData() {
         role
       );
       logSuccess(`Role: ${role.name}`);
-    } catch (e: any) {
-      logError(`Role ${role.name}: ${e.message}`);
+    } catch (e) {
+      logError(`Role ${role.name}: ${errorMessage(e)}`);
     }
   }
 }
@@ -479,11 +488,11 @@ async function ensureBuckets() {
         enabled: true,
       });
       logSuccess(`Bucket: ${bucket.name}`);
-    } catch (e: any) {
-      if (e.code === 409) {
+    } catch (e) {
+      if (errorCode(e) === 409) {
         logSkip(`Bucket: ${bucket.name}`);
       } else {
-        logError(`Bucket ${bucket.name}: ${e.message}`);
+        logError(`Bucket ${bucket.name}: ${errorMessage(e)}`);
       }
     }
   }
@@ -536,6 +545,6 @@ async function main() {
 }
 
 main().catch((err) => {
-  console.error("\n❌ Setup failed:", err.message);
+  console.error("\n❌ Setup failed:", errorMessage(err));
   process.exit(1);
 });

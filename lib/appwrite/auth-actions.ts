@@ -1,8 +1,9 @@
 "use server"
 
-import { ID, Query } from "node-appwrite"
+import { Account, ID, Query } from "node-appwrite"
 import {
   createAdminClient,
+  createBasicClient,
   createSessionClient,
   setSessionCookie,
   deleteSessionCookie,
@@ -11,7 +12,8 @@ import {
 import { redirect } from "next/navigation"
 import { appwriteConfig } from "./config"
 import { verifySignupAllowed } from "@/lib/auth/signup-policy"
-import type { Role, UserRole, AppwriteUser } from "./types"
+import { loginSchema, signupSchema } from "@/lib/validations"
+import type { Role, UserRole } from "./types"
 
 export interface AuthResult {
   success: boolean
@@ -26,19 +28,17 @@ const C = appwriteConfig.collections
 // ============================================================================
 
 export async function signUp(formData: FormData): Promise<AuthResult> {
-  const email = formData.get("email") as string
-  const password = formData.get("password") as string
-  const name = formData.get("name") as string
+  const email = (formData.get("email") as string | null) ?? ""
+  const password = (formData.get("password") as string | null) ?? ""
+  const name = (formData.get("name") as string | null) ?? ""
+  const inviteCode = (formData.get("inviteCode") as string | null) ?? undefined
 
-  if (!email || !password || !name) {
-    return { success: false, error: "All fields are required" }
+  const parsed = signupSchema.safeParse({ name, email, password, inviteCode })
+  if (!parsed.success) {
+    return { success: false, error: parsed.error.issues[0]?.message ?? "Invalid sign-up details" }
   }
 
-  if (password.length < 8) {
-    return { success: false, error: "Password must be at least 8 characters" }
-  }
-
-  const signupDecision = verifySignupAllowed(formData.get("inviteCode") as string | null)
+  const signupDecision = verifySignupAllowed(inviteCode)
   if (!signupDecision.allowed) {
     return { success: false, error: signupDecision.error }
   }
@@ -47,7 +47,8 @@ export async function signUp(formData: FormData): Promise<AuthResult> {
     const { account } = await createAdminClient()
 
     const user = await account.create(ID.unique(), email, password, name)
-    const session = await account.createEmailPasswordSession(email, password)
+    const sessionAccount = new Account(await createBasicClient())
+    const session = await sessionAccount.createEmailPasswordSession(email, password)
     await setSessionCookie(session.secret)
 
     // Assign default "member" role to new user
@@ -86,17 +87,18 @@ export async function signUp(formData: FormData): Promise<AuthResult> {
 // ============================================================================
 
 export async function signIn(formData: FormData): Promise<AuthResult> {
-  const email = formData.get("email") as string
-  const password = formData.get("password") as string
+  const email = (formData.get("email") as string | null) ?? ""
+  const password = (formData.get("password") as string | null) ?? ""
 
-  if (!email || !password) {
-    return { success: false, error: "Email and password are required" }
+  const parsed = loginSchema.safeParse({ email, password })
+  if (!parsed.success) {
+    return { success: false, error: parsed.error.issues[0]?.message ?? "Invalid sign-in details" }
   }
 
   try {
     await deleteSessionCookie()
 
-    const { account } = await createAdminClient()
+    const account = new Account(await createBasicClient())
     const session = await account.createEmailPasswordSession(email, password)
     await setSessionCookie(session.secret)
 

@@ -14,3 +14,13 @@ export const clientSchema = z.object({
 })
 
 export type ClientInput = z.infer<typeof clientSchema>
+
+// ── Client User ─────────────────────────────────────────────────────────
+
+export const clientUserSchema = z.object({
+  clientId: z.string().min(1, "Client is required"),
+  userId: z.string().min(1, "User is required"),
+  role: z.enum(["owner", "contact", "viewer"]).default("contact"),
+})
+
+export type ClientUserInput = z.infer<typeof clientUserSchema>
