@@ -1,5 +1,7 @@
 "use client"
 
+import { PageHeading } from "@/components/ui/page-heading"
+
 import { useState, useTransition } from "react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
@@ -124,7 +126,7 @@ export function ClientsPage() {
         await mutate()
         setAddDialogOpen(false)
         form.reset()
-        toast({ title: "Success", description: "Client added successfully" })
+        toast({ title: "Client added" })
       } catch (error) {
         toast({
           title: "Error",
@@ -140,7 +142,7 @@ export function ClientsPage() {
       try {
         await deleteClient(id)
         await mutate()
-        toast({ title: "Success", description: "Client deleted successfully" })
+        toast({ title: "Client deleted" })
       } catch (error) {
         toast({
           title: "Error",
@@ -196,7 +198,7 @@ export function ClientsPage() {
         await mutate()
         setEditDialogOpen(false)
         setEditingClient(null)
-        toast({ title: "Success", description: "Client updated successfully" })
+        toast({ title: "Client updated" })
       } catch (error) {
         toast({
           title: "Error",
@@ -210,10 +212,9 @@ export function ClientsPage() {
   if (isLoading) {
     return (
       <div className="space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between flex-wrap gap-4">
           <div>
-            <h1 className="text-2xl font-bold text-foreground">Clients</h1>
-            <p className="text-muted-foreground">Manage your client relationships</p>
+            <PageHeading title="Clients" description="Client records, contacts, and engagements." />
           </div>
         </div>
         <Card>
@@ -227,10 +228,9 @@ export function ClientsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between flex-wrap gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-foreground">Clients</h1>
-          <p className="text-muted-foreground">Manage your client relationships</p>
+          <PageHeading title="Clients" description="Client records, contacts, and engagements." />
         </div>
         <Dialog open={addDialogOpen} onOpenChange={setAddDialogOpen}>
           <DialogTrigger asChild>

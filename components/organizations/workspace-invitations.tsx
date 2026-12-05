@@ -2,6 +2,7 @@
 
 import { useActionState } from "react"
 import { Button } from "@/components/ui/button"
+import { SelectField } from "@/components/ui/select"
 import { Input } from "@/components/ui/input"
 import { createWorkspaceInvite, revokeWorkspaceInvite } from "@/lib/workspaces/invite-actions"
 
@@ -30,13 +31,10 @@ export function WorkspaceInvitations({ staffRole, clients, invitations }: {
       <p>Send a single-use invitation link to a staff member or client contact. Links expire in seven days.</p>
       <form action={create} className="grid max-w-3xl items-end gap-4 sm:grid-cols-3">
         <label>Email<Input type="email" name="email" autoComplete="off" required /></label>
-        <label>Workspace access
-          <select className="block w-full border bg-background p-2" name="access" defaultValue="" required>
-            <option value="" disabled>Choose access</option>
-            {staffRole && <option value={`staff:${staffRole}`}>Staff member</option>}
-            {clients.map(client => <option key={client.id} value={`client:${client.id}`}>{client.name} · Client portal</option>)}
-          </select>
-        </label>
+        <SelectField label="Workspace access" name="access" isRequired options={[
+          ...(staffRole ? [{ value: `staff:${staffRole}`, label: "Staff member" }] : []),
+          ...clients.map(client => ({ value: `client:${client.id}`, label: `${client.name} · Client portal` })),
+        ]} />
         <Button type="submit" disabled={pending}>{pending ? "Creating…" : "Create invitation"}</Button>
       </form>
       {result.error && <p role="alert">{result.error}</p>}

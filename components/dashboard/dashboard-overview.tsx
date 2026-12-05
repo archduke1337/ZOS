@@ -1,5 +1,7 @@
 "use client"
 
+import { PageHeading } from "@/components/ui/page-heading"
+
 import { useMemo } from "react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
@@ -209,8 +211,7 @@ export function DashboardOverview() {
     return (
       <div className="space-y-6">
         <div>
-          <h1 className="text-2xl font-bold text-foreground">Dashboard</h1>
-          <p className="text-muted-foreground">Welcome back! Here&apos;s your agency overview.</p>
+          <PageHeading title="Overview" description="Project delivery, billing, and team activity." />
         </div>
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
           {Array.from({ length: 4 }).map((_, i) => (
@@ -235,15 +236,14 @@ export function DashboardOverview() {
     return (
       <div className="space-y-6">
         <div>
-          <h1 className="text-2xl font-bold text-foreground">Dashboard</h1>
-          <p className="text-muted-foreground">Welcome back! Here&apos;s your agency overview.</p>
+          <PageHeading title="Overview" description="Project delivery, billing, and team activity." />
         </div>
 
         <Card className="p-12 text-center">
           <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-primary/20 to-primary/5">
             <Zap className="h-8 w-8 text-primary" />
           </div>
-          <h3 className="text-xl font-semibold mb-2">Get Started with Zocav</h3>
+          <h3 className="text-xl font-semibold mb-2">Set up your workspace</h3>
           <p className="text-muted-foreground mb-6 max-w-md mx-auto">
             Your agency command center is ready. Add your first client or project to unlock powerful analytics and project management.
           </p>
@@ -269,9 +269,9 @@ export function DashboardOverview() {
   return (
     <div className="space-y-6">
       {/* Header with greeting */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between flex-wrap gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-foreground">Dashboard</h1>
+          <PageHeading title="Overview" description="Project delivery, billing, and team activity." />
           <div className="flex items-center gap-2 text-muted-foreground">
             <span>Welcome back! Here&apos;s your agency overview.</span>
             {isValidating && (
@@ -611,7 +611,7 @@ export function DashboardOverview() {
                     {recentProjects.length === 0 && (
                       <tr>
                         <td colSpan={4} className="py-8 text-center text-muted-foreground">
-                          No projects yet. Create your first project to get started.
+                          No projects have been added.
                         </td>
                       </tr>
                     )}

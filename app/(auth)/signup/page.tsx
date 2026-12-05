@@ -14,10 +14,8 @@ export default async function SignupPage({ searchParams }: { searchParams: Promi
   const createOrganization = !slot && !!process.env.ZOS_WORKSPACE_DOMAIN && params.createOrganization === "1"
   await connection()
   const mode = getSignupMode()
-  if (mode === "closed") return <main className="mx-auto max-w-lg space-y-6 p-8 py-24"><h1 className="text-4xl">Registration is closed</h1><p>Contact your agency administrator for an account.</p><Link className="underline" href={invitation ? `/login?invite=${invitation}` : createOrganization ? "/login?createOrganization=1" : "/login"}>Sign in</Link></main>
+  if (mode === "closed") return <div className="w-full max-w-lg space-y-6"><h1 className="text-4xl">Registration is closed</h1><p>Contact your agency administrator for an account.</p><Link className="underline" href={invitation ? `/login?invite=${invitation}` : createOrganization ? "/login?createOrganization=1" : "/login"}>Sign in</Link></div>
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background p-4">
-      <SignupForm invitation={invitation} createOrganization={createOrganization} inviteRequired={mode === "invite" && !invitation} />
-    </div>
+    <SignupForm invitation={invitation} createOrganization={createOrganization} inviteRequired={mode === "invite" && !invitation} />
   )
 }

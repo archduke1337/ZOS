@@ -30,49 +30,27 @@ export function PortalLayout({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <div className="min-h-screen bg-background">
-      {/* Header */}
-      <header className="sticky top-0 z-50 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
-        <div className="mx-auto flex h-14 max-w-7xl items-center gap-4 px-4">
-          <Link href="/portal" className="font-bold text-lg">
-            ZOS <span className="text-muted-foreground text-sm font-normal">Portal</span>
-          </Link>
-
-          <nav className="flex items-center gap-1 ml-6">
-            {portalNav.map((item) => {
-              const isActive = pathname === item.href || (item.href !== "/portal" && pathname.startsWith(item.href))
-              return (
-                <Button asChild key={item.href}
-                    variant={isActive ? "secondary" : "ghost"}
-                    size="sm"
-                    className="gap-2"
-                  >
-                    <Link href={item.href} aria-label={item.name} aria-current={isActive ? "page" : undefined}>
-                    <item.icon className="h-4 w-4" />
-                    <span className="hidden sm:inline">{item.name}</span>
-                    </Link>
-                  </Button>
-              )
-            })}
-          </nav>
-
-          <div className="ml-auto flex items-center gap-3">
-            {client && (
-              <span className="text-sm text-muted-foreground hidden md:inline">
-                {client.name}
-              </span>
-            )}
-            <Button variant="ghost" size="sm" aria-label="Sign out" onClick={handleSignOut}>
-              <LogOut className="h-4 w-4" />
+    <div className="min-h-dvh bg-background">
+      <header className="sticky top-0 z-50 border-b bg-background">
+        <div className="mx-auto max-w-7xl px-4 sm:px-8">
+          <div className="flex h-14 items-center justify-between gap-3">
+            <Link href="/portal" className="min-w-0 truncate font-semibold">{client?.name ?? "Client portal"}</Link>
+            <Button variant="ghost" size="sm" onClick={handleSignOut}>
+              <LogOut className="size-4" aria-hidden /> Sign out
             </Button>
           </div>
+          <nav aria-label="Client portal navigation" className="flex gap-1 overflow-x-auto pb-2">
+            {portalNav.map(({ name, href, icon: Icon }) => (
+              <Button asChild key={href} variant={pathname === href ? "secondary" : "ghost"} size="sm">
+                <Link href={href} aria-current={pathname === href ? "page" : undefined}>
+                  <Icon className="hidden size-4 sm:block" aria-hidden /> {name}
+                </Link>
+              </Button>
+            ))}
+          </nav>
         </div>
       </header>
-
-      {/* Content */}
-      <main className="mx-auto max-w-7xl p-4 md:p-6">
-        {children}
-      </main>
+      <main className="mx-auto max-w-7xl px-4 py-6 sm:px-8 sm:py-9">{children}</main>
     </div>
   )
 }

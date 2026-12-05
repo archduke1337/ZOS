@@ -1,5 +1,7 @@
 "use client"
 
+import { PageHeading } from "@/components/ui/page-heading"
+
 import { useState, useTransition } from "react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
@@ -165,7 +167,7 @@ export function QuotesPage() {
         await mutate()
         setBuilderOpen(false)
         resetForm()
-        toast({ title: "Success", description: "Quotation created successfully" })
+        toast({ title: "Quotation created" })
       } catch (error) {
         toast({
           title: "Error",
@@ -197,7 +199,7 @@ export function QuotesPage() {
       try {
         await deleteQuotation(id)
         await mutate()
-        toast({ title: "Success", description: "Quotation deleted successfully" })
+        toast({ title: "Quotation deleted" })
       } catch (error) {
         toast({
           title: "Error",
@@ -211,10 +213,9 @@ export function QuotesPage() {
   if (isLoading) {
     return (
       <div className="space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between flex-wrap gap-4">
           <div>
-            <h1 className="text-2xl font-bold text-foreground">Quotations</h1>
-            <p className="text-muted-foreground">Create and manage client proposals</p>
+            <PageHeading title="Quotes" description="Client proposals and approval status." />
           </div>
         </div>
         <KanbanSkeleton />
@@ -224,10 +225,9 @@ export function QuotesPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between flex-wrap gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-foreground">Quotations</h1>
-          <p className="text-muted-foreground">Create and manage client proposals</p>
+          <PageHeading title="Quotes" description="Client proposals and approval status." />
         </div>
         <Dialog open={builderOpen} onOpenChange={setBuilderOpen}>
           <DialogTrigger asChild>

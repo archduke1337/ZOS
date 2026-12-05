@@ -3,6 +3,7 @@
 import * as React from "react"
 import { ListBox, Select as HeroSelect } from "@heroui/react"
 
+import { Label } from "./label"
 import { cn } from "@/lib/utils"
 
 type SelectProps = React.ComponentProps<typeof HeroSelect> & {
@@ -141,6 +142,21 @@ function SelectScrollUpButton() {
 
 function SelectScrollDownButton() {
   return null
+}
+
+export function SelectField({ label, options, ...props }: SelectProps & {
+  label: string
+  options: { value: string; label: string }[]
+}) {
+  return (
+    <Select className="w-full" {...props}>
+      <Label>{label}</Label>
+      <SelectTrigger className="w-full"><SelectValue placeholder="Select an option" /></SelectTrigger>
+      <SelectContent>
+        {options.map(option => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}
+      </SelectContent>
+    </Select>
+  )
 }
 
 export {

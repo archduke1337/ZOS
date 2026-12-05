@@ -1,5 +1,7 @@
 "use client"
 
+import { PageHeading } from "@/components/ui/page-heading"
+
 import { usePortalProjects } from "@/hooks/use-data"
 import { PortalLayout } from "./portal-layout"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -28,7 +30,7 @@ export function PortalProjects() {
     <PortalLayout>
       <div className="space-y-6">
         <div className="flex items-center justify-between">
-          <h1 className="text-2xl font-bold tracking-tight">Projects</h1>
+          <PageHeading title="Projects" />
           <Input
             placeholder="Search projects..."
             value={search}

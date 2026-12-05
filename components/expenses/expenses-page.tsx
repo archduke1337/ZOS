@@ -1,5 +1,7 @@
 "use client"
 
+import { PageHeading } from "@/components/ui/page-heading"
+
 import { useState, useTransition, useMemo } from "react"
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
@@ -160,8 +162,7 @@ export function ExpensesPage() {
     return (
       <div className="space-y-6">
         <div>
-          <h1 className="text-2xl font-bold">Expenses</h1>
-          <p className="text-muted-foreground">Track project expenses</p>
+          <PageHeading title="Expenses" description="Project costs and receipts." />
         </div>
         <TableSkeleton />
       </div>
@@ -173,9 +174,9 @@ export function ExpensesPage() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between flex-wrap gap-4">
         <div>
-          <h1 className="text-2xl font-bold">Expenses</h1>
+          <PageHeading title="Expenses" description="Project costs and receipts." />
           <p className="text-muted-foreground">
             {allExpenses.length} expense{allExpenses.length !== 1 ? "s" : ""} recorded
           </p>

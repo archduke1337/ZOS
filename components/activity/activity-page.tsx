@@ -1,5 +1,7 @@
 "use client"
 
+import { PageHeading } from "@/components/ui/page-heading"
+
 import type React from "react"
 import { useState } from "react"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
@@ -130,8 +132,7 @@ export function ActivityPage() {
     return (
       <div className="space-y-6">
         <div>
-          <h1 className="text-2xl font-bold text-foreground">Activity Log</h1>
-          <p className="text-muted-foreground">Track all team activity and changes</p>
+          <PageHeading title="Activity" description="A record of workspace changes." />
         </div>
         <Card>
           <CardContent className="p-6">
@@ -145,8 +146,7 @@ export function ActivityPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-foreground">Activity Log</h1>
-        <p className="text-muted-foreground">Track all team activity and changes - visible to all team members</p>
+        <PageHeading title="Activity" description="A record of workspace changes." />
       </div>
 
       {/* Filters */}

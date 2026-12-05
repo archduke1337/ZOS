@@ -6,17 +6,16 @@ import { useState } from "react"
 import { Sidebar } from "./sidebar"
 import { Header } from "./header"
 
-export function DashboardShell({ children }: { children: React.ReactNode }) {
+export function DashboardShell({ children, workspaceName }: { children: React.ReactNode; workspaceName: string }) {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
 
   return (
-    <div className="flex h-screen overflow-hidden bg-background">
-      <Sidebar collapsed={sidebarCollapsed} onToggle={() => setSidebarCollapsed(!sidebarCollapsed)} />
+    <div className="flex h-dvh overflow-hidden bg-background">
+      <Sidebar workspaceName={workspaceName} collapsed={sidebarCollapsed} onToggle={() => setSidebarCollapsed(!sidebarCollapsed)} />
       <div className="flex flex-1 flex-col overflow-hidden">
-        <Header />
+        <Header workspaceName={workspaceName} />
         <main
-          className="flex-1 overflow-auto p-4 md:p-6"
-          data-lenis-prevent
+          className="min-w-0 flex-1 overflow-auto px-4 py-6 md:px-8 md:py-9"
         >
           {children}
         </main>

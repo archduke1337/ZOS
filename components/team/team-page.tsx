@@ -1,5 +1,7 @@
 "use client"
 
+import { PageHeading } from "@/components/ui/page-heading"
+
 import React from "react"
 import { useState, useTransition } from "react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -128,7 +130,7 @@ export function TeamPage() {
     startTransition(async () => {
       try {
         await updateTeamMember(memberId, { role: editRole })
-        toast({ title: "Success", description: "Team member updated successfully" })
+        toast({ title: "Team member updated" })
         setEditingMember(null)
         mutate()
       } catch (error) {
@@ -168,8 +170,7 @@ export function TeamPage() {
     return (
       <div className="space-y-6">
         <div>
-          <h1 className="text-2xl font-bold text-foreground">Team</h1>
-          <p className="text-muted-foreground">Manage team capacity and assignments</p>
+          <PageHeading title="Team" description="Project assignments and weekly capacity." />
         </div>
         <Card>
           <CardContent className="p-6">
@@ -184,8 +185,7 @@ export function TeamPage() {
     return (
       <div className="space-y-6">
         <div>
-          <h1 className="text-2xl font-bold text-foreground">Team</h1>
-          <p className="text-muted-foreground">Manage team capacity and assignments</p>
+          <PageHeading title="Team" description="Project assignments and weekly capacity." />
         </div>
         <Card className="p-12 text-center">
           <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-primary/10">
@@ -204,8 +204,7 @@ export function TeamPage() {
     <TooltipProvider>
       <div className="space-y-6">
         <div>
-          <h1 className="text-2xl font-bold text-foreground">Team</h1>
-          <p className="text-muted-foreground">Manage team capacity and assignments</p>
+          <PageHeading title="Team" description="Project assignments and weekly capacity." />
         </div>
 
         {/* Weekly Calendar Header */}

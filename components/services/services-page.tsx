@@ -1,5 +1,7 @@
 "use client"
 
+import { PageHeading } from "@/components/ui/page-heading"
+
 import { useState, useTransition, useMemo } from "react"
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
@@ -176,10 +178,9 @@ export function ServicesPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between flex-wrap gap-4">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">Services</h1>
-          <p className="text-muted-foreground">Manage your service catalog and deliverables</p>
+          <PageHeading title="Services" description="Service catalog and deliverables." />
         </div>
         <Dialog open={createOpen} onOpenChange={setCreateOpen}>
           <DialogTrigger asChild>
@@ -220,7 +221,7 @@ export function ServicesPage() {
             {isLoading ? (
               <TableSkeleton />
             ) : services.length === 0 ? (
-              <div className="py-12 text-center text-muted-foreground">No services yet. Add your first one above.</div>
+              <div className="py-12 text-center text-muted-foreground">No services have been added.</div>
             ) : (
               <Table>
                 <TableHeader>

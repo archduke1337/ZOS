@@ -266,7 +266,7 @@ export function useDashboardStats() {
 // ── Portal (Client-facing) ──────────────────────────────────────────────
 
 export function usePortalClient() {
-  const { data, error, isLoading, mutate } = useSWR<Client | null>(
+  const { data, error, isLoading, mutate } = useSWR(
     ["portalClient"],
     () => getMyClient(),
     realtimeOptions,
@@ -275,7 +275,7 @@ export function usePortalClient() {
 }
 
 export function usePortalProjects() {
-  const { data, error, isLoading, mutate } = useSWR<Project[]>(
+  const { data, error, isLoading, mutate } = useSWR(
     ["portalProjects"],
     () => getPortalProjects(),
     realtimeOptions,
@@ -284,7 +284,7 @@ export function usePortalProjects() {
 }
 
 export function usePortalInvoices() {
-  const { data, error, isLoading, mutate } = useSWR<Invoice[]>(
+  const { data, error, isLoading, mutate } = useSWR(
     ["portalInvoices"],
     () => getPortalInvoices(),
     realtimeOptions,
@@ -293,7 +293,7 @@ export function usePortalInvoices() {
 }
 
 export function usePortalQuotations() {
-  const { data, error, isLoading, mutate } = useSWR<Quotation[]>(
+  const { data, error, isLoading, mutate } = useSWR(
     ["portalQuotations"],
     () => getPortalQuotations(),
     realtimeOptions,

@@ -1,5 +1,7 @@
 "use client"
 
+import { PageHeading } from "@/components/ui/page-heading"
+
 import { useState, useTransition, useMemo } from "react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
@@ -98,7 +100,7 @@ function LineItemsEditor({
         </Button>
       </div>
       {items.length === 0 && (
-        <p className="text-sm text-muted-foreground text-center py-4">No items yet. Add one to get started.</p>
+        <p className="text-sm text-muted-foreground text-center py-4">This invoice has no line items.</p>
       )}
       {items.map((item, idx) => (
         <div key={idx} className="flex items-start gap-2">
@@ -319,10 +321,9 @@ export function InvoicesPage() {
   if (isLoading || clientsLoading) {
     return (
       <div className="space-y-6">
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between flex-wrap gap-4">
           <div>
-            <h1 className="text-3xl font-bold">Invoices</h1>
-            <p className="text-muted-foreground">Manage invoices and track payments</p>
+            <PageHeading title="Invoices" description="Issued invoices and payment status." />
           </div>
         </div>
         <TableSkeleton />
@@ -335,9 +336,9 @@ export function InvoicesPage() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between flex-wrap gap-4">
         <div>
-          <h1 className="text-3xl font-bold">Invoices</h1>
+          <PageHeading title="Invoices" description="Issued invoices and payment status." />
           <p className="text-muted-foreground">
             {allInvoices.length} invoice{allInvoices.length !== 1 ? "s" : ""} total
           </p>
@@ -546,7 +547,7 @@ export function InvoicesPage() {
                 <TableRow>
                   <TableCell colSpan={7} className="text-center py-8 text-muted-foreground">
                     {allInvoices.length === 0
-                      ? "No invoices yet. Create your first invoice."
+                      ? "No invoices have been created."
                       : "No invoices match the selected filters."}
                   </TableCell>
                 </TableRow>
