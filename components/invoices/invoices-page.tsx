@@ -1,5 +1,7 @@
 "use client"
 
+import { summarizeCollections } from "@/lib/finance/collections"
+import { relationId } from "@/lib/appwrite/activity-project"
 import { PageHeading } from "@/components/ui/page-heading"
 
 import { useState, useTransition, useMemo } from "react"
@@ -22,7 +24,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Textarea } from "@/components/ui/textarea"
 import { TableSkeleton } from "@/components/dashboard/loading-skeleton"
-import { useInvoices, useClients, useProjects } from "@/hooks/use-data"
+import { useInvoices, useClients, useProjects, useWorkspacePayments } from "@/hooks/use-data"
 import { createInvoice, updateInvoice, deleteInvoice, recordPayment } from "@/lib/appwrite/data-actions"
 import { useToast } from "@/hooks/use-toast"
 import type { Invoice, Client, Project } from "@/lib/appwrite/types"
@@ -181,6 +183,8 @@ export function InvoicesPage() {
   const { projects } = useProjects()
   const { toast } = useToast()
 
+  const { payments, isError: paymentsError, isLoading: paymentsLoading, refresh: refreshPayments } = useWorkspacePayments()
+
   const [selectedStatus, setSelectedStatus] = useState<string>("all")
   const [selectedClient, setSelectedClient] = useState<string>("all")
   const [addInvoiceOpen, setAddInvoiceOpen] = useState(false)
@@ -203,7 +207,7 @@ export function InvoicesPage() {
     if (!invoices) return []
     return invoices.filter((inv: Invoice) => {
       if (selectedStatus !== "all" && inv.status !== selectedStatus) return false
-      if (selectedClient !== "all" && inv.client !== selectedClient) return false
+      if (selectedClient !== "all" && relationId(inv.client) !== selectedClient) return false
       return true
     })
   }, [invoices, selectedStatus, selectedClient])
@@ -211,14 +215,9 @@ export function InvoicesPage() {
   const allInvoices = useMemo<Invoice[]>(() => invoices || [], [invoices])
 
   const stats = useMemo(() => {
-    const totalInvoiced = allInvoices.reduce((s: number, inv: Invoice) => s + inv.total, 0)
-    const totalPaid = allInvoices.filter((i: Invoice) => i.status === "paid").reduce((s: number, inv: Invoice) => s + inv.total, 0)
-    const totalPending = allInvoices
-      .filter((i: Invoice) => ["sent", "partially_paid"].includes(i.status))
-      .reduce((s: number, inv: Invoice) => s + inv.total, 0)
-    const totalOverdue = allInvoices.filter((i: Invoice) => i.status === "overdue").reduce((s: number, inv: Invoice) => s + inv.total, 0)
-    return { totalInvoiced, totalPaid, totalPending, totalOverdue }
-  }, [allInvoices])
+    const totalInvoiced = allInvoices.filter(invoice => !["draft", "cancelled"].includes(invoice.status)).reduce((sum, invoice) => sum + Math.round(invoice.total * 100), 0) / 100
+    return { totalInvoiced, ...summarizeCollections(allInvoices, payments) }
+  }, [allInvoices, payments])
 
   const formSubtotal = form.items.reduce((s, i) => s + i.quantity * i.unitPrice, 0)
   const formTax = formSubtotal * (form.taxRate / 100)
@@ -310,6 +309,7 @@ export function InvoicesPage() {
         setPaymentDialogInvoice(null)
         setPaymentForm({ amount: 0, paymentDate: new Date().toISOString().split("T")[0], paymentMethod: "bank_transfer", reference: "", notes: "" })
         mutate()
+        refreshPayments()
       } catch {
         toast({ title: "Error", description: "Failed to record payment", variant: "destructive" })
       }
@@ -318,7 +318,7 @@ export function InvoicesPage() {
 
   // ── Loading State ─────────────────────────────────────────────────────
 
-  if (isLoading || clientsLoading) {
+  if (isLoading || clientsLoading || paymentsLoading) {
     return (
       <div className="space-y-6">
         <div className="flex items-center justify-between flex-wrap gap-4">
@@ -477,29 +477,29 @@ export function InvoicesPage() {
         </Card>
         <Card>
           <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-sm font-medium">Paid</CardTitle>
+            <CardTitle className="text-sm font-medium">Payments received</CardTitle>
             <CheckCircle2 className="h-4 w-4 text-neutral-500" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold text-neutral-600">₹{stats.totalPaid.toLocaleString()}</div>
+            <div className="text-2xl font-bold text-neutral-600">{paymentsError ? "Unavailable" : `₹${stats.collected.toLocaleString()}`}</div>
           </CardContent>
         </Card>
         <Card>
           <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-sm font-medium">Pending</CardTitle>
+            <CardTitle className="text-sm font-medium">Outstanding</CardTitle>
             <Clock className="h-4 w-4 text-neutral-500" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold text-neutral-600">₹{stats.totalPending.toLocaleString()}</div>
+            <div className="text-2xl font-bold text-neutral-600">{paymentsError ? "Unavailable" : `₹${stats.outstanding.toLocaleString()}`}</div>
           </CardContent>
         </Card>
         <Card>
           <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-sm font-medium">Overdue</CardTitle>
+            <CardTitle className="text-sm font-medium">Overdue balance</CardTitle>
             <AlertTriangle className="h-4 w-4 text-neutral-500" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold text-neutral-600">₹{stats.totalOverdue.toLocaleString()}</div>
+            <div className="text-2xl font-bold text-neutral-600">{paymentsError ? "Unavailable" : `₹${stats.overdue.toLocaleString()}`}</div>
           </CardContent>
         </Card>
       </div>

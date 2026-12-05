@@ -30,3 +30,11 @@ The review covers application routes, shared UI primitives, feature components, 
 - [HeroUI React MCP](https://github.com/heroui-inc/heroui-mcp)
 - [Appwrite TablesDB queries](https://appwrite.io/docs/products/databases/queries)
 - [Next.js Proxy](https://nextjs.org/docs/app/getting-started/proxy)
+
+## Financial reporting definitions
+
+Payments received comes from recorded payment rows. Reports attribute payments to their payment date and expenses to their expense date, with record creation as the fallback when an expense date is absent. Period comparisons use adjacent UTC calendar-day windows of equal length. The monthly chart covers six UTC calendar months. An older invoice marked paid without a payment row stays out of outstanding balances. Its receipt cannot appear in payment-based reports until the underlying payment is recorded.
+
+Outstanding is the remaining balance of sent, overdue, and partially paid invoices. Overdue is the portion of that balance past its due date or explicitly marked overdue. Payments less expenses is an operational cash and cost measure.
+
+Runtime logs emit JSON events for sign-in and recording or deleting payments. The events contain the action, outcome, and duration in milliseconds. Aggregate by action and outcome to measure error rates. The application leaves log retention and alerting to the hosting environment.

@@ -2,6 +2,7 @@
 
 import { PageHeading } from "@/components/ui/page-heading"
 
+import { summarizeCollections } from "@/lib/finance/collections"
 import { useMemo } from "react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
@@ -9,7 +10,7 @@ import { Button } from "@/components/ui/button"
 import { Progress } from "@/components/ui/progress"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { KPICardSkeleton, TableSkeleton } from "./loading-skeleton"
-import { useProjects, useTasks, useTeam, useClients, useExpenses, useInvoices, useQuotations, useAllBudgets } from "@/hooks/use-data"
+import { useProjects, useTasks, useTeam, useClients, useExpenses, useInvoices, useQuotations, useAllBudgets, useWorkspacePayments } from "@/hooks/use-data"
 import {
   FolderKanban,
   AlertTriangle,
@@ -51,9 +52,10 @@ export function DashboardOverview() {
   const { invoices, isLoading: invoicesLoading, isValidating: invoicesValidating, refresh: refreshInvoices } = useInvoices()
   const { quotations, isLoading: quotesLoading, isValidating: quotesValidating } = useQuotations()
   const { budgets } = useAllBudgets()
+  const { payments, isLoading: paymentsLoading, isValidating: paymentsValidating, isError: paymentsError, refresh: refreshPayments } = useWorkspacePayments()
 
-  const loading = projectsLoading || tasksLoading || teamLoading || clientsLoading || expensesLoading || invoicesLoading || quotesLoading
-  const isValidating = projectsValidating || tasksValidating || teamValidating || clientsValidating || expensesValidating || invoicesValidating || quotesValidating
+  const loading = projectsLoading || tasksLoading || teamLoading || clientsLoading || expensesLoading || invoicesLoading || quotesLoading || paymentsLoading
+  const isValidating = projectsValidating || tasksValidating || teamValidating || clientsValidating || expensesValidating || invoicesValidating || quotesValidating || paymentsValidating
 
   // Derived from the newest document timestamp so it stays render-pure.
   const lastUpdated = useMemo(() => {
@@ -67,6 +69,7 @@ export function DashboardOverview() {
     refreshProjects()
     refreshTasks()
     refreshInvoices()
+    refreshPayments()
   }
 
   const formatCurrency = (amount: number) => {
@@ -85,8 +88,7 @@ export function DashboardOverview() {
     const completedTasks = tasks.filter((t) => t.status === "done").length
     const totalTasks = tasks.length
 
-    const totalRevenue = invoices.filter(i => i.status === "paid").reduce((acc, i) => acc + (i.total || 0), 0)
-    const pendingRevenue = invoices.filter(i => i.status === "sent" || i.status === "draft").reduce((acc, i) => acc + (i.total || 0), 0)
+    const { collected: totalRevenue, outstanding: pendingRevenue } = summarizeCollections(invoices, payments)
     const totalExpenses = expenses.reduce((acc, e) => acc + e.amount, 0)
     const netProfit = totalRevenue - totalExpenses
 
@@ -115,7 +117,7 @@ export function DashboardOverview() {
       pendingQuotes,
       quoteConversion,
     }
-  }, [projects, tasks, expenses, invoices, quotations, budgets])
+  }, [projects, tasks, expenses, invoices, quotations, budgets, payments])
 
   // Sum of all budgets attached to each project.
   const budgetByProject = useMemo(() => {
@@ -310,37 +312,37 @@ export function DashboardOverview() {
         <Card className="relative overflow-hidden border-neutral-500/20">
           <div className="absolute top-0 right-0 w-24 h-24 bg-gradient-to-br from-neutral-500/20 to-transparent rounded-bl-full" />
           <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">Total Revenue</CardTitle>
+            <CardTitle className="text-sm font-medium text-muted-foreground">Payments received</CardTitle>
             <DollarSign className="h-4 w-4 text-neutral-500" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold text-foreground">{formatCurrency(stats.totalRevenue)}</div>
+            <div className="text-2xl font-bold text-foreground">{paymentsError ? "Unavailable" : formatCurrency(stats.totalRevenue)}</div>
             <div className="flex items-center gap-1 text-xs mt-1">
               <ArrowUpRight className="h-3 w-3 text-neutral-500" />
-              <span className="text-neutral-500">{formatCurrency(stats.pendingRevenue)}</span>
+              <span className="text-neutral-500">{paymentsError ? "—" : formatCurrency(stats.pendingRevenue)}</span>
               <span className="text-muted-foreground">pending</span>
             </div>
           </CardContent>
         </Card>
 
-        {/* Net Profit Card */}
+        {/* Payments less expenses Card */}
         <Card className="relative overflow-hidden border-neutral-500/20">
           <div className="absolute top-0 right-0 w-24 h-24 bg-gradient-to-br from-neutral-500/20 to-transparent rounded-bl-full" />
           <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">Net Profit</CardTitle>
+            <CardTitle className="text-sm font-medium text-muted-foreground">Payments less expenses</CardTitle>
             <TrendingUp className="h-4 w-4 text-neutral-500" />
           </CardHeader>
           <CardContent>
             <div className={`text-2xl font-bold ${stats.netProfit >= 0 ? "text-neutral-500" : "text-neutral-500"}`}>
-              {formatCurrency(stats.netProfit)}
+              {paymentsError ? "Unavailable" : formatCurrency(stats.netProfit)}
             </div>
             <div className="flex items-center gap-2 mt-1">
               <Progress
-                value={stats.netProfit > 0 ? Math.min((stats.netProfit / stats.totalRevenue) * 100, 100) : 0}
+                value={!paymentsError && stats.netProfit > 0 ? Math.min((stats.netProfit / stats.totalRevenue) * 100, 100) : 0}
                 className="h-1.5 flex-1"
               />
               <span className="text-xs text-muted-foreground">
-                {stats.totalRevenue > 0 ? ((stats.netProfit / stats.totalRevenue) * 100).toFixed(0) : 0}% margin
+                {!paymentsError && stats.totalRevenue > 0 ? `${((stats.netProfit / stats.totalRevenue) * 100).toFixed(0)}% of payments` : "—"}
               </span>
             </div>
           </CardContent>
