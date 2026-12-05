@@ -13,7 +13,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Loader2, AlertTriangle } from "lucide-react"
 import { appwriteConfig } from "@/lib/appwrite/config"
 
-export function LoginForm({ createOrganization }: { createOrganization: boolean }) {
+export function LoginForm({ createOrganization, invitation }: { createOrganization: boolean; invitation?: string }) {
   const [error, setError] = useState<string | null>(null)
   const [configError] = useState<string | null>(() => {
     if (!appwriteConfig.endpoint || !appwriteConfig.projectId) {
@@ -40,7 +40,7 @@ export function LoginForm({ createOrganization }: { createOrganization: boolean 
     const result = await signIn(formData)
 
     if (result.success) {
-      window.location.replace(createOrganization ? "/organizations/new" : "/access")
+      window.location.replace(invitation ? `/invite?token=${invitation}` : createOrganization ? "/organizations/new" : "/access")
     } else {
       setError(result.error || "Failed to sign in")
     }
@@ -100,7 +100,7 @@ export function LoginForm({ createOrganization }: { createOrganization: boolean 
         </form>
         <p className="mt-4 text-center text-sm text-muted-foreground">
           {"Don't have an account? "}
-          <Link href={createOrganization ? "/signup?createOrganization=1" : "/signup"} className="text-primary hover:underline">
+          <Link href={invitation ? `/signup?invite=${invitation}` : createOrganization ? "/signup?createOrganization=1" : "/signup"} className="text-primary hover:underline">
             Sign up
           </Link>
         </p>

@@ -276,3 +276,11 @@ Set `ZOS_WORKSPACE_DOMAIN` to the canonical application host, such as `agency.ex
 4. The owner signs in on the assigned workspace host. Staff and clients use that address when registering and requesting access. Roles and client links are local to that workspace.
 
 Production rollout requires an Appwrite version supporting TablesDB transactions across databases in one project. Verify organization creation, concurrent claims, staff assignment, client linking, billing and private file downloads using two slots in staging. Provisioning credentials belong only in the setup environment.
+
+## Staff and client invitations
+
+Run `npm run setup-db` and apply the same schema update to each organization with `npm run setup-db -- --slot <workspace-id>`. The migration adds the invitation table and indexes.
+
+On Team, create an invitation using the recipient's email and choose staff or a client portal. Copy the link and deliver it to that recipient. Invitees can create an account when signups are enabled or sign in with their existing account. The link expires in seven days and can be revoked from Team before acceptance. Assign administrators under Workspace access.
+
+Staging checks should cover administrator creation and revocation, acceptance by new and existing accounts, recipient mismatch, expiration, repeated acceptance, and rejection on another workspace host.

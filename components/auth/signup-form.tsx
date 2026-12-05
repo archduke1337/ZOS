@@ -12,7 +12,7 @@ import { Label } from "@/components/ui/label"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Loader2 } from "lucide-react"
 
-export function SignupForm({ inviteRequired, createOrganization }: { inviteRequired: boolean; createOrganization: boolean }) {
+export function SignupForm({ inviteRequired, createOrganization, invitation }: { inviteRequired: boolean; createOrganization: boolean; invitation?: string }) {
   const [error, setError] = useState<string | null>(null)
 
   const {
@@ -32,10 +32,11 @@ export function SignupForm({ inviteRequired, createOrganization }: { inviteRequi
     formData.append("password", data.password)
     formData.append("inviteCode", data.inviteCode ?? "")
 
+    if (invitation) formData.set("workspaceInvite", invitation)
     const result = await signUp(formData)
 
     if (result.success) {
-      window.location.replace(createOrganization ? "/organizations/new" : "/access")
+      window.location.replace(invitation ? `/invite?token=${invitation}` : createOrganization ? "/organizations/new" : "/access")
     } else {
       setError(result.error || "Failed to create account")
     }
@@ -101,7 +102,7 @@ export function SignupForm({ inviteRequired, createOrganization }: { inviteRequi
         </form>
         <p className="mt-4 text-center text-sm text-muted-foreground">
           Already have an account?{" "}
-          <Link href={createOrganization ? "/login?createOrganization=1" : "/login"} className="text-primary hover:underline">
+          <Link href={invitation ? `/login?invite=${invitation}` : createOrganization ? "/login?createOrganization=1" : "/login"} className="text-primary hover:underline">
             Sign in
           </Link>
         </p>

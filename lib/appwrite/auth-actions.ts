@@ -11,7 +11,8 @@ import {
 import { redirect } from "next/navigation"
 import { currentSlot, workspaceDatabaseId } from "@/lib/workspaces/current"
 import { appwriteConfig } from "./config"
-import { verifySignupAllowed } from "@/lib/auth/signup-policy"
+import { findInvitation } from "@/lib/workspaces/invite-store"
+import { getSignupMode, verifySignupAllowed } from "@/lib/auth/signup-policy"
 import { loginSchema, signupSchema } from "@/lib/validations"
 import type { Role, UserRole } from "./types"
 
@@ -39,11 +40,11 @@ export async function signUp(formData: FormData): Promise<AuthResult> {
   }
 
   const signupDecision = verifySignupAllowed(inviteCode)
-  if (!signupDecision.allowed) {
-    return { success: false, error: signupDecision.error }
-  }
-
   try {
+    const workspaceInvite = formData.get("workspaceInvite")
+    if (!signupDecision.allowed && (getSignupMode() === "closed" || !(await findInvitation(workspaceInvite, parsed.data.email)))) {
+      return { success: false, error: workspaceInvite ? "Use the email address on a valid invitation." : signupDecision.error }
+    }
     if (await currentSlot()) await workspaceDatabaseId()
     const { account } = await createAdminClient()
 
