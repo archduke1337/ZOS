@@ -778,6 +778,7 @@ export const RELATIONSHIPS: RelDef[] = [
 
 /** Database indexes for query performance */
 export const INDEXES: IdxDef[] = [
+  { collection: "documents", key: "idx_file_bucket", type: "key", attributes: ["fileId", "bucketId"] },
   { collection: "workspace_invites", key: "unique_hash", type: "unique", attributes: ["tokenHash"] },
   { collection: "workspace_invites", key: "idx_expiry", type: "key", attributes: ["expiresAt"] },
   // Identity & Access

@@ -14,9 +14,9 @@ import {
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { TableSkeleton } from "@/components/dashboard/loading-skeleton"
-import { createDocument as createDocRecord, deleteDocument as deleteDocRecord, getDocuments } from "@/lib/appwrite/data-actions"
-import { uploadDocumentFile, getFileUrl, deleteFile } from "@/lib/appwrite/storage-actions"
-import { appwriteConfig } from "@/lib/appwrite/config"
+import { deleteDocument, getDocuments, uploadDocument } from "@/lib/appwrite/data-actions"
+import { getDocumentDownloadUrl } from "@/lib/appwrite/storage-actions"
+import { documentUploadError } from "@/lib/documents/upload"
 import type { Document as AMSDocument } from "@/lib/appwrite/types"
 import { useToast } from "@/hooks/use-toast"
 import useSWR from "swr"
@@ -37,7 +37,7 @@ function getFileIcon(mimeType: string | null) {
 }
 
 export function DocumentsPage() {
-  const { data: documents, isLoading, mutate } = useSWR<AMSDocument[]>(
+  const { data: documents, isLoading, error: loadError, mutate } = useSWR<AMSDocument[]>(
     ["documents"],
     () => getDocuments(),
     { revalidateOnFocus: true, refreshInterval: 30000 },
@@ -45,7 +45,10 @@ export function DocumentsPage() {
   const { toast } = useToast()
 
   const [uploadOpen, setUploadOpen] = useState(false)
-  const [selectedFile, setSelectedFile] = useState<File | null>(null)
+  const [selection, setSelection] = useState<{ file: File; uploadId: string } | null>(null)
+  const [deleteTarget, setDeleteTarget] = useState<AMSDocument | null>(null)
+  const selectedFile = selection?.file
+  const uploadIssue = selectedFile ? documentUploadError(selectedFile) : null
   const [isPending, startTransition] = useTransition()
   const [searchQuery, setSearchQuery] = useState("")
 
@@ -64,53 +67,44 @@ export function DocumentsPage() {
   }, [allDocs])
 
   function handleUpload() {
-    if (!selectedFile) {
-      toast({ title: "No file selected", variant: "destructive" })
-      return
-    }
+    if (!selection || uploadIssue || isPending) return
     startTransition(async () => {
       try {
         const formData = new FormData()
-        formData.append("file", selectedFile)
-        const uploaded = await uploadDocumentFile(formData)
-        if (!uploaded) throw new Error("Upload failed")
-        await createDocRecord({
-          name: selectedFile.name,
-          fileId: uploaded.fileId,
-          bucketId: appwriteConfig.buckets.documents,
-          mimeType: uploaded.mimeType || undefined,
-          size: uploaded.size,
-        })
-        toast({ title: "Document uploaded", description: selectedFile.name })
+        formData.set("file", selection.file)
+        formData.set("uploadId", selection.uploadId)
+        await uploadDocument(formData)
+        toast({ title: "Document uploaded", description: selection.file.name })
         setUploadOpen(false)
-        setSelectedFile(null)
-        mutate()
+        setSelection(null)
+        await mutate()
       } catch {
-        toast({ title: "Error", description: "Failed to upload document", variant: "destructive" })
+        toast({ title: "Upload failed", description: "Retry the upload or select the file again.", variant: "destructive" })
       }
     })
   }
 
-  function handleDelete(doc: AMSDocument) {
+  function handleDelete() {
+    if (!deleteTarget || isPending) return
     startTransition(async () => {
       try {
-        await deleteDocRecord(doc.$id)
-        try { await deleteFile(doc.bucketId, doc.fileId) } catch { /* file may already be gone */ }
-        toast({ title: "Deleted", description: "Document removed" })
-        mutate()
+        await deleteDocument(deleteTarget.$id)
+        setDeleteTarget(null)
+        await mutate()
+        toast({ title: "Document removed" })
       } catch {
-        toast({ title: "Error", description: "Failed to delete document", variant: "destructive" })
+        toast({ title: "Could not remove document", description: "Retry to finish removing this file.", variant: "destructive" })
       }
     })
   }
 
   async function handleDownload(doc: AMSDocument) {
     try {
-      const url = await getFileUrl(doc.bucketId, doc.fileId)
+      const url = await getDocumentDownloadUrl(doc.$id)
       if (!url) throw new Error("No download URL")
-      window.open(url, "_blank")
+      window.location.assign(url)
     } catch {
-      toast({ title: "Error", description: "Failed to get download link", variant: "destructive" })
+      toast({ title: "Download unavailable", description: "Refresh the document list and try again.", variant: "destructive" })
     }
   }
 
@@ -120,21 +114,30 @@ export function DocumentsPage() {
         <div>
           <PageHeading title="Documents" description="Project files and supporting records." />
         </div>
-        <Dialog open={uploadOpen} onOpenChange={setUploadOpen}>
+        <Dialog open={uploadOpen} onOpenChange={open => {
+          if (isPending) return
+          setUploadOpen(open)
+          if (!open) setSelection(null)
+        }}>
           <DialogTrigger asChild>
             <Button><Plus className="h-4 w-4 mr-2" />Upload</Button>
           </DialogTrigger>
           <DialogContent>
             <DialogHeader>
-              <DialogTitle>Upload Document</DialogTitle>
-              <DialogDescription>Select a file to upload to the document library.</DialogDescription>
+              <DialogTitle>Upload document</DialogTitle>
+              <DialogDescription>Choose a file up to 50 MB.</DialogDescription>
             </DialogHeader>
             <div className="space-y-4">
               <div>
-                <Label>File</Label>
+                <Label htmlFor="document-file">File</Label>
                 <Input
+                  id="document-file"
                   type="file"
-                  onChange={e => setSelectedFile(e.target.files?.[0] || null)}
+                  disabled={isPending}
+                  onChange={event => {
+                    const file = event.target.files?.[0]
+                    setSelection(file ? { file, uploadId: crypto.randomUUID() } : null)
+                  }}
                   className="cursor-pointer"
                 />
               </div>
@@ -144,9 +147,10 @@ export function DocumentsPage() {
                 </div>
               )}
             </div>
+            {uploadIssue && <p role="alert" className="text-sm">{uploadIssue}</p>}
             <DialogFooter>
-              <Button variant="outline" onClick={() => { setUploadOpen(false); setSelectedFile(null) }}>Cancel</Button>
-              <Button onClick={handleUpload} disabled={isPending || !selectedFile}>{isPending ? "Uploading..." : "Upload"}</Button>
+              <Button variant="outline" disabled={isPending} onClick={() => { setUploadOpen(false); setSelection(null) }}>Cancel</Button>
+              <Button onClick={handleUpload} disabled={isPending || !selectedFile || !!uploadIssue}>{isPending ? "Uploading..." : "Upload"}</Button>
             </DialogFooter>
           </DialogContent>
         </Dialog>
@@ -166,18 +170,20 @@ export function DocumentsPage() {
       {/* Table */}
       {isLoading ? (
         <TableSkeleton />
+      ) : loadError && !documents ? (
+        <p role="alert">Documents could not be loaded. <Button variant="outline" onClick={() => mutate()}>Retry</Button></p>
       ) : filteredDocs.length === 0 ? (
         <Card><CardContent className="py-12 text-center text-muted-foreground">{searchQuery ? "No matching documents." : "No documents have been uploaded."}</CardContent></Card>
       ) : (
         <Card>
-          <Table>
+          <Table aria-label="Workspace documents">
             <TableHeader>
               <TableRow>
                 <TableHead isRowHeader>Name</TableHead>
                 <TableHead>Type</TableHead>
                 <TableHead>Size</TableHead>
                 <TableHead>Uploaded</TableHead>
-                <TableHead className="w-12"></TableHead>
+                <TableHead className="w-12">Actions</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -196,10 +202,10 @@ export function DocumentsPage() {
                     <TableCell className="text-muted-foreground">{new Date(doc.$createdAt).toLocaleDateString()}</TableCell>
                     <TableCell>
                       <DropdownMenu>
-                        <DropdownMenuTrigger asChild><Button variant="ghost" size="icon"><MoreHorizontal className="h-4 w-4" /></Button></DropdownMenuTrigger>
+                        <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" aria-label={`Actions for ${doc.name}`}><MoreHorizontal className="h-4 w-4" /></Button></DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
                           <DropdownMenuItem onClick={() => handleDownload(doc)}><Download className="h-4 w-4 mr-2" />Download</DropdownMenuItem>
-                          <DropdownMenuItem className="text-destructive" onClick={() => handleDelete(doc)}><Trash2 className="h-4 w-4 mr-2" />Delete</DropdownMenuItem>
+                          <DropdownMenuItem className="text-destructive" onClick={() => setDeleteTarget(doc)}><Trash2 className="h-4 w-4 mr-2" />Delete</DropdownMenuItem>
                         </DropdownMenuContent>
                       </DropdownMenu>
                     </TableCell>
@@ -210,6 +216,20 @@ export function DocumentsPage() {
           </Table>
         </Card>
       )}
+      <Dialog open={!!deleteTarget} onOpenChange={open => { if (!open && !isPending) setDeleteTarget(null) }}>
+        {deleteTarget && (
+          <DialogContent showCloseButton={!isPending}>
+            <DialogHeader>
+              <DialogTitle>Remove document?</DialogTitle>
+              <DialogDescription>{deleteTarget.name} will be removed from the document library and any linked records.</DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <Button variant="outline" disabled={isPending} onClick={() => setDeleteTarget(null)}>Cancel</Button>
+              <Button variant="destructive" disabled={isPending} onClick={handleDelete}>{isPending ? "Removing…" : "Remove document"}</Button>
+            </DialogFooter>
+          </DialogContent>
+        )}
+      </Dialog>
     </div>
   )
 }
