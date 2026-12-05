@@ -1,0 +1,30 @@
+# AGENTS.md
+
+Instructions for coding agents working in this repository.
+
+## Commands
+
+- `npm run lint` - ESLint (run before finishing any change)
+- `npm run test` - node:test suites via tsx
+- `npm run build` - Next.js production build (type-checks too)
+- `npm run dev` - local dev server
+- `npm run setup-db` - provision Appwrite collections/indexes/roles (needs `.env.local`)
+
+`node_modules` and `.env.local` are usually absent in a fresh checkout. If they are missing, say that lint/build/tests could not be run instead of guessing they passed.
+
+## Architecture rules
+
+- Routes in `app/` stay thin: a server component that renders one client component from `components/<module>/`.
+- All data access goes through server actions in `lib/appwrite/data-actions.ts` / `auth-actions.ts`. Do not add API routes or fetch Appwrite directly from client components.
+- Every staff-facing action must resolve access through `lib/auth/guards.ts` (`requireStaff()` or `createStaffClient()`). Portal-facing actions use `requireUser()` plus explicit client scoping (`getMyClient()`).
+- Validate every action argument with the shared Zod schemas using `assertInput` (full payload) or `assertUpdate` (partial update, skips null/unknown keys) from `lib/validations/validate.ts`. Add a schema to `lib/validations/` if one is missing.
+- Throw `AppError` from `lib/errors.ts` for expected failures; let `toActionError` normalize unexpected Appwrite errors.
+- `lib/appwrite/schema.ts` is the single source of truth for the Appwrite database. If you change it, `npm run setup-db` must be able to apply the change, and existing data migrations belong in `scripts/`.
+
+## Conventions
+
+- TypeScript strict mode, path alias `@/*`, 2-space indent, double quotes, no semicolons in app code (some `lib/appwrite` files use semicolons - match the file you edit).
+- UI primitives live in `components/ui/` (HeroUI v3 + Tailwind). Use them instead of introducing a new component library.
+- Data hooks live in `hooks/use-data.ts` and wrap server actions with SWR.
+- Keep Appwrite SDK types (`Models.Document`) in `lib/appwrite/types.ts`.
+- No comments unless they explain non-obvious intent.

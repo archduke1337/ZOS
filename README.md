@@ -1,30 +1,101 @@
-# Agency management dashboard
+# Zocav Agency Management Dashboard
 
-*Automatically synced with your [v0.app](https://v0.app) deployments*
+Internal dashboard and client portal for Zocav, a media production, marketing, and web development agency. Built with Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4, and [Appwrite](https://appwrite.io) as the backend.
 
-[![Deployed on Vercel](https://img.shields.io/badge/Deployed%20on-Vercel-black?style=for-the-badge&logo=vercel)](https://vercel.com/archduke/v0-agency-management-dashboard)
-[![Built with v0](https://img.shields.io/badge/Built%20with-v0.app-black?style=for-the-badge)](https://v0.app/chat/ee1KH8oJAc7)
+## Modules
 
-## Overview
+| Area | Routes |
+| --- | --- |
+| Overview | `/dashboard` |
+| Client management | `/clients` |
+| Delivery | `/projects`, `/milestones`, `/tasks`, `/time-logs`, `/team` |
+| Financials | `/quotes`, `/invoices`, `/budgets`, `/expenses` |
+| Catalog & content | `/services`, `/case-studies`, `/documents` |
+| Reporting & audit | `/reports`, `/activity` |
+| Account | `/profile`, `/login`, `/signup` |
+| Client portal | `/portal`, `/portal/projects`, `/portal/invoices`, `/portal/quotes` |
 
-This repository will stay in sync with your deployed chats on [v0.app](https://v0.app).
-Any changes you make to your deployed app will be automatically pushed to this repository from [v0.app](https://v0.app).
+## Architecture
+
+```
+app/                  Route entries (thin server components)
+components/<module>/  Feature UIs ("use client")
+components/ui/        Radix-based design system primitives
+lib/appwrite/         Appwrite clients, schema, server actions, types
+lib/auth/             Authorization guards and sign-up policy
+lib/validations/      Shared Zod schemas + server-side validation helpers
+hooks/                SWR data hooks
+scripts/              Database provisioning and backfill scripts
+proxy.ts              Next.js middleware (session-cookie routing)
+```
+
+- **No API routes.** All reads and writes go through server actions in `lib/appwrite/data-actions.ts` and `auth-actions.ts`.
+- **Authorization** is centralized in `lib/auth/guards.ts`. `requireStaff()` denies portal accounts and the `client` role; `createStaffClient()` combines the guard with the admin API key so a missed guard fails closed.
+- **Validation** happens server-side with the shared Zod schemas via `assertInput` / `assertUpdate` (`lib/validations/validate.ts`). Never trust action arguments, even if a form validated them.
+- **The database schema** is defined once in `lib/appwrite/schema.ts` (collections, relationships, indexes, seed roles) and provisioned by `scripts/setup-database.ts`.
+
+## Getting started
+
+```bash
+npm install
+cp .env.example .env.local   # then fill in your Appwrite credentials
+npm run setup-db            # create collections, attributes, indexes, roles
+npm run dev
+```
+
+### Environment variables
+
+| Variable | Required | Purpose |
+| --- | --- | --- |
+| `NEXT_PUBLIC_APPWRITE_ENDPOINT` | yes | Appwrite API endpoint |
+| `NEXT_PUBLIC_APPWRITE_PROJECT` | yes | Appwrite project ID |
+| `NEXT_PUBLIC_APPWRITE_DATABASE_ID` | yes | Database ID |
+| `APPWRITE_API_KEY` | yes (server) | Admin API key used by server actions and scripts |
+| `SIGNUP_MODE` | no | `invite` (default), `open`, or `closed` |
+| `SIGNUP_INVITE_CODE` | invite mode | Required invite code for self-serve sign-up |
+| `NEXT_PUBLIC_SWR_REFRESH_INTERVAL` | no | Polling interval in ms (default `30000`, `0` disables) |
+
+Collection and bucket IDs default to their schema names; every one can be overridden with `NEXT_PUBLIC_AMS_*_COLLECTION_ID` / `NEXT_PUBLIC_AMS_*_BUCKET_ID` (see `lib/appwrite/config.ts`).
+
+## Scripts
+
+```bash
+npm run dev                        # start the dev server
+npm run build                      # production build
+npm run lint                       # eslint
+npm run test                       # node:test suites in tests/
+npm run setup-db                   # create missing Appwrite resources
+npm run setup-db:reset             # drop and recreate everything (destructive)
+npm run migrate:activity-projects  # migrate activities.projectId attribute
+npm run backfill:activity-projects # backfill activities.projectId from targets
+```
+
+## Data model notes
+
+- **Relationships:** the schema mixes two styles. Native Appwrite relationships get referential integrity from the database; plain string foreign keys are enforced by application code. When adding a new link, follow the pattern of the parent module and register an index in `schema.ts`.
+
+  | Area | Native relationship | String FK (app-enforced) |
+  | --- | --- | --- |
+  | Identity | `user_roles.role → roles` | |
+  | Clients | `client_users.client → clients` | |
+  | Projects | `projects.client → clients`, `milestones.project → projects`, `teams.project → projects`, `team_members.team → teams` | `tasks.projectId`, `tasks.milestoneId`, `expenses.projectId`, `case_studies.projectId` |
+  | Financials | `budgets.project → projects`, `budget_installments.budget → budgets`, `quotations.client → clients`, `quotation_items.quotation → quotations`, `invoices.client → clients`, `invoice_items.invoice → invoices`, `invoice_payments.invoice → invoices` | `invoices.projectId`, `invoices.quotationId`, `invoices.installmentId` |
+  | Documents | `document_links.document → documents` | `document_links.entityId` |
+  | Catalog | `deliverables.service → services` | |
+  | System | | `activities.targetId`, `activities.projectId` |
+- **Aggregates:** Appwrite has no server-side aggregate queries, so dashboard totals are computed in memory by paging through collections (`listAllDocuments` in `data-actions.ts`, capped at 5000 docs). If the dataset outgrows this, move to maintained counters or a dedicated analytics store.
+- **Polling:** SWR polls every 30s by default. Appwrite Realtime is a possible replacement once collection permissions are set up for client-side subscriptions; set `NEXT_PUBLIC_SWR_REFRESH_INTERVAL=0` when that lands.
+
+## Testing
+
+Tests run with Node's built-in test runner through `tsx`:
+
+```bash
+npm run test
+```
+
+They cover pure modules (`lib/errors.ts`, validation helpers/schemas). Server actions depend on Appwrite credentials and are exercised manually.
 
 ## Deployment
 
-Your project is live at:
-
-**[https://vercel.com/archduke/v0-agency-management-dashboard](https://vercel.com/archduke/v0-agency-management-dashboard)**
-
-## Build your app
-
-Continue building your app on:
-
-**[https://v0.app/chat/ee1KH8oJAc7](https://v0.app/chat/ee1KH8oJAc7)**
-
-## How It Works
-
-1. Create and modify your project using [v0.app](https://v0.app)
-2. Deploy your chats from the v0 interface
-3. Changes are automatically pushed to this repository
-4. Vercel deploys the latest version from this repository
+Deploys to Vercel. Configure the same environment variables in the project settings (`APPWRITE_API_KEY` must be a server-only env var).
