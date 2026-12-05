@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server"
+import { workspaceSlot } from "@/lib/workspaces/resources"
 import type { NextRequest } from "next/server"
 
 // Routes that require authentication
@@ -25,6 +26,11 @@ const protectedRoutes = [
 
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl
+  try {
+    workspaceSlot(request.headers.get("host") ?? "", process.env.ZOS_WORKSPACE_DOMAIN)
+  } catch {
+    return new NextResponse("Workspace not found", { status: 404 })
+  }
 
   // Get session cookie (check both possible names)
   const sessionCookie = request.cookies.get("zocav-session")

@@ -3,6 +3,7 @@ import "server-only"
 import { cache } from "react"
 import { Query } from "node-appwrite"
 import { createAdminClient, getLoggedInUser } from "@/lib/appwrite/server"
+import { workspaceDatabaseId } from "@/lib/workspaces/current"
 import { appwriteConfig } from "@/lib/appwrite/config"
 import { AppError } from "@/lib/errors"
 
@@ -16,7 +17,7 @@ import { AppError } from "@/lib/errors"
  * Staff access requires an assigned staff role. Only admins may also have a portal link.
  */
 
-const DB = appwriteConfig.databaseId
+
 const C = appwriteConfig.collections
 
 const ADMIN_ROLES = new Set(["super_admin", "admin"])
@@ -40,7 +41,7 @@ async function resolveRoleName(
   databases: Awaited<ReturnType<typeof createAdminClient>>["databases"],
   userId: string,
 ): Promise<string | null> {
-  const userRoles = await databases.listRows({ databaseId: DB, tableId: C.userRoles, queries: [
+  const userRoles = await databases.listRows({ databaseId: await workspaceDatabaseId(), tableId: C.userRoles, queries: [
     Query.equal("userId", userId),
     Query.limit(1),
   ] })
@@ -54,7 +55,7 @@ async function resolveRoleName(
     return typeof name === "string" ? name : null
   }
   if (typeof role === "string" && role) {
-    const document = await databases.getRow({ databaseId: DB, tableId: C.roles, rowId: role })
+    const document = await databases.getRow({ databaseId: await workspaceDatabaseId(), tableId: C.roles, rowId: role })
     const name = (document as { name?: unknown }).name
     return typeof name === "string" ? name : null
   }
@@ -69,7 +70,7 @@ const getStaffContext = cache(async (): Promise<StaffContext> => {
   let portalLinked: boolean
   try {
     roleName = await resolveRoleName(databases, user.$id)
-    const links = await databases.listRows({ databaseId: DB, tableId: C.clientUsers, queries: [
+    const links = await databases.listRows({ databaseId: await workspaceDatabaseId(), tableId: C.clientUsers, queries: [
       Query.equal("userId", user.$id),
       Query.limit(1),
     ] })
@@ -124,6 +125,6 @@ export const workspaceDestination = cache(async () => {
     if (!(error instanceof AppError) || error.code !== "forbidden") throw error
   }
   const { databases } = await createAdminClient()
-  const links = await databases.listRows({ databaseId: DB, tableId: C.clientUsers, queries: [Query.equal("userId", user.$id), Query.limit(1)] })
+  const links = await databases.listRows({ databaseId: await workspaceDatabaseId(), tableId: C.clientUsers, queries: [Query.equal("userId", user.$id), Query.limit(1)] })
   return links.rows.length ? "/portal" : "/access"
 })

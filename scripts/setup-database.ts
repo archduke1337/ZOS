@@ -22,13 +22,16 @@ import {
   RelationshipType,
   RelationMutate,
 } from "node-appwrite";
+import { organizationsTable, slotsTable, slotResources, validateSlot } from "../lib/workspaces/resources";
 import * as dotenv from "dotenv";
 import * as path from "path";
 import {
-  COLLECTIONS,
+  COLLECTIONS as agencyTables,
   RELATIONSHIPS,
-  INDEXES,
+  INDEXES as agencyIndexes,
   DEFAULT_ROLES,
+  WORKSPACE_REGISTRY_TABLES,
+  WORKSPACE_REGISTRY_INDEXES,
   type AttrDef,
   type RelDef,
   type IdxDef,
@@ -53,7 +56,14 @@ const PROJECT_ID =
 const SETUP_KEY = process.env.APPWRITE_SETUP_API_KEY?.trim();
 const API_KEY = SETUP_KEY || process.env.APPWRITE_API_KEY?.trim();
 const API_KEY_VARIABLE = SETUP_KEY ? "APPWRITE_SETUP_API_KEY" : "APPWRITE_API_KEY";
-const DATABASE_ID = process.env.NEXT_PUBLIC_APPWRITE_DATABASE_ID;
+const legacyDatabase = process.env.NEXT_PUBLIC_APPWRITE_DATABASE_ID;
+const slotArg = process.argv.indexOf("--slot");
+const slot = slotArg < 0 ? null : validateSlot(process.argv[slotArg + 1] || "");
+const resources = slot ? slotResources(slot) : null;
+const DATABASE_ID = resources?.databaseId ?? legacyDatabase;
+const registryEnabled = !slot && !!process.env.ZOS_WORKSPACE_DOMAIN;
+const COLLECTIONS = registryEnabled ? [...agencyTables, ...WORKSPACE_REGISTRY_TABLES] : agencyTables;
+const INDEXES = registryEnabled ? [...agencyIndexes, ...WORKSPACE_REGISTRY_INDEXES] : agencyIndexes;
 const BOOTSTRAP_ADMIN_USER_ID = process.env.APPWRITE_BOOTSTRAP_ADMIN_USER_ID?.trim();
 const IS_RESET = process.argv.includes("--reset");
 
@@ -184,6 +194,7 @@ async function cleanDatabase() {
       databaseId: DATABASE_ID!,
     });
     for (const col of result.tables) {
+      if (col.$id === organizationsTable || col.$id === slotsTable) continue;
       try {
         await databases.deleteTable({
           databaseId: DATABASE_ID!,
@@ -208,6 +219,7 @@ async function cleanDatabase() {
 // ============================================================================
 
 function collectionId(schemaId: string): string {
+  if (schemaId === organizationsTable || schemaId === slotsTable) return schemaId;
   const envName = schemaId === "task_dependencies" ? "TASK_DEPS" : schemaId.toUpperCase();
   return process.env[`NEXT_PUBLIC_AMS_${envName}_COLLECTION_ID`] || schemaId;
 }
@@ -372,9 +384,7 @@ async function waitForCollectionAttributes(collectionId: string): Promise<boolea
         tableId: collectionId,
         queries: [Query.limit(100)],
       });
-      const pending = result.columns.filter(
-        (a) => a.status === ColumnStatus.Processing
-      );
+      const pending = result.columns.filter((column) => column.status !== ColumnStatus.Available);
       if (pending.length === 0) return true;
       await sleep(1000);
     } catch (error) {
@@ -569,17 +579,17 @@ async function ensureBuckets() {
 
   const buckets = [
     {
-      id: process.env.NEXT_PUBLIC_AMS_AVATARS_BUCKET_ID || "avatars",
+      id: resources?.buckets.avatars || process.env.NEXT_PUBLIC_AMS_AVATARS_BUCKET_ID || "avatars",
       name: "Avatars",
       maxFileSize: 5 * 1024 * 1024,
     },
     {
-      id: process.env.NEXT_PUBLIC_AMS_DOCUMENTS_BUCKET_ID || "documents",
+      id: resources?.buckets.documents || process.env.NEXT_PUBLIC_AMS_DOCUMENTS_BUCKET_ID || "documents",
       name: "Documents",
       maxFileSize: 50 * 1024 * 1024,
     },
     {
-      id: process.env.NEXT_PUBLIC_AMS_RECEIPTS_BUCKET_ID || "receipts",
+      id: resources?.buckets.receipts || process.env.NEXT_PUBLIC_AMS_RECEIPTS_BUCKET_ID || "receipts",
       name: "Receipts",
       maxFileSize: 10 * 1024 * 1024,
     },
@@ -625,6 +635,8 @@ async function main() {
   log(`Relationships: ${RELATIONSHIPS.length}`);
   log(`Indexes: ${INDEXES.length}`);
 
+  if (slot && (!legacyDatabase || !process.env.ZOS_WORKSPACE_DOMAIN || IS_RESET)) throw new Error("Slot setup requires a registry database, workspace domain and non-reset mode.");
+  if (process.env.ZOS_WORKSPACE_DOMAIN && (legacyDatabase?.startsWith("zos_") || ["AVATARS", "RECEIPTS", "DOCUMENTS"].some(key => process.env[`NEXT_PUBLIC_AMS_${key}_BUCKET_ID`]?.startsWith("zos_")))) throw new Error("The zos_ prefix is reserved for organization resources.");
   validateEnv();
   initClient();
   await ensureDatabase();
@@ -642,7 +654,20 @@ async function main() {
   await waitForIndexes();
   await ensureBuckets();
   await seedDefaultData();
-  await bootstrapAdmin();
+  if (slot) {
+    try {
+      await databases.getRow({ databaseId: legacyDatabase!, tableId: organizationsTable, rowId: slot });
+    } catch (error) {
+      if (errorCode(error) !== 404) throw error;
+      try {
+        await databases.createRow({ databaseId: legacyDatabase!, tableId: slotsTable, rowId: slot, data: {} });
+      } catch (conflict) {
+        if (errorCode(conflict) !== 409) throw conflict;
+      }
+    }
+  } else {
+    await bootstrapAdmin();
+  }
 
   console.log("\n╔══════════════════════════════════════════╗");
   console.log("║   ✅ Setup complete!                     ║");

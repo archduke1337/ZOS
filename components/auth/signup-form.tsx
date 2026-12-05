@@ -12,7 +12,7 @@ import { Label } from "@/components/ui/label"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Loader2 } from "lucide-react"
 
-export function SignupForm({ inviteRequired }: { inviteRequired: boolean }) {
+export function SignupForm({ inviteRequired, createOrganization }: { inviteRequired: boolean; createOrganization: boolean }) {
   const [error, setError] = useState<string | null>(null)
 
   const {
@@ -35,7 +35,7 @@ export function SignupForm({ inviteRequired }: { inviteRequired: boolean }) {
     const result = await signUp(formData)
 
     if (result.success) {
-      window.location.replace("/access")
+      window.location.replace(createOrganization ? "/organizations/new" : "/access")
     } else {
       setError(result.error || "Failed to create account")
     }
@@ -101,7 +101,7 @@ export function SignupForm({ inviteRequired }: { inviteRequired: boolean }) {
         </form>
         <p className="mt-4 text-center text-sm text-muted-foreground">
           Already have an account?{" "}
-          <Link href="/login" className="text-primary hover:underline">
+          <Link href={createOrganization ? "/login?createOrganization=1" : "/login"} className="text-primary hover:underline">
             Sign in
           </Link>
         </p>

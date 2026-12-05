@@ -9,6 +9,7 @@ import {
   getLoggedInUser,
 } from "./server"
 import { redirect } from "next/navigation"
+import { currentSlot, workspaceDatabaseId } from "@/lib/workspaces/current"
 import { appwriteConfig } from "./config"
 import { verifySignupAllowed } from "@/lib/auth/signup-policy"
 import { loginSchema, signupSchema } from "@/lib/validations"
@@ -19,7 +20,7 @@ export interface AuthResult {
   error?: string
 }
 
-const DB = appwriteConfig.databaseId
+
 const C = appwriteConfig.collections
 
 // ============================================================================
@@ -43,6 +44,7 @@ export async function signUp(formData: FormData): Promise<AuthResult> {
   }
 
   try {
+    if (await currentSlot()) await workspaceDatabaseId()
     const { account } = await createAdminClient()
 
     await account.create({ userId: ID.unique(), email: parsed.data.email, password: parsed.data.password, name: parsed.data.name })
@@ -76,6 +78,7 @@ export async function signIn(formData: FormData): Promise<AuthResult> {
   try {
     await deleteSessionCookie()
 
+    if (await currentSlot()) await workspaceDatabaseId()
     const { account } = await createAdminClient()
     const session = await account.createEmailPasswordSession({ email, password })
     await setSessionCookie(session.secret)
@@ -123,7 +126,7 @@ export async function getCurrentUser(): Promise<{
     const { databases } = await createAdminClient()
 
     // Fetch user role
-    const userRoles = await databases.listRows({ databaseId: DB, tableId: C.userRoles, queries: [
+    const userRoles = await databases.listRows({ databaseId: await workspaceDatabaseId(), tableId: C.userRoles, queries: [
       Query.equal("userId", user.$id),
       Query.limit(1),
     ] })
@@ -135,7 +138,7 @@ export async function getCurrentUser(): Promise<{
         role = ur.role as unknown as Role
       } else {
         try {
-          role = (await databases.getRow({ databaseId: DB, tableId: C.roles, rowId: ur.role })) as unknown as Role
+          role = (await databases.getRow({ databaseId: await workspaceDatabaseId(), tableId: C.roles, rowId: ur.role })) as unknown as Role
         } catch {
           // Role document may not exist
         }

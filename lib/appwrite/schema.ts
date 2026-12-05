@@ -1,3 +1,5 @@
+import { organizationsTable, slotsTable } from "../workspaces/resources";
+
 /**
  * AMS Database Schema Definition
  * ===============================
@@ -874,4 +876,20 @@ export const DEFAULT_ROLES = [
       "view_own_documents",
     ],
   },
+];
+
+export const WORKSPACE_REGISTRY_TABLES: CollDef[] = [
+  { id: slotsTable, name: "Available workspaces", attributes: [] },
+  {
+    id: organizationsTable,
+    name: "Organizations",
+    attributes: [
+      { key: "name", type: "string", size: 100, required: true },
+      { key: "ownerId", type: "string", size: 36, required: true },
+    ],
+  },
+];
+
+export const WORKSPACE_REGISTRY_INDEXES: IdxDef[] = [
+  { collection: organizationsTable, key: "unique_owner", type: "unique", attributes: ["ownerId"] },
 ];

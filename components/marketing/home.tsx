@@ -9,7 +9,7 @@ const workflows = [
   ["Close the books", "Review invoices and expenses. Give clients a portal to follow projects, quotes and billing."],
 ]
 
-export function Home({ mode }: { mode: SignupMode }) {
+export function Home({ mode, canCreateOrganization }: { mode: SignupMode; canCreateOrganization: boolean }) {
   return (
     <div className="mx-auto max-w-7xl px-6 sm:px-12">
       <header className="flex items-center justify-between border-b py-5">
@@ -27,7 +27,11 @@ export function Home({ mode }: { mode: SignupMode }) {
           </div>
           <div className="max-w-sm">
             <p className="mb-6 text-lg leading-relaxed">A shared workspace for growing marketing and web design agencies to manage client work, team schedules and billing.</p>
+            {canCreateOrganization ? (
+              <Button asChild><Link href="/organizations/new">Create an agency workspace <ArrowUpRight size={16} /></Link></Button>
+            ) : (
             <Button asChild><Link href={mode === "closed" ? "/login" : "/signup"}>{mode === "closed" ? "Sign in to your workspace" : mode === "invite" ? "Join with an invite" : "Create an account"} <ArrowUpRight size={16} /></Link></Button>
+            )}
           </div>
         </section>
         <section id="workflow" className="grid gap-8 border-b py-12 md:grid-cols-[1fr_2fr]">

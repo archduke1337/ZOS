@@ -1,3 +1,5 @@
+import Link from "next/link"
+import { currentSlot } from "@/lib/workspaces/current"
 import { requireUser } from "@/lib/auth/guards"
 import { redirect } from "next/navigation"
 import { workspaceDestination } from "@/lib/auth/guards"
@@ -13,6 +15,9 @@ export default async function AccessPage() {
       <h1 className="text-4xl">Your account is ready</h1>
       <p>Ask your agency administrator to assign a staff role or link your account to a client. Refresh this page once they confirm access.</p>
       <p>Account ID <code className="select-all">{user.$id}</code></p>
+      {process.env.ZOS_WORKSPACE_DOMAIN && !(await currentSlot()) && (
+        <Button asChild variant="outline"><Link href="/organizations/new">Create an agency workspace</Link></Button>
+      )}
       <form action={signOut}><Button type="submit" variant="outline">Sign out</Button></form>
     </main>
   )

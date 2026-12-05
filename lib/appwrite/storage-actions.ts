@@ -1,5 +1,6 @@
 "use server"
 
+import { workspaceBucket } from "@/lib/workspaces/current"
 import { ID } from "node-appwrite"
 import { createStaffClient } from "@/lib/auth/guards"
 import { appwriteConfig } from "./config"
@@ -10,6 +11,7 @@ const { endpoint, projectId } = appwriteConfig
 async function buildFileUrl(bucketId: string, fileId: string, type: "preview" | "download" = "download", params = "") {
   if (!Object.values(B).includes(bucketId)) return null
   const { tokens } = await createStaffClient()
+  bucketId = await workspaceBucket(bucketId)
   const token = await tokens.createFileToken({ bucketId, fileId, expire: new Date(Date.now() + 300_000).toISOString() })
   return `${endpoint}/storage/buckets/${bucketId}/files/${fileId}/${type}?project=${projectId}&token=${encodeURIComponent(token.secret)}${params}`
 }
@@ -21,7 +23,7 @@ export async function uploadAvatar(formData: FormData): Promise<string | null> {
     if (!file) return null
 
     const { storage } = await createStaffClient()
-    const result = await storage.createFile({ bucketId: B.avatars, fileId: ID.unique(), file })
+    const result = await storage.createFile({ bucketId: await workspaceBucket(B.avatars), fileId: ID.unique(), file })
     return result.$id
   } catch {
     return null
@@ -41,7 +43,7 @@ export async function uploadDocumentFile(formData: FormData): Promise<{ fileId: 
     if (!file) return null
 
     const { storage } = await createStaffClient()
-    const result = await storage.createFile({ bucketId: B.documents, fileId: ID.unique(), file })
+    const result = await storage.createFile({ bucketId: await workspaceBucket(B.documents), fileId: ID.unique(), file })
     return { fileId: result.$id, size: result.sizeOriginal, mimeType: result.mimeType }
   } catch {
     return null
@@ -55,7 +57,7 @@ export async function uploadReceipt(formData: FormData): Promise<string | null> 
     if (!file) return null
 
     const { storage } = await createStaffClient()
-    const result = await storage.createFile({ bucketId: B.receipts, fileId: ID.unique(), file })
+    const result = await storage.createFile({ bucketId: await workspaceBucket(B.receipts), fileId: ID.unique(), file })
     return result.$id
   } catch {
     return null
@@ -73,7 +75,7 @@ export async function deleteFile(bucketId: string, fileId: string): Promise<bool
   try {
     const { storage } = await createStaffClient()
     if (!Object.values(B).includes(bucketId)) return false
-    await storage.deleteFile({ bucketId, fileId })
+    await storage.deleteFile({ bucketId: await workspaceBucket(bucketId), fileId })
     return true
   } catch {
     return false

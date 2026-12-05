@@ -13,7 +13,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Loader2, AlertTriangle } from "lucide-react"
 import { appwriteConfig } from "@/lib/appwrite/config"
 
-export function LoginForm() {
+export function LoginForm({ createOrganization }: { createOrganization: boolean }) {
   const [error, setError] = useState<string | null>(null)
   const [configError] = useState<string | null>(() => {
     if (!appwriteConfig.endpoint || !appwriteConfig.projectId) {
@@ -40,7 +40,7 @@ export function LoginForm() {
     const result = await signIn(formData)
 
     if (result.success) {
-      window.location.replace("/access")
+      window.location.replace(createOrganization ? "/organizations/new" : "/access")
     } else {
       setError(result.error || "Failed to sign in")
     }
@@ -100,7 +100,7 @@ export function LoginForm() {
         </form>
         <p className="mt-4 text-center text-sm text-muted-foreground">
           {"Don't have an account? "}
-          <Link href="/signup" className="text-primary hover:underline">
+          <Link href={createOrganization ? "/signup?createOrganization=1" : "/signup"} className="text-primary hover:underline">
             Sign up
           </Link>
         </p>
