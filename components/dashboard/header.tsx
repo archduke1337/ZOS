@@ -18,29 +18,27 @@ import { signOut } from "@/lib/appwrite/auth-actions"
 import { ThemeSwitcher } from "@/components/theme-switcher"
 import { useActivities } from "@/hooks/use-data"
 import { Search, Bell, Wifi, WifiOff, Loader2, LogOut, UserIcon, RefreshCw, CheckCircle2 } from "lucide-react"
-import { useState, useEffect, useCallback } from "react"
+import { useState, useEffect, useCallback, useSyncExternalStore } from "react"
+
+function subscribeOnline(callback: () => void) {
+  window.addEventListener("online", callback)
+  window.addEventListener("offline", callback)
+  return () => {
+    window.removeEventListener("online", callback)
+    window.removeEventListener("offline", callback)
+  }
+}
 
 export function Header() {
   const { user } = useAuth()
   const { activities } = useActivities(5)
-  const [isOnline, setIsOnline] = useState(true)
+  const isOnline = useSyncExternalStore(
+    subscribeOnline,
+    () => navigator.onLine,
+    () => true,
+  )
   const [searchOpen, setSearchOpen] = useState(false)
   const [isPending, startTransition] = useTransition()
-
-  useEffect(() => {
-    setIsOnline(navigator.onLine)
-
-    const handleOnline = () => setIsOnline(true)
-    const handleOffline = () => setIsOnline(false)
-
-    window.addEventListener("online", handleOnline)
-    window.addEventListener("offline", handleOffline)
-
-    return () => {
-      window.removeEventListener("online", handleOnline)
-      window.removeEventListener("offline", handleOffline)
-    }
-  }, [])
 
   // Ctrl+K / Cmd+K keyboard shortcut
   const handleKeyDown = useCallback((e: KeyboardEvent) => {

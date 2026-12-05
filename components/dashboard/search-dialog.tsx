@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect, useMemo, useCallback } from "react"
+import { useState, useMemo, useCallback } from "react"
 import { useRouter } from "next/navigation"
 import { Dialog, DialogContent } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
@@ -34,10 +34,13 @@ export function SearchDialog({
   const { invoices } = useInvoices()
   const { quotations } = useQuotations()
 
-  // Reset query when dialog opens
-  useEffect(() => {
-    if (open) setQuery("")
-  }, [open])
+  const handleOpenChange = useCallback(
+    (next: boolean) => {
+      if (next) setQuery("")
+      onOpenChange(next)
+    },
+    [onOpenChange],
+  )
 
   const results: SearchResult[] = useMemo(() => {
     const q = query.toLowerCase().trim()
@@ -87,7 +90,7 @@ export function SearchDialog({
   )
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent className="max-w-lg p-0 gap-0 overflow-hidden">
         <div className="flex items-center border-b px-3">
           <Search className="h-4 w-4 text-muted-foreground shrink-0" />

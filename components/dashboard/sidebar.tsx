@@ -2,6 +2,7 @@
 
 import { useState } from "react"
 import Link from "next/link"
+import Image from "next/image"
 import { usePathname } from "next/navigation"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
@@ -67,11 +68,11 @@ export function Sidebar({ collapsed, onToggle }: SidebarProps) {
       <div className="flex h-16 items-center justify-between px-4 border-b border-sidebar-border">
         {!collapsed && (
           <Link href="/" className="flex items-center gap-2">
-            <img src="/logo.png" alt="Zocav" className="h-8 w-8" />
+            <Image src="/logo.png" alt="Zocav" width={32} height={32} className="h-8 w-8" />
             <span className="text-xl font-bold text-sidebar-foreground">Zocav</span>
           </Link>
         )}
-        {collapsed && <img src="/logo.png" alt="Zocav" className="h-8 w-8 mx-auto" />}
+        {collapsed && <Image src="/logo.png" alt="Zocav" width={32} height={32} className="h-8 w-8 mx-auto" />}
         <Button variant="ghost" size="icon" onClick={onToggle} className={cn("h-8 w-8", collapsed && "hidden")}>
           <ChevronLeft className="h-4 w-4" />
         </Button>
@@ -127,7 +128,7 @@ export function MobileSidebar() {
       <SheetContent side="left" className="w-64 p-0 bg-sidebar">
         <div className="flex h-16 items-center px-4 border-b border-sidebar-border">
           <Link href="/" className="flex items-center gap-2" onClick={() => setOpen(false)}>
-            <img src="/logo.png" alt="Zocav" className="h-8 w-8" />
+            <Image src="/logo.png" alt="Zocav" width={32} height={32} className="h-8 w-8" />
             <span className="text-xl font-bold text-sidebar-foreground">Zocav</span>
           </Link>
         </div>

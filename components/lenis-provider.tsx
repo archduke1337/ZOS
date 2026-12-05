@@ -1,17 +1,14 @@
 "use client"
 
-import { type ReactNode, useEffect, useRef, useState } from "react"
+import { type ReactNode, useEffect, useRef } from "react"
 import Lenis from "lenis"
+import { useMounted } from "@/hooks/use-mounted"
 
 export function LenisProvider({ children }: { children: ReactNode }) {
   const lenisRef = useRef<Lenis | null>(null)
   const rafRef = useRef<number | null>(null)
-  const [isMounted, setIsMounted] = useState(false)
-
-  // Only run after hydration is complete
-  useEffect(() => {
-    setIsMounted(true)
-  }, [])
+  // Only initialize Lenis after hydration is complete
+  const isMounted = useMounted()
 
   useEffect(() => {
     // Don't initialize Lenis until after hydration

@@ -4,6 +4,8 @@ import { useState } from "react"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import Link from "next/link"
+import Image from "next/image"
+import { useRouter } from "next/navigation"
 import { signIn } from "@/lib/appwrite/auth-actions"
 import { loginSchema, type LoginInput } from "@/lib/validations/auth"
 import { Button } from "@/components/ui/button"
@@ -14,6 +16,7 @@ import { Loader2, AlertTriangle } from "lucide-react"
 import { appwriteConfig } from "@/lib/appwrite/config"
 
 export function LoginForm() {
+  const router = useRouter()
   const [error, setError] = useState<string | null>(null)
   const [configError] = useState<string | null>(() => {
     if (!appwriteConfig.endpoint || !appwriteConfig.projectId) {
@@ -40,7 +43,7 @@ export function LoginForm() {
     const result = await signIn(formData)
 
     if (result.success) {
-      window.location.href = "/dashboard"
+      router.push("/dashboard")
     } else {
       setError(result.error || "Failed to sign in")
     }
@@ -50,7 +53,7 @@ export function LoginForm() {
     <Card className="w-full max-w-md border-border/50 bg-card/50 backdrop-blur">
       <CardHeader className="space-y-1 text-center">
         <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center">
-          <img src="/logo.png" alt="Zocav" className="h-12 w-12" />
+          <Image src="/logo.png" alt="Zocav" width={48} height={48} className="h-12 w-12" />
         </div>
         <CardTitle className="text-2xl font-bold">Welcome back</CardTitle>
         <CardDescription>Sign in to your Zocav account</CardDescription>

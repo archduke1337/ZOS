@@ -16,7 +16,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { TableSkeleton } from "@/components/dashboard/loading-skeleton"
 import { useTimeLogs, useProjects, useTasks } from "@/hooks/use-data"
 import { logTime, deleteTimeLog } from "@/lib/appwrite/data-actions"
-import type { TimeLog, Task, Project } from "@/lib/appwrite/types"
+
 import { useToast } from "@/hooks/use-toast"
 import { Plus, Clock, Timer, TrendingUp, Trash2, MoreHorizontal, Calendar } from "lucide-react"
 
@@ -60,16 +60,6 @@ export function TimeLogsPage() {
     const entries = timeLogs.length
     return { total, today, entries }
   }, [timeLogs])
-
-  function getTaskName(taskId: string) {
-    return tasks.find(t => t.$id === taskId)?.name || "Unknown Task"
-  }
-
-  function getProjectForTask(taskId: string) {
-    const task = tasks.find(t => t.$id === taskId)
-    if (!task) return "—"
-    return projects.find(p => p.$id === task.projectId)?.name || "—"
-  }
 
   function handleCreate() {
     if (!form.taskId || !form.hours) {

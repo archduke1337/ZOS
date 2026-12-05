@@ -47,7 +47,7 @@ export function DocumentsPage() {
   const [isPending, startTransition] = useTransition()
   const [searchQuery, setSearchQuery] = useState("")
 
-  const allDocs = documents || []
+  const allDocs = useMemo(() => documents || [], [documents])
 
   const filteredDocs = useMemo(() => {
     if (!searchQuery) return allDocs

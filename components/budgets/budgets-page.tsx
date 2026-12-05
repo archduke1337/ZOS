@@ -22,7 +22,7 @@ import {
 import type { Budget, BudgetInstallment } from "@/lib/appwrite/types"
 import { useToast } from "@/hooks/use-toast"
 import {
-  Plus, Wallet, Trash2, MoreHorizontal, Pencil, ChevronRight, DollarSign, Calendar, CheckCircle2, Clock, AlertCircle,
+  Plus, Trash2, MoreHorizontal, Pencil, ChevronRight, Calendar, CheckCircle2, Clock,
 } from "lucide-react"
 
 function formatCurrency(amount: number, currency = "INR") {

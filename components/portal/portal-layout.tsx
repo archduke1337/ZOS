@@ -3,7 +3,6 @@
 import type React from "react"
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
-import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { usePortalClient } from "@/hooks/use-data"
 import { signOut } from "@/lib/appwrite/auth-actions"

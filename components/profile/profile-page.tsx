@@ -33,7 +33,7 @@ const passwordSchema = z
   })
 
 export function ProfilePage() {
-  const { user, refresh, loading } = useAuth()
+  const { user, refresh } = useAuth()
   const { team } = useTeam()
   const { toast } = useToast()
   const [isPendingProfile, startProfileTransition] = useTransition()

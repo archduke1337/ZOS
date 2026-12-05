@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useMemo, useEffect } from "react"
+import { useState, useMemo } from "react"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
@@ -10,17 +10,22 @@ import { ChartSkeleton } from "@/components/dashboard/loading-skeleton"
 import { useProjects, useClients, useTeam, useExpenses, useQuotes, useInvoices, useTasks } from "@/hooks/use-data"
 import type { Invoice, Expense, Task, Quotation, Project, Client, TeamMember } from "@/lib/appwrite/types"
 import {
-  Download, TrendingUp, Clock, AlertTriangle, Users, DollarSign,
+  Download, TrendingUp, Users, DollarSign,
   BarChart3, FileText, CheckCircle2, Calendar, Target, Wallet,
   PieChartIcon, ArrowUpRight, ArrowDownRight, RefreshCw, Loader2,
 } from "lucide-react"
 import {
-  BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip,
+  XAxis, YAxis, CartesianGrid, Tooltip,
   ResponsiveContainer, Line, PieChart, Pie, Cell,
   AreaChart, Area, Legend,
 } from "recharts"
 
 type DateRange = "7d" | "30d" | "90d" | "365d" | "all"
+
+function filterByDate<T extends { $createdAt?: string }>(items: T[], dateFilter: Date | null): T[] {
+  if (!dateFilter) return items
+  return items.filter(item => item.$createdAt && new Date(item.$createdAt) >= dateFilter)
+}
 
 export function ReportsPage() {
   const [dateRange, setDateRange] = useState<DateRange>("30d")
@@ -36,11 +41,13 @@ export function ReportsPage() {
   const isLoading = projectsLoading || clientsLoading || teamLoading || expensesLoading || quotesLoading || invoicesLoading || tasksLoading
   const isValidating = projectsValidating || clientsValidating || teamValidating || expensesValidating || quotesValidating || invoicesValidating || tasksValidating
 
-  const [lastUpdated, setLastUpdated] = useState<Date>(new Date())
-
-  useEffect(() => {
-    if (!isValidating && !isLoading) setLastUpdated(new Date())
-  }, [projects.length, invoices.length, expenses.length, isValidating, isLoading])
+  // Derived from the newest document timestamp so it stays render-pure.
+  const lastUpdated = useMemo(() => {
+    const timestamps = [...projects, ...invoices, ...expenses, ...quotes, ...tasks]
+      .map((doc) => new Date(doc.$updatedAt ?? doc.$createdAt).getTime())
+      .filter((time) => Number.isFinite(time))
+    return timestamps.length > 0 ? new Date(Math.max(...timestamps)) : null
+  }, [projects, invoices, expenses, quotes, tasks])
 
   const handleRefresh = () => { refreshProjects(); refreshExpenses(); refreshInvoices() }
 
@@ -55,7 +62,7 @@ export function ReportsPage() {
   }
 
   // Date filtering
-  const getDateFilter = () => {
+  const dateFilter = useMemo(() => {
     const now = new Date()
     switch (dateRange) {
       case "7d": return new Date(now.getTime() - 7 * 86400000)
@@ -64,18 +71,12 @@ export function ReportsPage() {
       case "365d": return new Date(now.getTime() - 365 * 86400000)
       default: return null
     }
-  }
+  }, [dateRange])
 
-  const filterByDate = <T extends { $createdAt?: string }>(items: T[]): T[] => {
-    const dateFilter = getDateFilter()
-    if (!dateFilter) return items
-    return items.filter(item => item.$createdAt && new Date(item.$createdAt) >= dateFilter)
-  }
-
-  const filteredExpenses = useMemo(() => filterByDate(expenses), [expenses, dateRange])
-  const filteredInvoices = useMemo(() => filterByDate(invoices), [invoices, dateRange])
-  const filteredQuotes = useMemo(() => filterByDate(quotes), [quotes, dateRange])
-  const filteredTasks = useMemo(() => filterByDate(tasks), [tasks, dateRange])
+  const filteredExpenses = useMemo(() => filterByDate(expenses, dateFilter), [expenses, dateFilter])
+  const filteredInvoices = useMemo(() => filterByDate(invoices, dateFilter), [invoices, dateFilter])
+  const filteredQuotes = useMemo(() => filterByDate(quotes, dateFilter), [quotes, dateFilter])
+  const filteredTasks = useMemo(() => filterByDate(tasks, dateFilter), [tasks, dateFilter])
 
   // ── Overview Metrics ──────────────────────────────────────────────────
 
@@ -273,7 +274,7 @@ export function ReportsPage() {
         </div>
         <div className="flex items-center gap-3">
           <span className="text-xs text-muted-foreground hidden sm:inline">
-            Last updated: {lastUpdated.toLocaleTimeString()}
+            Last updated: {lastUpdated ? lastUpdated.toLocaleTimeString() : "—"}
           </span>
           <Button variant="outline" size="sm" onClick={handleRefresh} disabled={isValidating}>
             <RefreshCw className={`h-4 w-4 mr-2 ${isValidating ? "animate-spin" : ""}`} /> Refresh

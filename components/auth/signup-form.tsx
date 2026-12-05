@@ -4,6 +4,8 @@ import { useState } from "react"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import Link from "next/link"
+import Image from "next/image"
+import { useRouter } from "next/navigation"
 import { signUp } from "@/lib/appwrite/auth-actions"
 import { signupSchema, type SignupInput } from "@/lib/validations/auth"
 import { Button } from "@/components/ui/button"
@@ -13,6 +15,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Loader2 } from "lucide-react"
 
 export function SignupForm() {
+  const router = useRouter()
   const [error, setError] = useState<string | null>(null)
 
   const {
@@ -35,7 +38,7 @@ export function SignupForm() {
     const result = await signUp(formData)
 
     if (result.success) {
-      window.location.href = "/dashboard"
+      router.push("/dashboard")
     } else {
       setError(result.error || "Failed to create account")
     }
@@ -45,7 +48,7 @@ export function SignupForm() {
     <Card className="w-full max-w-md border-border/50 bg-card/50 backdrop-blur">
       <CardHeader className="space-y-1 text-center">
         <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center">
-          <img src="/logo.png" alt="Zocav" className="h-12 w-12" />
+          <Image src="/logo.png" alt="Zocav" width={48} height={48} className="h-12 w-12" />
         </div>
         <CardTitle className="text-2xl font-bold">Create an account</CardTitle>
         <CardDescription>Get started with Zocav</CardDescription>

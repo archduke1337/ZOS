@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useMemo, useEffect } from "react"
+import { useMemo } from "react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -14,22 +14,18 @@ import {
   Users,
   TrendingUp,
   Calendar,
-  Clock,
   ChevronRight,
   ArrowUpRight,
-  ArrowDownRight,
   DollarSign,
   CheckCircle2,
   FileText,
   Target,
   Zap,
-  Bell,
   Plus,
   BarChart3,
   Wallet,
   RefreshCw,
   Loader2,
-  Activity,
 } from "lucide-react"
 import Link from "next/link"
 import {
@@ -57,14 +53,13 @@ export function DashboardOverview() {
   const loading = projectsLoading || tasksLoading || teamLoading || clientsLoading || expensesLoading || invoicesLoading || quotesLoading
   const isValidating = projectsValidating || tasksValidating || teamValidating || clientsValidating || expensesValidating || invoicesValidating || quotesValidating
 
-  const [lastUpdated, setLastUpdated] = useState<Date>(new Date())
-
-  // Update lastUpdated when data changes
-  useEffect(() => {
-    if (!isValidating && !loading) {
-      setLastUpdated(new Date())
-    }
-  }, [projects.length, tasks.length, invoices.length, expenses.length, quotations.length, isValidating, loading])
+  // Derived from the newest document timestamp so it stays render-pure.
+  const lastUpdated = useMemo(() => {
+    const timestamps = [...projects, ...tasks, ...invoices, ...expenses, ...quotations]
+      .map((doc) => new Date(doc.$updatedAt ?? doc.$createdAt).getTime())
+      .filter((time) => Number.isFinite(time))
+    return timestamps.length > 0 ? new Date(Math.max(...timestamps)) : null
+  }, [projects, tasks, invoices, expenses, quotations])
 
   const handleRefresh = () => {
     refreshProjects()
@@ -136,10 +131,15 @@ export function DashboardOverview() {
   const revenueTrend = useMemo(() => {
     const days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
     const baseRevenue = stats.totalRevenue / 30 // Average daily
+    // Deterministic pseudo-noise keeps the mock trend stable across renders.
+    const noise = (seed: number) => {
+      const x = Math.sin(seed) * 10000
+      return x - Math.floor(x)
+    }
     return days.map((day, i) => ({
       day,
-      revenue: Math.round(baseRevenue * (0.7 + Math.random() * 0.6)),
-      expenses: Math.round((stats.totalExpenses / 30) * (0.6 + Math.random() * 0.8)),
+      revenue: Math.round(baseRevenue * (0.7 + noise(i + 1) * 0.6)),
+      expenses: Math.round((stats.totalExpenses / 30) * (0.6 + noise(i + 7) * 0.8)),
     }))
   }, [stats.totalRevenue, stats.totalExpenses])
 
@@ -173,60 +173,6 @@ export function DashboardOverview() {
   }, [projects])
 
   const recentProjects = useMemo(() => projects.slice(0, 5), [projects])
-
-  // Recent activity simulation
-  const recentActivity = useMemo(() => {
-    const activities: Array<{
-      id: string
-      type: string
-      action: string
-      title: string
-      time: string
-      icon: typeof CheckCircle2
-      color: string
-    }> = []
-
-    // Recent tasks completed
-    tasks.filter(t => t.status === "done").slice(0, 2).forEach(task => {
-      activities.push({
-        id: task.$id,
-        type: "task",
-        action: "completed",
-        title: task.name,
-        time: "Recently",
-        icon: CheckCircle2,
-        color: "text-green-500",
-      })
-    })
-
-    // Recent invoices
-    invoices.filter(i => i.status === "paid").slice(0, 1).forEach(invoice => {
-      activities.push({
-        id: invoice.$id,
-        type: "invoice",
-        action: "paid",
-        title: `Invoice #${invoice.invoiceNumber}`,
-        time: "Recently",
-        icon: DollarSign,
-        color: "text-green-500",
-      })
-    })
-
-    // Recent quotes
-    quotations.filter(q => q.status === "accepted").slice(0, 1).forEach(quote => {
-      activities.push({
-        id: quote.$id,
-        type: "quote",
-        action: "accepted",
-        title: `Quote ${quote.quotationNumber} accepted`,
-        time: "Recently",
-        icon: FileText,
-        color: "text-blue-500",
-      })
-    })
-
-    return activities.slice(0, 4)
-  }, [tasks, invoices, quotations])
 
   const getStatusColor = (status: string) => {
     switch (status) {
@@ -336,7 +282,7 @@ export function DashboardOverview() {
         </div>
         <div className="flex items-center gap-2">
           <span className="text-xs text-muted-foreground hidden sm:inline">
-            Last updated: {lastUpdated.toLocaleTimeString()}
+            Last updated: {lastUpdated ? lastUpdated.toLocaleTimeString() : "—"}
           </span>
           <Button
             variant="outline"

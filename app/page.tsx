@@ -2,6 +2,7 @@
 
 import { useEffect } from "react"
 import Link from "next/link"
+import Image from "next/image"
 import { Button } from "@/components/ui/button"
 import { ThemeSwitcher } from "@/components/theme-switcher"
 import {
@@ -50,7 +51,7 @@ export default function HomePage() {
       >
         <div className="container mx-auto flex h-16 items-center justify-between px-4">
           <div className="flex items-center gap-2">
-            <img src="/logo.png" alt="Zocav Logo" className="h-8 w-8" />
+            <Image src="/logo.png" alt="Zocav Logo" width={32} height={32} className="h-8 w-8" />
             <span className="text-xl font-bold">Zocav</span>
           </div>
           <div className="hidden md:flex items-center gap-8">
@@ -411,7 +412,7 @@ export default function HomePage() {
         <div className="container mx-auto px-4">
           <div className="flex flex-col md:flex-row items-center justify-between gap-4">
             <div className="flex items-center gap-2">
-              <img src="/logo.png" alt="Zocav Logo" className="h-8 w-8" />
+              <Image src="/logo.png" alt="Zocav Logo" width={32} height={32} className="h-8 w-8" />
               <span className="text-xl font-bold">Zocav</span>
             </div>
             <p className="text-sm text-muted-foreground">© 2025 Zocav. All rights reserved.</p>

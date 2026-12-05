@@ -25,7 +25,7 @@ import { createInvoice, updateInvoice, deleteInvoice, recordPayment } from "@/li
 import { useToast } from "@/hooks/use-toast"
 import type { Invoice, Client, Project } from "@/lib/appwrite/types"
 import {
-  Plus, MoreHorizontal, Send, DollarSign, Trash2, FileText,
+  Plus, MoreHorizontal, Send, Trash2, FileText,
   Filter, TrendingUp, Clock, CheckCircle2, AlertTriangle, Eye,
   X, CreditCard,
 } from "lucide-react"
@@ -206,7 +206,7 @@ export function InvoicesPage() {
     })
   }, [invoices, selectedStatus, selectedClient])
 
-  const allInvoices: Invoice[] = invoices || []
+  const allInvoices = useMemo<Invoice[]>(() => invoices || [], [invoices])
 
   const stats = useMemo(() => {
     const totalInvoiced = allInvoices.reduce((s: number, inv: Invoice) => s + inv.total, 0)

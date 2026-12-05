@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, useTransition, useMemo } from "react"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -82,7 +82,7 @@ export function ExpensesPage() {
 
   // ── Computed ───────────────────────────────────────────────────────────
 
-  const allExpenses: Expense[] = expenses || []
+  const allExpenses = useMemo<Expense[]>(() => expenses || [], [expenses])
 
   const filteredExpenses = useMemo(() => {
     return allExpenses.filter((e: Expense) => {

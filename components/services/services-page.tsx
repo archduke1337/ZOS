@@ -16,7 +16,7 @@ import { useServices } from "@/hooks/use-data"
 import { createService, updateService, deleteService, getDeliverables, createDeliverable, deleteDeliverable } from "@/lib/appwrite/data-actions"
 import type { Service, Deliverable } from "@/lib/appwrite/types"
 import { useToast } from "@/hooks/use-toast"
-import { Plus, Briefcase, Trash2, MoreHorizontal, Pencil, Package, DollarSign, Eye, ChevronRight } from "lucide-react"
+import { Plus, Briefcase, Trash2, MoreHorizontal, Pencil, Package, DollarSign, ChevronRight } from "lucide-react"
 
 function formatCurrency(amount: number) {
   return new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(amount)
@@ -59,11 +59,6 @@ export function ServicesPage() {
     const active = services.filter(s => s.isActive).length
     const avgPrice = services.length > 0 ? services.reduce((s, svc) => s + (svc.defaultPrice || 0), 0) / services.length : 0
     return { total, active, avgPrice }
-  }, [services])
-
-  const categories = useMemo(() => {
-    const set = new Set(services.map(s => s.category).filter(Boolean))
-    return Array.from(set) as string[]
   }, [services])
 
   async function loadDeliverables(service: Service) {

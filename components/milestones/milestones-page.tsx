@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, useTransition, useMemo } from "react"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -18,7 +18,7 @@ import { useMilestones, useProjects } from "@/hooks/use-data"
 import { createMilestone, updateMilestone, deleteMilestone } from "@/lib/appwrite/data-actions"
 import type { Milestone } from "@/lib/appwrite/types"
 import { useToast } from "@/hooks/use-toast"
-import { Plus, Flag, Trash2, MoreHorizontal, Pencil, Calendar, CheckCircle2, Clock, AlertCircle } from "lucide-react"
+import { Plus, Flag, Trash2, MoreHorizontal, Pencil, CheckCircle2, Clock, AlertCircle } from "lucide-react"
 
 const statusConfig: Record<string, { label: string; variant: "default" | "secondary" | "destructive" | "outline" }> = {
   pending: { label: "Pending", variant: "outline" },
@@ -207,7 +207,7 @@ export function MilestonesPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {milestones.map((m, i) => {
+              {milestones.map((m) => {
                 const cfg = statusConfig[m.status] || statusConfig.pending
                 return (
                   <TableRow key={m.$id}>

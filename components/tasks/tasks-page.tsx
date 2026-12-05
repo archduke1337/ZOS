@@ -138,7 +138,7 @@ export function TasksPage() {
             title: "Success",
             description: `Task moved to ${statusColumns.find((c) => c.id === newStatus)?.title}`,
           })
-        } catch (error) {
+        } catch {
           toast({
             title: "Error",
             description: "Failed to update task status",
@@ -209,7 +209,7 @@ export function TasksPage() {
         await deleteTask(taskId)
         await mutate()
         toast({ title: "Success", description: "Task deleted successfully" })
-      } catch (error) {
+      } catch {
         toast({
           title: "Error",
           description: "Failed to delete task",
