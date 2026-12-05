@@ -1,6 +1,6 @@
 "use server"
 
-import { workspaceBucket } from "@/lib/workspaces/current"
+import { workspaceBucket, workspaceDatabaseId } from "@/lib/workspaces/current"
 import { ID } from "node-appwrite"
 import { createStaffClient } from "@/lib/auth/guards"
 import { appwriteConfig } from "./config"
@@ -36,20 +36,6 @@ export async function getAvatarUrl(fileId: string): Promise<string | null> {
   return buildFileUrl(B.avatars, fileId, "preview", "&width=200&height=200")
 }
 
-// Upload document file
-export async function uploadDocumentFile(formData: FormData): Promise<{ fileId: string; size: number; mimeType: string } | null> {
-  try {
-    const file = formData.get("file") as File
-    if (!file) return null
-
-    const { storage } = await createStaffClient()
-    const result = await storage.createFile({ bucketId: await workspaceBucket(B.documents), fileId: ID.unique(), file })
-    return { fileId: result.$id, size: result.sizeOriginal, mimeType: result.mimeType }
-  } catch {
-    return null
-  }
-}
-
 // Upload receipt file
 export async function uploadReceipt(formData: FormData): Promise<string | null> {
   try {
@@ -64,20 +50,13 @@ export async function uploadReceipt(formData: FormData): Promise<string | null> 
   }
 }
 
-// Get file download URL
-export async function getFileUrl(bucketId: string, fileId: string): Promise<string | null> {
-  if (!fileId) return null
-  return buildFileUrl(bucketId, fileId, "download")
-}
-
-// Delete file from any bucket
-export async function deleteFile(bucketId: string, fileId: string): Promise<boolean> {
-  try {
-    const { storage } = await createStaffClient()
-    if (!Object.values(B).includes(bucketId)) return false
-    await storage.deleteFile({ bucketId: await workspaceBucket(bucketId), fileId })
-    return true
-  } catch {
-    return false
-  }
+export async function getDocumentDownloadUrl(id: string): Promise<string | null> {
+  if (typeof id !== "string" || !id || id.length > 36) return null
+  const { databases } = await createStaffClient()
+  const document = await databases.getRow({
+    databaseId: await workspaceDatabaseId(),
+    tableId: appwriteConfig.collections.documents,
+    rowId: id,
+  })
+  return buildFileUrl(document.bucketId, document.fileId)
 }

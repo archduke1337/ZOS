@@ -75,9 +75,7 @@ export {
 
 // Document & Document Link
 export {
-  documentSchema,
   documentLinkSchema,
-  type DocumentInput,
   type DocumentLinkInput,
 } from "./document"
 

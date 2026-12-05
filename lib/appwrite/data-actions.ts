@@ -6,7 +6,8 @@ import { ID, Query } from "node-appwrite"
 import { createAdminClient, getLoggedInUser } from "./server"
 import { summarizeCollections } from "@/lib/finance/collections"
 import { recordAction } from "@/lib/action-events"
-import { workspaceDatabaseId } from "@/lib/workspaces/current"
+import { documentUploadError } from "@/lib/documents/upload"
+import { workspaceBucket, workspaceDatabaseId } from "@/lib/workspaces/current"
 import { appwriteConfig } from "./config"
 import { revalidatePath } from "next/cache"
 import type {
@@ -51,7 +52,6 @@ import {
   createInvoiceSchema,
   deliverableSchema,
   documentLinkSchema,
-  documentSchema,
   expenseSchema,
   installmentSchema,
   installmentUpdateSchema,
@@ -1691,6 +1691,7 @@ export async function deletePayment(id: string) {
 export async function getDocuments(params?: ListParams): Promise<AMSDocument[]> {
   try {
     const { databases } = await createStaffClient()
+    if (!params) return await listAllDocuments<AMSDocument>(databases, C.documents, [Query.orderDesc("$createdAt"), Query.orderDesc("$id")])
     const q = buildQueries(params)
     if (!q.some((x) => x.includes("orderDesc") || x.includes("orderAsc"))) {
       q.push(Query.orderDesc("$createdAt"))
@@ -1702,43 +1703,118 @@ export async function getDocuments(params?: ListParams): Promise<AMSDocument[]> 
   }
 }
 
-export async function createDocument(data: {
-  name: string
-  fileId: string
-  bucketId: string
-  mimeType?: string
-  size?: number
-}) {
+export async function uploadDocument(formData: FormData) {
   try {
     const user = await requireStaff()
-    assertInput(documentSchema, data)
-    const { databases } = await createStaffClient()
+    const file = formData.get("file")
+    const id = formData.get("uploadId")
+    if (!(file instanceof File) || typeof id !== "string" || !z.string().uuid().safeParse(id).success) {
+      throw new AppError("invalid", "Choose a file to upload.")
+    }
+    const issue = documentUploadError(file)
+    if (issue) throw new AppError("invalid", issue)
 
-    const doc = await databases.createRow({ databaseId: await workspaceDatabaseId(), tableId: C.documents, rowId: ID.unique(), data: {
-      name: data.name,
-      fileId: data.fileId,
-      bucketId: data.bucketId,
-      mimeType: data.mimeType || null,
-      size: data.size || null,
-      uploadedBy: user.$id,
-    } })
+    const { databases, storage } = await createStaffClient()
+    const databaseId = await workspaceDatabaseId()
+    const tableId = C.documents
+    const bucketId = await workspaceBucket(appwriteConfig.buckets.documents)
+    const findDocument = async () => {
+      try {
+        const row = await databases.getRow({ databaseId, tableId, rowId: id })
+        return row as unknown as AMSDocument
+      } catch (error) {
+        if (isNotFoundError(error)) return null
+        throw error
+      }
+    }
+    const existing = await findDocument()
+    if (existing) {
+      if (existing.uploadedBy !== user.$id || existing.name !== file.name || existing.size !== file.size) {
+        throw new AppError("conflict")
+      }
+      return existing
+    }
 
-    await logActivity("uploaded", data.name, "document", "Document uploaded", doc.$id)
+    let uploaded
+    try {
+      uploaded = await storage.createFile({ bucketId, fileId: id, file })
+    } catch (error) {
+      if ((error as { code?: number }).code !== 409) throw error
+      uploaded = await storage.getFile({ bucketId, fileId: id })
+      if (uploaded.name !== file.name || uploaded.sizeOriginal !== file.size || uploaded.chunksUploaded < uploaded.chunksTotal) {
+        throw new AppError("conflict", "The previous upload is incomplete. Select the file again to start a new upload.")
+      }
+    }
+    let doc
+    try {
+      doc = await databases.createRow({ databaseId, tableId, rowId: id, data: {
+        name: uploaded.name,
+        fileId: uploaded.$id,
+        bucketId: appwriteConfig.buckets.documents,
+        mimeType: uploaded.mimeType?.slice(0, 100) || null,
+        size: uploaded.sizeOriginal,
+        uploadedBy: user.$id,
+      } })
+    } catch (error) {
+      // A lost response can follow a successful write. Check the row before touching the file.
+      const saved = await findDocument()
+      if (saved?.uploadedBy === user.$id && saved.fileId === id) return saved
+      const code = (error as { code?: number }).code
+      if (!saved && code && [400, 401, 403, 404, 422].includes(code)) {
+        try {
+          await storage.deleteFile({ bucketId, fileId: id })
+        } catch (cleanupError) {
+          if (!isNotFoundError(cleanupError)) console.error("[documents] upload cleanup failed", { fileId: id })
+        }
+      }
+      throw error
+    }
+    await logActivity("uploaded", uploaded.name, "document", "Document uploaded", id)
+    revalidatePath("/documents")
     revalidatePath("/projects")
     return doc as unknown as AMSDocument
-  } catch (e) {
-    console.error("createDocument failed:", e)
-    throw e
+  } catch (error) {
+    throw toActionError(error, "upload document")
   }
 }
 
 export async function deleteDocument(id: string) {
-  await requireStaff()
-  const { databases } = await createStaffClient()
-  const d = await databases.getRow({ databaseId: await workspaceDatabaseId(), tableId: C.documents, rowId: id })
-  await databases.deleteRow({ databaseId: await workspaceDatabaseId(), tableId: C.documents, rowId: id })
-  await logActivity("deleted", d.name, "document", "Document removed", id)
-  revalidatePath("/projects")
+  try {
+    assertInput(z.string().min(1).max(36), id)
+    const { databases, storage } = await createStaffClient()
+    const databaseId = await workspaceDatabaseId()
+    const tableId = C.documents
+    let document
+    try {
+      document = await databases.getRow({ databaseId, tableId, rowId: id })
+    } catch (error) {
+      if (isNotFoundError(error)) return
+      throw error
+    }
+    const { fileId, bucketId: logicalBucket } = document
+    // Older records could point at the same file.
+    const shared = await databases.listRows({ databaseId, tableId, queries: [
+      Query.equal("fileId", fileId), Query.equal("bucketId", logicalBucket), Query.limit(2),
+    ] })
+    if (!shared.rows.some(row => row.$id !== id)) {
+      try {
+        await storage.deleteFile({ bucketId: await workspaceBucket(logicalBucket), fileId })
+      } catch (error) {
+        if (!isNotFoundError(error)) throw error
+      }
+    }
+    try {
+      await databases.deleteRow({ databaseId, tableId, rowId: id })
+    } catch (error) {
+      if (isNotFoundError(error)) return
+      throw error
+    }
+    await logActivity("deleted", document.name, "document", "Document removed", id)
+    revalidatePath("/documents")
+    revalidatePath("/projects")
+  } catch (error) {
+    throw toActionError(error, "delete document")
+  }
 }
 
 // ── Document Links ──────────────────────────────────────────────────────

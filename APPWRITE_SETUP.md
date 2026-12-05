@@ -290,3 +290,9 @@ Staging checks should cover administrator creation and revocation, acceptance by
 Administrators can review staff accounts and client portal links under **Team → Current access**. Removing access is local to that workspace. The account, previous activity, and project records remain available to the administrators who manage them.
 
 Workspace owners can assign administrator access and manage other administrators. Administrators can manage staff members and client portal links. To change a workspace owner, use the deployment’s owner provisioning process. Staging checks should cover administration by both roles and access on a new request after removal.
+
+### Document storage and recovery
+
+Apply the database setup command to each workspace to add the document file lookup index. The application accepts files up to 50 MB. The reverse proxy or hosting provider must also accept requests of that size.
+
+Retry a failed upload from the open dialog to reuse its upload ID. If an interrupted upload leaves a storage object without a document row, operators can correlate the file ID with the document row ID before clearing it. A failed deletion can be retried even if the storage file was removed before Appwrite acknowledged the document row deletion.
