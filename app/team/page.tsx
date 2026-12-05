@@ -1,24 +1,26 @@
+import { AccessDirectory } from "@/components/team/access-directory"
 import { WorkspaceInvitations } from "@/components/organizations/workspace-invitations"
 import { listWorkspaceInvites } from "@/lib/workspaces/invite-actions"
 import { DashboardLayout } from "@/components/dashboard/dashboard-layout"
 import { TeamPage } from "@/components/team/team-page"
 import { WorkspaceAccess } from "@/components/team/workspace-access"
 import { isWorkspaceAdmin } from "@/lib/auth/guards"
-import { getRoles, getClients } from "@/lib/appwrite/data-actions"
+import { getRoles, getClients, getWorkspaceAccessDirectory } from "@/lib/appwrite/data-actions"
 
 async function AccessControls() {
   if (!(await isWorkspaceAdmin())) return null
-  const [roles, clients, invitations] = await Promise.all([getRoles(), getClients(), listWorkspaceInvites()])
+  const [roles, clients, invitations, directory] = await Promise.all([getRoles(), getClients(), listWorkspaceInvites(), getWorkspaceAccessDirectory()])
   const clientOptions = clients.map(client => ({ id: client.$id, name: client.name }))
   return (
     <>
+      <AccessDirectory staff={directory.staff} clients={directory.clients} />
       <WorkspaceInvitations
         staffRole={roles.find(role => role.name === "member")?.$id}
         clients={clientOptions}
         invitations={invitations}
       />
       <WorkspaceAccess
-        roles={roles.filter(role => ["admin", "member"].includes(role.name)).map(role => ({ id: role.$id, name: role.name }))}
+        roles={roles.filter(role => role.name === "member" || (directory.canGrantAdmin && role.name === "admin")).map(role => ({ id: role.$id, name: role.name }))}
         clients={clientOptions}
       />
     </>
