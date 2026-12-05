@@ -188,7 +188,7 @@ export function TimeLogsPage() {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Date</TableHead>
+                <TableHead isRowHeader>Date</TableHead>
                 <TableHead>User</TableHead>
                 <TableHead>Hours</TableHead>
                 <TableHead>Description</TableHead>

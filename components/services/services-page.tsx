@@ -226,7 +226,7 @@ export function ServicesPage() {
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Service</TableHead>
+                    <TableHead isRowHeader>Service</TableHead>
                     <TableHead>Category</TableHead>
                     <TableHead>Price</TableHead>
                     <TableHead className="w-12"></TableHead>

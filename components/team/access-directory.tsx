@@ -47,7 +47,7 @@ export function AccessDirectory({ staff, clients }: Pick<Directory, "staff" | "c
       {entries.length === 0 ? <p className="text-sm">No accounts have workspace access.</p> : (
         <Table aria-label="Accounts with workspace access">
           <TableHeader>
-            <TableRow><TableHead>Account</TableHead><TableHead>Access</TableHead><TableHead>Actions</TableHead></TableRow>
+            <TableRow><TableHead isRowHeader>Account</TableHead><TableHead>Access</TableHead><TableHead>Actions</TableHead></TableRow>
           </TableHeader>
           <TableBody>
             {entries.map(entry => (
