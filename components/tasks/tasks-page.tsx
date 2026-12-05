@@ -5,7 +5,7 @@ import { useState, useTransition } from "react"
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
+import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import {
@@ -56,17 +56,17 @@ type TaskStatusType = "backlog" | "todo" | "in_progress" | "in_review" | "done" 
 
 const statusColumns: { id: TaskStatusType; title: string; color: string }[] = [
   { id: "backlog", title: "Backlog", color: "bg-muted" },
-  { id: "todo", title: "To Do", color: "bg-slate-500" },
-  { id: "in_progress", title: "In Progress", color: "bg-blue-500" },
-  { id: "in_review", title: "In Review", color: "bg-yellow-500" },
-  { id: "done", title: "Done", color: "bg-green-500" },
-  { id: "cancelled", title: "Cancelled", color: "bg-red-500" },
+  { id: "todo", title: "To Do", color: "bg-neutral-500" },
+  { id: "in_progress", title: "In Progress", color: "bg-neutral-500" },
+  { id: "in_review", title: "In Review", color: "bg-neutral-500" },
+  { id: "done", title: "Done", color: "bg-neutral-500" },
+  { id: "cancelled", title: "Cancelled", color: "bg-neutral-500" },
 ]
 
 const priorityColors: Record<string, string> = {
   urgent: "bg-destructive",
   high: "bg-destructive",
-  medium: "bg-yellow-500",
+  medium: "bg-neutral-500",
   low: "bg-muted-foreground",
 }
 
@@ -584,7 +584,6 @@ export function TasksPage() {
                         {task.assigneeId && (
                           <div className="flex items-center gap-2 text-xs">
                             <Avatar className="h-5 w-5">
-                              <AvatarImage src="/placeholder.svg" />
                               <AvatarFallback className="text-[10px] bg-primary/10 text-primary">
                                 {(getAssigneeName(task.assigneeId) || "?")
                                   .split(" ")
@@ -641,7 +640,7 @@ export function TasksPage() {
                 <div className="flex items-center gap-2">
                   <Badge
                     variant={viewingTask.status === "done" ? "default" : "outline"}
-                    className={viewingTask.status === "done" ? "bg-green-500" : viewingTask.status === "in_progress" ? "bg-blue-500 text-white" : ""}
+                    className={viewingTask.status === "done" ? "bg-neutral-500" : viewingTask.status === "in_progress" ? "bg-neutral-500 text-white" : ""}
                   >
                     {formatStatusLabel(viewingTask.status)}
                   </Badge>
@@ -651,8 +650,8 @@ export function TasksPage() {
                       viewingTask.priority === "high" || viewingTask.priority === "urgent"
                         ? "border-destructive text-destructive"
                         : viewingTask.priority === "medium"
-                          ? "border-yellow-500 text-yellow-600"
-                          : "border-green-500 text-green-600"
+                          ? "border-neutral-500 text-neutral-600"
+                          : "border-neutral-500 text-neutral-600"
                     }
                   >
                     {viewingTask.priority?.toUpperCase()} Priority
@@ -678,7 +677,6 @@ export function TasksPage() {
                   <Label className="text-sm text-muted-foreground">Assigned To</Label>
                   <div className="flex items-center gap-2 mt-1">
                     <Avatar className="h-6 w-6">
-                      <AvatarImage src="/placeholder.svg" />
                       <AvatarFallback className="text-xs bg-primary/10 text-primary">
                         {(getAssigneeName(viewingTask.assigneeId) || "?")
                           .split(" ")

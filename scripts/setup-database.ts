@@ -13,8 +13,6 @@ import {
   Client,
   TablesDB,
   ID,
-  Permission,
-  Role,
   ColumnStatus,
   TablesDBIndexType,
   OrderBy,
@@ -24,13 +22,16 @@ import {
   RelationshipType,
   RelationMutate,
 } from "node-appwrite";
+import { organizationsTable, slotsTable, slotResources, validateSlot } from "../lib/workspaces/resources";
 import * as dotenv from "dotenv";
 import * as path from "path";
 import {
-  COLLECTIONS,
+  COLLECTIONS as agencyTables,
   RELATIONSHIPS,
-  INDEXES,
+  INDEXES as agencyIndexes,
   DEFAULT_ROLES,
+  WORKSPACE_REGISTRY_TABLES,
+  WORKSPACE_REGISTRY_INDEXES,
   type AttrDef,
   type RelDef,
   type IdxDef,
@@ -55,7 +56,14 @@ const PROJECT_ID =
 const SETUP_KEY = process.env.APPWRITE_SETUP_API_KEY?.trim();
 const API_KEY = SETUP_KEY || process.env.APPWRITE_API_KEY?.trim();
 const API_KEY_VARIABLE = SETUP_KEY ? "APPWRITE_SETUP_API_KEY" : "APPWRITE_API_KEY";
-const DATABASE_ID = process.env.NEXT_PUBLIC_APPWRITE_DATABASE_ID;
+const legacyDatabase = process.env.NEXT_PUBLIC_APPWRITE_DATABASE_ID;
+const slotArg = process.argv.indexOf("--slot");
+const slot = slotArg < 0 ? null : validateSlot(process.argv[slotArg + 1] || "");
+const resources = slot ? slotResources(slot) : null;
+const DATABASE_ID = resources?.databaseId ?? legacyDatabase;
+const registryEnabled = !slot && !!process.env.ZOS_WORKSPACE_DOMAIN;
+const COLLECTIONS = registryEnabled ? [...agencyTables, ...WORKSPACE_REGISTRY_TABLES] : agencyTables;
+const INDEXES = registryEnabled ? [...agencyIndexes, ...WORKSPACE_REGISTRY_INDEXES] : agencyIndexes;
 const BOOTSTRAP_ADMIN_USER_ID = process.env.APPWRITE_BOOTSTRAP_ADMIN_USER_ID?.trim();
 const IS_RESET = process.argv.includes("--reset");
 
@@ -186,6 +194,7 @@ async function cleanDatabase() {
       databaseId: DATABASE_ID!,
     });
     for (const col of result.tables) {
+      if (col.$id === organizationsTable || col.$id === slotsTable) continue;
       try {
         await databases.deleteTable({
           databaseId: DATABASE_ID!,
@@ -210,6 +219,7 @@ async function cleanDatabase() {
 // ============================================================================
 
 function collectionId(schemaId: string): string {
+  if (schemaId === organizationsTable || schemaId === slotsTable) return schemaId;
   const envName = schemaId === "task_dependencies" ? "TASK_DEPS" : schemaId.toUpperCase();
   return process.env[`NEXT_PUBLIC_AMS_${envName}_COLLECTION_ID`] || schemaId;
 }
@@ -374,9 +384,7 @@ async function waitForCollectionAttributes(collectionId: string): Promise<boolea
         tableId: collectionId,
         queries: [Query.limit(100)],
       });
-      const pending = result.columns.filter(
-        (a) => a.status === ColumnStatus.Processing
-      );
+      const pending = result.columns.filter((column) => column.status !== ColumnStatus.Available);
       if (pending.length === 0) return true;
       await sleep(1000);
     } catch (error) {
@@ -491,8 +499,7 @@ async function seedDefaultData() {
     try {
       // Check if role already exists by listing and filtering
       const existing = await databases.listRows(
-        DATABASE_ID!,
-        collectionId("roles")
+        { databaseId: DATABASE_ID!, tableId: collectionId("roles") }
       );
       const exists = existing.rows.some(
         (doc) => (doc as { name?: string }).name === role.name
@@ -503,10 +510,7 @@ async function seedDefaultData() {
       }
 
       await databases.createRow(
-        DATABASE_ID!,
-        collectionId("roles"),
-        ID.unique(),
-        role
+        { databaseId: DATABASE_ID!, tableId: collectionId("roles"), rowId: ID.unique(), data: role }
       );
       logSuccess(`Role: ${role.name}`);
     } catch (e) {
@@ -523,18 +527,18 @@ async function bootstrapAdmin() {
   }
 
   const databaseId = DATABASE_ID!;
-  const roles = await databases.listRows(databaseId, collectionId("roles"), [
+  const roles = await databases.listRows({ databaseId, tableId: collectionId("roles"), queries: [
     Query.equal("name", ["admin", "super_admin"]),
-  ]);
+  ] });
   const superAdmin = roles.rows.find((role) => role.name === "super_admin");
   if (!superAdmin) failSetup("The super_admin role could not be found after seeding.");
 
   const tableId = collectionId("user_roles");
-  const existing = await databases.listRows(databaseId, tableId, [
+  const existing = await databases.listRows({ databaseId, tableId, queries: [
     Query.equal("userId", BOOTSTRAP_ADMIN_USER_ID),
     Query.select(["*", "role.*"]),
     Query.limit(1),
-  ]);
+  ] });
   const assignment = existing.rows[0];
   if (assignment) {
     const roleId = typeof assignment.role === "string" ? assignment.role : assignment.role?.$id;
@@ -545,17 +549,17 @@ async function bootstrapAdmin() {
     return;
   }
 
-  const administrators = await databases.listRows(databaseId, tableId, [
+  const administrators = await databases.listRows({ databaseId, tableId, queries: [
     Query.equal("role", roles.rows.map((role) => role.$id)),
     Query.limit(1),
-  ]);
+  ] });
   if (administrators.rows.length > 0) failSetup("An administrator already exists. Use the existing administrator to assign additional roles.");
 
   await users.get({ userId: BOOTSTRAP_ADMIN_USER_ID });
-  await databases.createRow(databaseId, tableId, "bootstrap-admin", {
+  await databases.createRow({ databaseId, tableId, rowId: "bootstrap-admin", data: {
     userId: BOOTSTRAP_ADMIN_USER_ID,
     role: superAdmin.$id,
-  });
+  } });
   logSuccess("First administrator assigned");
 }
 
@@ -575,17 +579,17 @@ async function ensureBuckets() {
 
   const buckets = [
     {
-      id: process.env.NEXT_PUBLIC_AMS_AVATARS_BUCKET_ID || "avatars",
+      id: resources?.buckets.avatars || process.env.NEXT_PUBLIC_AMS_AVATARS_BUCKET_ID || "avatars",
       name: "Avatars",
       maxFileSize: 5 * 1024 * 1024,
     },
     {
-      id: process.env.NEXT_PUBLIC_AMS_DOCUMENTS_BUCKET_ID || "documents",
+      id: resources?.buckets.documents || process.env.NEXT_PUBLIC_AMS_DOCUMENTS_BUCKET_ID || "documents",
       name: "Documents",
       maxFileSize: 50 * 1024 * 1024,
     },
     {
-      id: process.env.NEXT_PUBLIC_AMS_RECEIPTS_BUCKET_ID || "receipts",
+      id: resources?.buckets.receipts || process.env.NEXT_PUBLIC_AMS_RECEIPTS_BUCKET_ID || "receipts",
       name: "Receipts",
       maxFileSize: 10 * 1024 * 1024,
     },
@@ -596,17 +600,16 @@ async function ensureBuckets() {
       await storage.createBucket({
         bucketId: bucket.id,
         name: bucket.name,
-        permissions: [
-          Permission.read(Role.users()),
-          Permission.write(Role.users()),
-        ],
+        permissions: [],
+        fileSecurity: false,
         maximumFileSize: bucket.maxFileSize,
         enabled: true,
       });
       logSuccess(`Bucket: ${bucket.name}`);
     } catch (e) {
       if (errorCode(e) === 409) {
-        logSkip(`Bucket: ${bucket.name}`);
+        await storage.updateBucket({ bucketId: bucket.id, name: bucket.name, permissions: [], fileSecurity: false });
+        logSuccess(`Secured bucket: ${bucket.name}`);
       } else {
         if (errorCode(e) === 401 || errorCode(e) === 403) throw e;
         failSetup(`Bucket ${bucket.name}: ${errorMessage(e)}`);
@@ -632,6 +635,8 @@ async function main() {
   log(`Relationships: ${RELATIONSHIPS.length}`);
   log(`Indexes: ${INDEXES.length}`);
 
+  if (slot && (!legacyDatabase || !process.env.ZOS_WORKSPACE_DOMAIN || IS_RESET)) throw new Error("Slot setup requires a registry database, workspace domain and non-reset mode.");
+  if (process.env.ZOS_WORKSPACE_DOMAIN && (legacyDatabase?.startsWith("zos_") || ["AVATARS", "RECEIPTS", "DOCUMENTS"].some(key => process.env[`NEXT_PUBLIC_AMS_${key}_BUCKET_ID`]?.startsWith("zos_")))) throw new Error("The zos_ prefix is reserved for organization resources.");
   validateEnv();
   initClient();
   await ensureDatabase();
@@ -649,7 +654,20 @@ async function main() {
   await waitForIndexes();
   await ensureBuckets();
   await seedDefaultData();
-  await bootstrapAdmin();
+  if (slot) {
+    try {
+      await databases.getRow({ databaseId: legacyDatabase!, tableId: organizationsTable, rowId: slot });
+    } catch (error) {
+      if (errorCode(error) !== 404) throw error;
+      try {
+        await databases.createRow({ databaseId: legacyDatabase!, tableId: slotsTable, rowId: slot, data: {} });
+      } catch (conflict) {
+        if (errorCode(conflict) !== 409) throw conflict;
+      }
+    }
+  } else {
+    await bootstrapAdmin();
+  }
 
   console.log("\n╔══════════════════════════════════════════╗");
   console.log("║   ✅ Setup complete!                     ║");

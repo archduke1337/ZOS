@@ -5,7 +5,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Progress } from "@/components/ui/progress"
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
+import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { KPICardSkeleton, TableSkeleton } from "./loading-skeleton"
 import { useProjects, useTasks, useTeam, useClients, useExpenses, useInvoices, useQuotations, useAllBudgets } from "@/hooks/use-data"
 import {
@@ -88,7 +88,7 @@ export function DashboardOverview() {
     const totalExpenses = expenses.reduce((acc, e) => acc + e.amount, 0)
     const netProfit = totalRevenue - totalExpenses
 
-    const totalBudget = invoices.reduce((acc, i) => acc + (i.total || 0), 0)
+    const totalBudget = budgets.reduce((sum, budget) => sum + budget.totalAmount, 0)
     const totalSpent = totalExpenses
 
     const acceptedQuotes = quotations.filter(q => q.status === "accepted").length
@@ -113,7 +113,7 @@ export function DashboardOverview() {
       pendingQuotes,
       quoteConversion,
     }
-  }, [projects, tasks, expenses, invoices, quotations])
+  }, [projects, tasks, expenses, invoices, quotations, budgets])
 
   // Sum of all budgets attached to each project.
   const budgetByProject = useMemo(() => {
@@ -128,20 +128,22 @@ export function DashboardOverview() {
     return totals
   }, [budgets])
 
-  const revenueTrend = useMemo(() => {
-    const days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
-    const baseRevenue = stats.totalRevenue / 30 // Average daily
-    // Deterministic pseudo-noise keeps the mock trend stable across renders.
-    const noise = (seed: number) => {
-      const x = Math.sin(seed) * 10000
-      return x - Math.floor(x)
+  const billingTrend = useMemo(() => {
+    const days = new Map<string, number>()
+    const today = new Date()
+    for (let offset = 6; offset >= 0; offset--) {
+      const date = new Date(today)
+      date.setUTCDate(date.getUTCDate() - offset)
+      days.set(date.toISOString().slice(0, 10), 0)
     }
-    return days.map((day, i) => ({
-      day,
-      revenue: Math.round(baseRevenue * (0.7 + noise(i + 1) * 0.6)),
-      expenses: Math.round((stats.totalExpenses / 30) * (0.6 + noise(i + 7) * 0.8)),
-    }))
-  }, [stats.totalRevenue, stats.totalExpenses])
+    for (const invoice of invoices) {
+      const date = invoice.issueDate?.slice(0, 10)
+      if (days.has(date) && invoice.status !== "draft" && invoice.status !== "cancelled") {
+        days.set(date, (days.get(date) ?? 0) + invoice.total)
+      }
+    }
+    return Array.from(days, ([date, billed]) => ({ day: date.slice(5), billed }))
+  }, [invoices])
 
   // Task distribution
   const taskDistribution = useMemo(() => {
@@ -152,11 +154,11 @@ export function DashboardOverview() {
     const done = tasks.filter(t => t.status === "done").length
 
     return [
-      { name: "Backlog", value: backlog, fill: "#9CA3AF" },
-      { name: "To Do", value: todo, fill: "#6B7280" },
-      { name: "In Progress", value: inProgress, fill: "#3B82F6" },
-      { name: "In Review", value: inReview, fill: "#F59E0B" },
-      { name: "Done", value: done, fill: "#22C55E" },
+      { name: "Backlog", value: backlog, fill: "#555555" },
+      { name: "To Do", value: todo, fill: "#999999" },
+      { name: "In Progress", value: inProgress, fill: "#777777" },
+      { name: "In Review", value: inReview, fill: "#bbbbbb" },
+      { name: "Done", value: done, fill: "#444444" },
     ].filter(item => item.value > 0)
   }, [tasks])
 
@@ -177,13 +179,13 @@ export function DashboardOverview() {
   const getStatusColor = (status: string) => {
     switch (status) {
       case "completed":
-        return "bg-green-500/10 text-green-500 border-green-500/20"
+        return "bg-neutral-500/10 text-neutral-500 border-neutral-500/20"
       case "active":
         return "bg-primary/10 text-primary border-primary/20"
       case "on_hold":
-        return "bg-yellow-500/10 text-yellow-500 border-yellow-500/20"
+        return "bg-neutral-500/10 text-neutral-500 border-neutral-500/20"
       case "cancelled":
-        return "bg-red-500/10 text-red-500 border-red-500/20"
+        return "bg-neutral-500/10 text-neutral-500 border-neutral-500/20"
       default:
         return "bg-muted text-muted-foreground border-border"
     }
@@ -197,9 +199,9 @@ export function DashboardOverview() {
 
   const getPriorityColor = (priority: string) => {
     switch (priority) {
-      case "high": return "text-red-500"
-      case "medium": return "text-yellow-500"
-      default: return "text-green-500"
+      case "high": return "text-neutral-500"
+      case "medium": return "text-neutral-500"
+      default: return "text-neutral-500"
     }
   }
 
@@ -305,31 +307,31 @@ export function DashboardOverview() {
       {/* Primary KPI Cards */}
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
         {/* Revenue Card */}
-        <Card className="relative overflow-hidden border-green-500/20">
-          <div className="absolute top-0 right-0 w-24 h-24 bg-gradient-to-br from-green-500/20 to-transparent rounded-bl-full" />
+        <Card className="relative overflow-hidden border-neutral-500/20">
+          <div className="absolute top-0 right-0 w-24 h-24 bg-gradient-to-br from-neutral-500/20 to-transparent rounded-bl-full" />
           <CardHeader className="flex flex-row items-center justify-between pb-2">
             <CardTitle className="text-sm font-medium text-muted-foreground">Total Revenue</CardTitle>
-            <DollarSign className="h-4 w-4 text-green-500" />
+            <DollarSign className="h-4 w-4 text-neutral-500" />
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold text-foreground">{formatCurrency(stats.totalRevenue)}</div>
             <div className="flex items-center gap-1 text-xs mt-1">
-              <ArrowUpRight className="h-3 w-3 text-green-500" />
-              <span className="text-green-500">{formatCurrency(stats.pendingRevenue)}</span>
+              <ArrowUpRight className="h-3 w-3 text-neutral-500" />
+              <span className="text-neutral-500">{formatCurrency(stats.pendingRevenue)}</span>
               <span className="text-muted-foreground">pending</span>
             </div>
           </CardContent>
         </Card>
 
         {/* Net Profit Card */}
-        <Card className="relative overflow-hidden border-blue-500/20">
-          <div className="absolute top-0 right-0 w-24 h-24 bg-gradient-to-br from-blue-500/20 to-transparent rounded-bl-full" />
+        <Card className="relative overflow-hidden border-neutral-500/20">
+          <div className="absolute top-0 right-0 w-24 h-24 bg-gradient-to-br from-neutral-500/20 to-transparent rounded-bl-full" />
           <CardHeader className="flex flex-row items-center justify-between pb-2">
             <CardTitle className="text-sm font-medium text-muted-foreground">Net Profit</CardTitle>
-            <TrendingUp className="h-4 w-4 text-blue-500" />
+            <TrendingUp className="h-4 w-4 text-neutral-500" />
           </CardHeader>
           <CardContent>
-            <div className={`text-2xl font-bold ${stats.netProfit >= 0 ? "text-green-500" : "text-red-500"}`}>
+            <div className={`text-2xl font-bold ${stats.netProfit >= 0 ? "text-neutral-500" : "text-neutral-500"}`}>
               {formatCurrency(stats.netProfit)}
             </div>
             <div className="flex items-center gap-2 mt-1">
@@ -345,34 +347,34 @@ export function DashboardOverview() {
         </Card>
 
         {/* Active Projects Card */}
-        <Card className="relative overflow-hidden border-purple-500/20">
-          <div className="absolute top-0 right-0 w-24 h-24 bg-gradient-to-br from-purple-500/20 to-transparent rounded-bl-full" />
+        <Card className="relative overflow-hidden border-neutral-500/20">
+          <div className="absolute top-0 right-0 w-24 h-24 bg-gradient-to-br from-neutral-500/20 to-transparent rounded-bl-full" />
           <CardHeader className="flex flex-row items-center justify-between pb-2">
             <CardTitle className="text-sm font-medium text-muted-foreground">Active Projects</CardTitle>
-            <FolderKanban className="h-4 w-4 text-purple-500" />
+            <FolderKanban className="h-4 w-4 text-neutral-500" />
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold text-foreground">{stats.activeProjects}</div>
             <div className="flex items-center gap-1 text-xs mt-1">
-              <CheckCircle2 className="h-3 w-3 text-green-500" />
-              <span className="text-green-500">{stats.completedProjects}</span>
+              <CheckCircle2 className="h-3 w-3 text-neutral-500" />
+              <span className="text-neutral-500">{stats.completedProjects}</span>
               <span className="text-muted-foreground">completed</span>
             </div>
           </CardContent>
         </Card>
 
         {/* Tasks Card */}
-        <Card className="relative overflow-hidden border-orange-500/20">
-          <div className="absolute top-0 right-0 w-24 h-24 bg-gradient-to-br from-orange-500/20 to-transparent rounded-bl-full" />
+        <Card className="relative overflow-hidden border-neutral-500/20">
+          <div className="absolute top-0 right-0 w-24 h-24 bg-gradient-to-br from-neutral-500/20 to-transparent rounded-bl-full" />
           <CardHeader className="flex flex-row items-center justify-between pb-2">
             <CardTitle className="text-sm font-medium text-muted-foreground">Task Completion</CardTitle>
-            <Target className="h-4 w-4 text-orange-500" />
+            <Target className="h-4 w-4 text-neutral-500" />
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold text-foreground">{stats.taskCompletion.toFixed(0)}%</div>
             <div className="flex items-center gap-2 mt-1">
               {stats.overdueTasks > 0 && (
-                <Badge variant="outline" className="text-xs bg-red-500/10 text-red-500 border-red-500/20">
+                <Badge variant="outline" className="text-xs bg-neutral-500/10 text-neutral-500 border-neutral-500/20">
                   <AlertTriangle className="h-3 w-3 mr-1" />
                   {stats.overdueTasks} overdue
                 </Badge>
@@ -390,8 +392,8 @@ export function DashboardOverview() {
           <CardContent className="p-4">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-3">
-                <div className="p-2 rounded-lg bg-purple-500/10">
-                  <Wallet className="h-4 w-4 text-purple-500" />
+                <div className="p-2 rounded-lg bg-neutral-500/10">
+                  <Wallet className="h-4 w-4 text-neutral-500" />
                 </div>
                 <div>
                   <p className="text-sm text-muted-foreground">Expense Ratio</p>
@@ -412,8 +414,8 @@ export function DashboardOverview() {
           <CardContent className="p-4">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-3">
-                <div className="p-2 rounded-lg bg-blue-500/10">
-                  <FileText className="h-4 w-4 text-blue-500" />
+                <div className="p-2 rounded-lg bg-neutral-500/10">
+                  <FileText className="h-4 w-4 text-neutral-500" />
                 </div>
                 <div>
                   <p className="text-sm text-muted-foreground">Quote Conversion</p>
@@ -437,8 +439,8 @@ export function DashboardOverview() {
           <CardContent className="p-4">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-3">
-                <div className="p-2 rounded-lg bg-green-500/10">
-                  <Users className="h-4 w-4 text-green-500" />
+                <div className="p-2 rounded-lg bg-neutral-500/10">
+                  <Users className="h-4 w-4 text-neutral-500" />
                 </div>
                 <div>
                   <p className="text-sm text-muted-foreground">Total Clients</p>
@@ -460,8 +462,8 @@ export function DashboardOverview() {
           <CardHeader className="pb-2">
             <div className="flex items-center justify-between">
               <div>
-                <CardTitle className="text-base">Revenue Overview</CardTitle>
-                <CardDescription>Weekly revenue vs expenses</CardDescription>
+                <CardTitle className="text-base">Invoices issued</CardTitle>
+                <CardDescription>Billed amounts by issue date over the past seven days (UTC)</CardDescription>
               </div>
               <Button variant="ghost" size="sm" asChild>
                 <Link href="/reports">
@@ -472,27 +474,27 @@ export function DashboardOverview() {
           </CardHeader>
           <CardContent>
             <ResponsiveContainer width="100%" height={200}>
-              <AreaChart data={revenueTrend}>
+              <AreaChart data={billingTrend}>
                 <defs>
                   <linearGradient id="colorRevenue" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#22C55E" stopOpacity={0.3} />
-                    <stop offset="95%" stopColor="#22C55E" stopOpacity={0} />
+                    <stop offset="5%" stopColor="#444444" stopOpacity={0.3} />
+                    <stop offset="95%" stopColor="#444444" stopOpacity={0} />
                   </linearGradient>
                 </defs>
-                <XAxis dataKey="day" tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 12 }} axisLine={false} tickLine={false} />
+                <XAxis dataKey="day" tick={{ fill: "var(--muted-foreground)", fontSize: 12 }} axisLine={false} tickLine={false} />
                 <YAxis hide />
                 <Tooltip
                   contentStyle={{
-                    backgroundColor: "hsl(var(--card))",
-                    border: "1px solid hsl(var(--border))",
+                    backgroundColor: "var(--card)",
+                    border: "1px solid var(--border)",
                     borderRadius: "8px",
                   }}
                   formatter={(value: number) => [formatCurrency(value), ""]}
                 />
                 <Area
                   type="monotone"
-                  dataKey="revenue"
-                  stroke="#22C55E"
+                  dataKey="billed"
+                  stroke="#444444"
                   strokeWidth={2}
                   fillOpacity={1}
                   fill="url(#colorRevenue)"
@@ -528,8 +530,8 @@ export function DashboardOverview() {
                     </Pie>
                     <Tooltip
                       contentStyle={{
-                        backgroundColor: "hsl(var(--card))",
-                        border: "1px solid hsl(var(--border))",
+                        backgroundColor: "var(--card)",
+                        border: "1px solid var(--border)",
                         borderRadius: "8px",
                       }}
                     />
@@ -588,7 +590,7 @@ export function DashboardOverview() {
                           <div className="text-xs text-muted-foreground">{getClientName(project.client)}</div>
                         </td>
                         <td className="py-3 px-2">
-                          <Badge variant="outline" className={`${project.priority === 'urgent' ? 'text-red-500' : project.priority === 'high' ? 'text-orange-500' : project.priority === 'medium' ? 'text-yellow-500' : 'text-green-500'}`}>
+                          <Badge variant="outline" className={`${project.priority === 'urgent' ? 'text-neutral-500' : project.priority === 'high' ? 'text-neutral-500' : project.priority === 'medium' ? 'text-neutral-500' : 'text-neutral-500'}`}>
                             {project.priority}
                           </Badge>
                         </td>
@@ -663,9 +665,9 @@ export function DashboardOverview() {
                     </div>
                     <Badge
                       variant="outline"
-                      className={`ml-2 ${project.daysLeft <= 2 ? "bg-red-500/10 text-red-500 border-red-500/20" :
-                        project.daysLeft <= 7 ? "bg-yellow-500/10 text-yellow-500 border-yellow-500/20" :
-                          "bg-green-500/10 text-green-500 border-green-500/20"
+                      className={`ml-2 ${project.daysLeft <= 2 ? "bg-neutral-500/10 text-neutral-500 border-neutral-500/20" :
+                        project.daysLeft <= 7 ? "bg-neutral-500/10 text-neutral-500 border-neutral-500/20" :
+                          "bg-neutral-500/10 text-neutral-500 border-neutral-500/20"
                         }`}
                     >
                       {project.daysLeft === 0 ? "Today" : project.daysLeft === 1 ? "Tomorrow" : `${project.daysLeft}d`}
@@ -700,7 +702,6 @@ export function DashboardOverview() {
                   return (
                     <div key={member.$id} className="flex items-center gap-3">
                       <Avatar className="h-9 w-9">
-                        <AvatarImage src="/placeholder.svg" alt={displayName} />
                         <AvatarFallback className="bg-primary/10 text-primary text-xs">
                           {displayName
                             .split(" ")

@@ -1,6 +1,7 @@
-"use server"
+import "server-only"
 
-import { Client, Account, TablesDB, Storage, Users } from "node-appwrite"
+import { Client, Account, TablesDB, Storage, Tokens, Users } from "node-appwrite"
+import { connection } from "next/server"
 import { cookies } from "next/headers"
 import { appwriteConfig } from "./config"
 
@@ -32,6 +33,9 @@ export async function createAdminClient() {
     },
     get storage() {
       return new Storage(client)
+    },
+    get tokens() {
+      return new Tokens(client)
     },
     get users() {
       return new Users(client)
@@ -67,6 +71,7 @@ export async function createSessionClient() {
 
 // Get current logged in user
 export async function getLoggedInUser() {
+  await connection()
   try {
     const { account } = await createSessionClient()
     const user = await account.get()

@@ -17,7 +17,7 @@
    - `rows.read`, `rows.write`
    - `buckets.write`
    - `users.read` if bootstrapping the first administrator
-3. Keep the application API key in `APPWRITE_API_KEY`. The app uses `rows.read`, `rows.write`, `files.read`, `files.write`, and the auth scopes required by its account operations. If `APPWRITE_SETUP_API_KEY` is empty, setup falls back to `APPWRITE_API_KEY` and that key also needs the provisioning scopes.
+3. Keep the application API key in `APPWRITE_API_KEY`. The app uses `rows.read`, `rows.write`, `files.read`, `files.write`, `users.read` (account lookup), `tokens.write` (five-minute staff download links), and the auth scopes required by its account operations. If `APPWRITE_SETUP_API_KEY` is empty, setup falls back to `APPWRITE_API_KEY` and that key also needs the provisioning scopes.
 
 Set scopes in the Appwrite Console. The values in `.env.example` are configuration placeholders. Run `npm run setup-db` after saving the provisioning key. To bootstrap the first administrator, set `APPWRITE_BOOTSTRAP_ADMIN_USER_ID` to an existing Auth user ID before running setup. The script verifies that account and assigns `super_admin`. Clear the bootstrap setting after the first successful run.
 
@@ -192,25 +192,7 @@ For each collection below, click **Create Collection** in your database:
 
 ## 7. Create Storage Buckets
 
-Go to **Storage** and create these buckets:
-
-### Bucket: avatars
-- Bucket ID: `avatars`
-- Permissions: Users (read, create, update, delete)
-- Max file size: 5MB
-- Allowed file extensions: jpg, jpeg, png, gif, webp
-
-### Bucket: receipts
-- Bucket ID: `receipts`
-- Permissions: Users (read, create, update, delete)
-- Max file size: 10MB
-- Allowed file extensions: jpg, jpeg, png, pdf
-
-### Bucket: files
-- Bucket ID: `files`
-- Permissions: Users (read, create, update, delete)
-- Max file size: 50MB
-- Allowed file extensions: * (all)
+Run `npm run setup-db` to create or update the avatars, receipts and documents buckets. It removes bucket-level client grants and disables file-level grants. Staff download links expire after five minutes. Apply the runtime key scopes before running setup on an existing deployment.
 
 ## 8. Platform Configuration
 
@@ -283,3 +265,14 @@ If you're getting "Unknown attribute" errors when creating projects, you need to
 **Authentication fails**
 - Make sure Email/Password auth is enabled in Auth settings
 - Check that your domain is added in Platform settings
+
+## Organization registration
+
+Set `ZOS_WORKSPACE_DOMAIN` to the canonical application host, such as `agency.example.com`. Route that host and its wildcard subdomains to the same deployment with HTTPS. Configure the ingress to preserve the requested Host. Appwrite sessions remain host-only, so users sign in on each workspace they use.
+
+1. Run `npm run setup-db` against the existing agency database to install the organization registry. Existing records and bucket IDs continue to serve the apex host.
+2. Run `npm run setup-db -- --slot north-studio` to prepare an empty workspace at `north-studio.agency.example.com`. Each slot has its own database, roles and three private buckets. Use a fresh slot ID for each available workspace. The `zos_` resource prefix is reserved for these databases and buckets. Rerun the same command to apply schema updates to a workspace.
+3. A signed-in account at the apex can visit `/organizations/new`. Registration claims an available slot and assigns the first administrator in one Appwrite transaction. Each account can own one organization and can hold staff or portal roles in other workspaces. Supply more slots as capacity is consumed.
+4. The owner signs in on the assigned workspace host. Staff and clients use that address when registering and requesting access. Roles and client links are local to that workspace.
+
+Production rollout requires an Appwrite version supporting TablesDB transactions across databases in one project. Verify organization creation, concurrent claims, staff assignment, client linking, billing and private file downloads using two slots in staging. Provisioning credentials belong only in the setup environment.

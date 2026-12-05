@@ -122,7 +122,7 @@ export function ReportsPage() {
       .sort((a, b) => b.value - a.value)
   }, [filteredExpenses])
 
-  const expenseCategoryColors = ["#8B5CF6", "#EC4899", "#F59E0B", "#10B981", "#3B82F6", "#6366F1", "#EF4444"]
+  const expenseCategoryColors = ["#555555", "#999999", "#777777", "#bbbbbb", "#444444", "#aaaaaa", "#888888"]
 
   // ── Client Revenue ────────────────────────────────────────────────────
 
@@ -300,19 +300,19 @@ export function ReportsPage() {
       {/* Key Metrics */}
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
         <Card className="relative overflow-hidden">
-          <div className="absolute top-0 right-0 w-32 h-32 bg-gradient-to-br from-green-500/20 to-transparent rounded-bl-full" />
+          <div className="absolute top-0 right-0 w-32 h-32 bg-gradient-to-br from-neutral-500/20 to-transparent rounded-bl-full" />
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-2">
-              <DollarSign className="h-4 w-4 text-green-500" /> Total Revenue
+              <DollarSign className="h-4 w-4 text-neutral-500" /> Total Revenue
             </CardTitle>
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">{formatCurrency(overviewMetrics.totalRevenue)}</div>
             <div className="flex items-center gap-1 mt-1">
               {overviewMetrics.revenueTrend >= 0 ? (
-                <><ArrowUpRight className="h-3 w-3 text-green-500" /><span className="text-xs text-green-500">+{overviewMetrics.revenueTrend.toFixed(1)}%</span></>
+                <><ArrowUpRight className="h-3 w-3 text-neutral-500" /><span className="text-xs text-neutral-500">+{overviewMetrics.revenueTrend.toFixed(1)}%</span></>
               ) : (
-                <><ArrowDownRight className="h-3 w-3 text-red-500" /><span className="text-xs text-red-500">{overviewMetrics.revenueTrend.toFixed(1)}%</span></>
+                <><ArrowDownRight className="h-3 w-3 text-neutral-500" /><span className="text-xs text-neutral-500">{overviewMetrics.revenueTrend.toFixed(1)}%</span></>
               )}
               <span className="text-xs text-muted-foreground ml-1">vs last period</span>
             </div>
@@ -320,14 +320,14 @@ export function ReportsPage() {
         </Card>
 
         <Card className="relative overflow-hidden">
-          <div className="absolute top-0 right-0 w-32 h-32 bg-gradient-to-br from-blue-500/20 to-transparent rounded-bl-full" />
+          <div className="absolute top-0 right-0 w-32 h-32 bg-gradient-to-br from-neutral-500/20 to-transparent rounded-bl-full" />
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-2">
-              <TrendingUp className="h-4 w-4 text-blue-500" /> Net Profit
+              <TrendingUp className="h-4 w-4 text-neutral-500" /> Net Profit
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className={`text-2xl font-bold ${overviewMetrics.netProfit >= 0 ? "text-green-500" : "text-red-500"}`}>
+            <div className={`text-2xl font-bold ${overviewMetrics.netProfit >= 0 ? "text-neutral-500" : "text-neutral-500"}`}>
               {formatCurrency(overviewMetrics.netProfit)}
             </div>
             <div className="flex items-center gap-2 mt-1">
@@ -338,10 +338,10 @@ export function ReportsPage() {
         </Card>
 
         <Card className="relative overflow-hidden">
-          <div className="absolute top-0 right-0 w-32 h-32 bg-gradient-to-br from-orange-500/20 to-transparent rounded-bl-full" />
+          <div className="absolute top-0 right-0 w-32 h-32 bg-gradient-to-br from-neutral-500/20 to-transparent rounded-bl-full" />
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-2">
-              <Wallet className="h-4 w-4 text-orange-500" /> Total Expenses
+              <Wallet className="h-4 w-4 text-neutral-500" /> Total Expenses
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -351,14 +351,14 @@ export function ReportsPage() {
         </Card>
 
         <Card className="relative overflow-hidden">
-          <div className="absolute top-0 right-0 w-32 h-32 bg-gradient-to-br from-purple-500/20 to-transparent rounded-bl-full" />
+          <div className="absolute top-0 right-0 w-32 h-32 bg-gradient-to-br from-neutral-500/20 to-transparent rounded-bl-full" />
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-2">
-              <Target className="h-4 w-4 text-purple-500" /> Quote Conversion
+              <Target className="h-4 w-4 text-neutral-500" /> Quote Conversion
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold text-purple-500">{overviewMetrics.conversionRate.toFixed(0)}%</div>
+            <div className="text-2xl font-bold text-neutral-500">{overviewMetrics.conversionRate.toFixed(0)}%</div>
             <p className="text-xs text-muted-foreground mt-1">
               {formatCompactCurrency(overviewMetrics.acceptedQuotesValue)} of {formatCompactCurrency(overviewMetrics.quotesValue)}
             </p>
@@ -379,25 +379,25 @@ export function ReportsPage() {
             <AreaChart data={monthlyTrend}>
               <defs>
                 <linearGradient id="colorRevenue" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#22C55E" stopOpacity={0.3} />
-                  <stop offset="95%" stopColor="#22C55E" stopOpacity={0} />
+                  <stop offset="5%" stopColor="#555555" stopOpacity={0.3} />
+                  <stop offset="95%" stopColor="#555555" stopOpacity={0} />
                 </linearGradient>
                 <linearGradient id="colorExpenses" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#EF4444" stopOpacity={0.3} />
-                  <stop offset="95%" stopColor="#EF4444" stopOpacity={0} />
+                  <stop offset="5%" stopColor="#888888" stopOpacity={0.3} />
+                  <stop offset="95%" stopColor="#888888" stopOpacity={0} />
                 </linearGradient>
               </defs>
-              <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
-              <XAxis dataKey="month" tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 12 }} />
-              <YAxis tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 12 }} tickFormatter={(v) => formatCompactCurrency(v)} />
+              <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
+              <XAxis dataKey="month" tick={{ fill: "var(--muted-foreground)", fontSize: 12 }} />
+              <YAxis tick={{ fill: "var(--muted-foreground)", fontSize: 12 }} tickFormatter={(v) => formatCompactCurrency(v)} />
               <Tooltip
-                contentStyle={{ backgroundColor: "hsl(var(--card))", border: "1px solid hsl(var(--border))", borderRadius: "8px" }}
+                contentStyle={{ backgroundColor: "var(--card)", border: "1px solid var(--border)", borderRadius: "8px" }}
                 formatter={(value: number, name: string) => [formatCurrency(value), name]}
               />
               <Legend />
-              <Area type="monotone" dataKey="revenue" name="Revenue" stroke="#22C55E" fillOpacity={1} fill="url(#colorRevenue)" strokeWidth={2} />
-              <Area type="monotone" dataKey="expenses" name="Expenses" stroke="#EF4444" fillOpacity={1} fill="url(#colorExpenses)" strokeWidth={2} />
-              <Line type="monotone" dataKey="profit" name="Profit" stroke="#8B5CF6" strokeWidth={2} dot={{ fill: "#8B5CF6" }} />
+              <Area type="monotone" dataKey="revenue" name="Revenue" stroke="#555555" fillOpacity={1} fill="url(#colorRevenue)" strokeWidth={2} />
+              <Area type="monotone" dataKey="expenses" name="Expenses" stroke="#888888" fillOpacity={1} fill="url(#colorExpenses)" strokeWidth={2} />
+              <Line type="monotone" dataKey="profit" name="Profit" stroke="#555555" strokeWidth={2} dot={{ fill: "#555555" }} />
             </AreaChart>
           </ResponsiveContainer>
         </CardContent>
@@ -424,7 +424,7 @@ export function ReportsPage() {
                       ))}
                     </Pie>
                     <Tooltip
-                      contentStyle={{ backgroundColor: "hsl(var(--card))", border: "1px solid hsl(var(--border))", borderRadius: "8px" }}
+                      contentStyle={{ backgroundColor: "var(--card)", border: "1px solid var(--border)", borderRadius: "8px" }}
                       formatter={(value: number) => formatCurrency(value)}
                     />
                   </PieChart>
@@ -495,8 +495,8 @@ export function ReportsPage() {
                   .reduce((s: number, i: Invoice) => s + i.total, 0)
                 if (count === 0) return null
                 const colors: Record<string, string> = {
-                  paid: "bg-green-500", sent: "bg-blue-500", partially_paid: "bg-yellow-500",
-                  overdue: "bg-red-500", draft: "bg-gray-400", cancelled: "bg-gray-300",
+                  paid: "bg-neutral-500", sent: "bg-neutral-500", partially_paid: "bg-neutral-500",
+                  overdue: "bg-neutral-500", draft: "bg-gray-400", cancelled: "bg-gray-300",
                 }
                 return (
                   <div key={status} className="flex items-center justify-between text-sm">
@@ -525,22 +525,22 @@ export function ReportsPage() {
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-2 p-4 rounded-lg bg-green-500/10">
+              <div className="space-y-2 p-4 rounded-lg bg-neutral-500/10">
                 <p className="text-sm text-muted-foreground">Completed</p>
-                <p className="text-2xl font-bold text-green-500">{taskMetrics.completed}</p>
-                <Progress value={taskMetrics.completionRate} className="h-1.5 [&>div]:bg-green-500" />
+                <p className="text-2xl font-bold text-neutral-500">{taskMetrics.completed}</p>
+                <Progress value={taskMetrics.completionRate} className="h-1.5 [&>div]:bg-neutral-500" />
               </div>
-              <div className="space-y-2 p-4 rounded-lg bg-blue-500/10">
+              <div className="space-y-2 p-4 rounded-lg bg-neutral-500/10">
                 <p className="text-sm text-muted-foreground">In Progress</p>
-                <p className="text-2xl font-bold text-blue-500">{taskMetrics.inProgress}</p>
+                <p className="text-2xl font-bold text-neutral-500">{taskMetrics.inProgress}</p>
               </div>
-              <div className="space-y-2 p-4 rounded-lg bg-yellow-500/10">
+              <div className="space-y-2 p-4 rounded-lg bg-neutral-500/10">
                 <p className="text-sm text-muted-foreground">To Do</p>
-                <p className="text-2xl font-bold text-yellow-500">{taskMetrics.todo}</p>
+                <p className="text-2xl font-bold text-neutral-500">{taskMetrics.todo}</p>
               </div>
-              <div className="space-y-2 p-4 rounded-lg bg-red-500/10">
+              <div className="space-y-2 p-4 rounded-lg bg-neutral-500/10">
                 <p className="text-sm text-muted-foreground">Overdue</p>
-                <p className="text-2xl font-bold text-red-500">{taskMetrics.overdue}</p>
+                <p className="text-2xl font-bold text-neutral-500">{taskMetrics.overdue}</p>
               </div>
             </div>
           </CardContent>
@@ -565,14 +565,14 @@ export function ReportsPage() {
                       </div>
                       <div className="text-right">
                         <p className="font-medium">{member.total} tasks</p>
-                        <p className="text-xs text-green-500">{member.completed} completed</p>
+                        <p className="text-xs text-neutral-500">{member.completed} completed</p>
                       </div>
                     </div>
                     <div className="flex gap-1 h-2">
                       {member.total > 0 && (
                         <>
-                          <div className="bg-green-500 rounded-l" style={{ width: `${(member.completed / member.total) * 100}%` }} />
-                          <div className="bg-blue-500 rounded-r" style={{ width: `${(member.inProgress / member.total) * 100}%` }} />
+                          <div className="bg-neutral-500 rounded-l" style={{ width: `${(member.completed / member.total) * 100}%` }} />
+                          <div className="bg-neutral-500 rounded-r" style={{ width: `${(member.inProgress / member.total) * 100}%` }} />
                         </>
                       )}
                     </div>
@@ -599,16 +599,16 @@ export function ReportsPage() {
               <p className="text-3xl font-bold text-primary">{projects.length}</p>
               <p className="text-sm text-muted-foreground">Total Projects</p>
             </div>
-            <div className="text-center p-4 rounded-lg bg-blue-500/10">
-              <p className="text-3xl font-bold text-blue-500">{overviewMetrics.activeProjects}</p>
+            <div className="text-center p-4 rounded-lg bg-neutral-500/10">
+              <p className="text-3xl font-bold text-neutral-500">{overviewMetrics.activeProjects}</p>
               <p className="text-sm text-muted-foreground">Active</p>
             </div>
-            <div className="text-center p-4 rounded-lg bg-green-500/10">
-              <p className="text-3xl font-bold text-green-500">{overviewMetrics.completedProjects}</p>
+            <div className="text-center p-4 rounded-lg bg-neutral-500/10">
+              <p className="text-3xl font-bold text-neutral-500">{overviewMetrics.completedProjects}</p>
               <p className="text-sm text-muted-foreground">Completed</p>
             </div>
-            <div className="text-center p-4 rounded-lg bg-purple-500/10">
-              <p className="text-3xl font-bold text-purple-500">{clients.length}</p>
+            <div className="text-center p-4 rounded-lg bg-neutral-500/10">
+              <p className="text-3xl font-bold text-neutral-500">{clients.length}</p>
               <p className="text-sm text-muted-foreground">Total Clients</p>
             </div>
           </div>

@@ -5,7 +5,7 @@ import { useState, useTransition } from "react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
+import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Progress } from "@/components/ui/progress"
 import { Label } from "@/components/ui/label"
 import {
@@ -83,14 +83,14 @@ export function TeamPage() {
 
   const getLoadColor = (load: number) => {
     if (load > 85) return "text-destructive"
-    if (load > 70) return "text-yellow-500"
-    return "text-green-500"
+    if (load > 70) return "text-neutral-500"
+    return "text-neutral-500"
   }
 
   const getLoadBg = (load: number) => {
     if (load > 85) return "[&>div]:bg-destructive"
-    if (load > 70) return "[&>div]:bg-yellow-500"
-    return "[&>div]:bg-green-500"
+    if (load > 70) return "[&>div]:bg-neutral-500"
+    return "[&>div]:bg-neutral-500"
   }
 
   const handleDragStart = (e: React.DragEvent, task: Task) => {
@@ -243,7 +243,6 @@ export function TeamPage() {
                   <React.Fragment key={member.$id}>
                     <div className="flex items-center gap-2 p-2">
                       <Avatar className="h-8 w-8">
-                        <AvatarImage src="/placeholder.svg" alt={getMemberDisplayName(member)} />
                         <AvatarFallback className="bg-primary/10 text-primary text-xs">
                           {getMemberInitials(member)}
                         </AvatarFallback>
@@ -266,7 +265,7 @@ export function TeamPage() {
                             >
                               <div className="h-6 bg-secondary rounded overflow-hidden">
                                 <div
-                                  className={`h-full transition-all ${isDayOverloaded ? "bg-destructive" : dayLoad > 70 ? "bg-yellow-500" : "bg-green-500"}`}
+                                  className={`h-full transition-all ${isDayOverloaded ? "bg-destructive" : dayLoad > 70 ? "bg-neutral-500" : "bg-neutral-500"}`}
                                   style={{ width: `${dayLoad}%` }}
                                 />
                               </div>
@@ -311,7 +310,6 @@ export function TeamPage() {
                   <div className="flex items-start justify-between mb-4">
                     <div className="flex items-center gap-3 flex-1">
                       <Avatar className="h-12 w-12">
-                        <AvatarImage src="/placeholder.svg" alt={getMemberDisplayName(member)} />
                         <AvatarFallback className="bg-primary/10 text-primary">
                           {getMemberInitials(member)}
                         </AvatarFallback>
@@ -421,7 +419,7 @@ export function TeamPage() {
                                 task.priority === "high" || task.priority === "urgent"
                                   ? "bg-destructive"
                                   : task.priority === "medium"
-                                    ? "bg-yellow-500"
+                                    ? "bg-neutral-500"
                                     : "bg-muted-foreground"
                               }`}
                             />

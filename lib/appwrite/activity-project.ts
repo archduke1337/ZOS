@@ -52,43 +52,43 @@ export async function resolveActivityProjectId(
       case "project":
         return targetId
       case "task": {
-        const task = await databases.getRow(databaseId, collections.tasks, targetId)
+        const task = await databases.getRow({ databaseId, tableId: collections.tasks, rowId: targetId })
         return projectIdOf(task)
       }
       case "invoice": {
-        const invoice = await databases.getRow(databaseId, collections.invoices, targetId)
+        const invoice = await databases.getRow({ databaseId, tableId: collections.invoices, rowId: targetId })
         return projectIdOf(invoice)
       }
       case "quotation": {
-        const quotation = await databases.getRow(databaseId, collections.quotations, targetId)
+        const quotation = await databases.getRow({ databaseId, tableId: collections.quotations, rowId: targetId })
         return projectIdOf(quotation)
       }
       case "expense": {
-        const expense = await databases.getRow(databaseId, collections.expenses, targetId)
+        const expense = await databases.getRow({ databaseId, tableId: collections.expenses, rowId: targetId })
         return projectIdOf(expense)
       }
       case "milestone": {
-        const milestone = await databases.getRow(databaseId, collections.milestones, targetId)
+        const milestone = await databases.getRow({ databaseId, tableId: collections.milestones, rowId: targetId })
         return relationId(milestone.project)
       }
       case "budget": {
-        const budget = await databases.getRow(databaseId, collections.budgets, targetId)
+        const budget = await databases.getRow({ databaseId, tableId: collections.budgets, rowId: targetId })
         return relationId(budget.project)
       }
       case "team": {
-        const team = await databases.getRow(databaseId, collections.teams, targetId)
+        const team = await databases.getRow({ databaseId, tableId: collections.teams, rowId: targetId })
         return relationId(team.project)
       }
       case "time_log": {
         try {
-          const log = await databases.getRow(databaseId, collections.timeLogs, targetId)
+          const log = await databases.getRow({ databaseId, tableId: collections.timeLogs, rowId: targetId })
           const taskId = typeof log.taskId === "string" ? log.taskId : null
           if (!taskId) return null
-          const task = await databases.getRow(databaseId, collections.tasks, taskId)
+          const task = await databases.getRow({ databaseId, tableId: collections.tasks, rowId: taskId })
           return projectIdOf(task)
         } catch {
           // Older time-log activities stored the task id as the target.
-          const task = await databases.getRow(databaseId, collections.tasks, targetId)
+          const task = await databases.getRow({ databaseId, tableId: collections.tasks, rowId: targetId })
           return projectIdOf(task)
         }
       }

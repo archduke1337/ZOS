@@ -82,11 +82,11 @@ export function ClientsPage() {
   const getStatusBadge = (status: string) => {
     switch (status) {
       case "active":
-        return "bg-green-500/10 text-green-500 border-green-500/20"
+        return "bg-neutral-500/10 text-neutral-500 border-neutral-500/20"
       case "inactive":
         return "bg-muted text-muted-foreground border-border"
       case "lead":
-        return "bg-blue-500/10 text-blue-500 border-blue-500/20"
+        return "bg-neutral-500/10 text-neutral-500 border-neutral-500/20"
       default:
         return "bg-muted text-muted-foreground border-border"
     }
@@ -601,7 +601,7 @@ export function ClientsPage() {
                             variant="outline"
                             className={
                               project.status === "completed"
-                                ? "bg-green-500/10 text-green-500 border-green-500/20"
+                                ? "bg-neutral-500/10 text-neutral-500 border-neutral-500/20"
                                 : project.status === "active"
                                   ? "bg-primary/10 text-primary border-primary/20"
                                   : "bg-muted text-muted-foreground"
