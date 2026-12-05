@@ -1,5 +1,8 @@
 # Invoice Payment & UPI QR Code Implementation
 
+> Historical design notes. Use the current Invoices screen and the Appwrite setup guide as the reference for supported workflows. Some examples and features below predate the current implementation.
+
+
 ## Overview
 Enhanced the invoice system with support for multiple payment methods, UPI QR code generation, and company logo support for professional invoice documents.
 

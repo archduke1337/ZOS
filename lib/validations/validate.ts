@@ -29,28 +29,26 @@ export function assertInput<S extends z.ZodTypeAny>(schema: S, data: unknown): v
 }
 
 /**
- * Validate a partial update payload.
- *
- * Only keys that exist in the schema and are non-null are checked. `null` is a
- * legitimate Appwrite value (clearing a field), and unknown keys such as
- * denormalized columns are passed through untouched.
+ * Validate and build a partial update from fields in the schema.
+ * Null clears a stored value without triggering defaults for omitted fields.
  */
-export function assertUpdate<S extends z.ZodObject<z.ZodRawShape>>(
-  schema: S,
+export function assertUpdate(
+  schema: z.ZodObject<Record<string, z.ZodType>>,
   data: Record<string, unknown>,
-): void {
-  const shape = schema.shape
-  const provided: Record<string, unknown> = {}
-  const fieldSchemas: Record<string, z.ZodTypeAny> = {}
+): Record<string, unknown> {
+  const fields = schema.shape
+  const update: Record<string, unknown> = {}
+  const values: Record<string, unknown> = {}
+  const shape: Record<string, z.ZodType> = {}
 
   for (const [key, value] of Object.entries(data)) {
-    if (value === undefined || value === null) continue
-    const fieldSchema = shape[key]
-    if (!fieldSchema) continue
-    provided[key] = value
-    fieldSchemas[key] = fieldSchema
+    if (value === undefined || !Object.hasOwn(fields, key)) continue
+    if (value === null) {
+      update[key] = null
+    } else {
+      values[key] = value
+      shape[key] = fields[key]
+    }
   }
-
-  if (Object.keys(provided).length === 0) return
-  parseInput(z.object(fieldSchemas), provided)
+  return { ...update, ...parseInput(z.object(shape), values) }
 }

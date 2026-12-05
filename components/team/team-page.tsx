@@ -1,5 +1,6 @@
 "use client"
 
+import { BoardChangeDialog } from "@/components/delivery/board-change-dialog"
 import { PageHeading } from "@/components/ui/page-heading"
 
 import React from "react"
@@ -59,6 +60,7 @@ export function TeamPage() {
   const [editingMember, setEditingMember] = useState<string | null>(null)
   const [editRole, setEditRole] = useState<string>("member")
   const [isPending, startTransition] = useTransition()
+  const [reassigningTask, setReassigningTask] = useState<Task | null>(null)
   const [draggedTask, setDraggedTask] = useState<Task | null>(null)
 
   const weekCalendar = generateWeekCalendar(weekOffset)
@@ -98,6 +100,7 @@ export function TeamPage() {
   const handleDragStart = (e: React.DragEvent, task: Task) => {
     setDraggedTask(task)
     e.dataTransfer.effectAllowed = "move"
+    e.dataTransfer.setData("text/plain", task.$id)
   }
 
   const handleDragOver = (e: React.DragEvent) => {
@@ -105,20 +108,24 @@ export function TeamPage() {
     e.dataTransfer.dropEffect = "move"
   }
 
-  const handleDrop = (e: React.DragEvent, userId: string) => {
-    e.preventDefault()
-    if (draggedTask) {
-      startTransition(async () => {
-        try {
-          await updateTask(draggedTask.$id, { assigneeId: userId })
-          await mutateTasks()
-          toast({ title: "Success", description: "Task reassigned" })
-        } catch {
-          toast({ title: "Error", description: "Failed to reassign task", variant: "destructive" })
-        }
-      })
-      setDraggedTask(null)
-    }
+  async function reassignTask(task: Task, userId: string) {
+    await updateTask(task.$id, { assigneeId: userId || null })
+    void mutateTasks().catch(() => undefined)
+    toast({ title: userId ? "Task reassigned" : "Task unassigned" })
+  }
+
+  const handleDrop = (event: React.DragEvent, userId: string) => {
+    event.preventDefault()
+    const task = draggedTask
+    setDraggedTask(null)
+    if (!task || isPending || task.assigneeId === userId) return
+    startTransition(async () => {
+      try {
+        await reassignTask(task, userId)
+      } catch {
+        toast({ title: "Could not reassign task", variant: "destructive" })
+      }
+    })
   }
 
   const handleEditStart = (member: TeamMember) => {
@@ -410,7 +417,8 @@ export function TeamPage() {
                           <div
                             key={task.$id}
                             draggable
-                            onDragStart={(e) => handleDragStart(e, task)}
+                            onDragStart={(event) => handleDragStart(event, task)}
+                            onDragEnd={() => setDraggedTask(null)}
                             className="flex items-center gap-2 p-2 rounded-lg bg-muted/50 hover:bg-muted transition-colors cursor-grab active:cursor-grabbing"
                           >
                             <div
@@ -426,6 +434,8 @@ export function TeamPage() {
                             <Badge variant="secondary" className="text-[10px] shrink-0">
                               {getProjectName(task.projectId)}
                             </Badge>
+                            <Button size="sm" variant="ghost" className="shrink-0"
+                              aria-label={`Reassign ${task.name}`} onClick={() => setReassigningTask(task)}>Reassign</Button>
                           </div>
                         ))}
                         {memberTasks.length > 5 && (
@@ -458,7 +468,22 @@ export function TeamPage() {
             )
           })}
         </div>
-      </div>
+        {reassigningTask && (
+        <BoardChangeDialog
+          title="Reassign task"
+          itemName={reassigningTask.name}
+          label="New assignee"
+          options={[
+            { value: ":unassigned", label: "Unassigned" },
+            ...Array.from(new Map(team
+              .filter(member => member.userId && member.userId !== reassigningTask.assigneeId)
+              .map(member => [member.userId, { value: member.userId, label: getMemberDisplayName(member) }])).values()),
+          ]}
+          onApply={userId => reassignTask(reassigningTask, userId === ":unassigned" ? "" : userId)}
+          onClose={() => setReassigningTask(null)}
+        />
+      )}
+    </div>
     </TooltipProvider>
   )
 }

@@ -1,5 +1,8 @@
 # Invoice Module Enhancements
 
+> Historical design notes. Use the current Invoices screen and the Appwrite setup guide as the reference for supported workflows. Some examples and features below predate the current implementation.
+
+
 ## Overview
 
 The invoice module has been significantly enhanced with advanced tracking capabilities and editing functionality. These changes enable comprehensive invoice management with support for linking invoices to related expenses, quotes, projects, and clients.
