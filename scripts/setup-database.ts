@@ -32,8 +32,13 @@ import {
   type IdxDef,
 } from "../lib/appwrite/schema";
 
-// Load environment variables from .env.local
-dotenv.config({ path: path.resolve(process.cwd(), ".env.local") });
+// Load environment variables from .env.local, falling back to .env
+dotenv.config({
+  path: [
+    path.resolve(process.cwd(), ".env.local"),
+    path.resolve(process.cwd(), ".env"),
+  ],
+});
 
 // ============================================================================
 // Configuration
@@ -192,12 +197,10 @@ async function cleanDatabase() {
 // Collection Creation
 // ============================================================================
 
-const DEFAULT_PERMISSIONS = [
-  Permission.read(Role.users()),
-  Permission.write(Role.users()),
-  Permission.read(Role.team("admin")),
-  Permission.write(Role.team("admin")),
-];
+function collectionId(schemaId: string): string {
+  const envName = schemaId === "task_dependencies" ? "TASK_DEPS" : schemaId.toUpperCase();
+  return process.env[`NEXT_PUBLIC_AMS_${envName}_COLLECTION_ID`] || schemaId;
+}
 
 async function createCollections() {
   log("\n📦 Creating collections...");
@@ -205,18 +208,25 @@ async function createCollections() {
     try {
       await databases.createCollection({
         databaseId: DATABASE_ID!,
-        collectionId: col.id,
+        collectionId: collectionId(col.id),
         name: col.name,
-        permissions: DEFAULT_PERMISSIONS,
-        documentSecurity: true,
+        permissions: [],
+        documentSecurity: false,
         enabled: true,
       });
       logSuccess(col.name);
     } catch (e) {
       if (errorCode(e) === 409) {
-        logSkip(col.name);
+        await databases.updateCollection({
+          databaseId: DATABASE_ID!,
+          collectionId: collectionId(col.id),
+          name: col.name,
+          permissions: [],
+          documentSecurity: false,
+        });
+        logSuccess(col.name);
       } else {
-        logError(`${col.name}: ${errorMessage(e)}`);
+        throw e;
       }
     }
   }
@@ -312,7 +322,7 @@ async function createAttributes() {
     log(`  ${col.name}:`);
     for (const attr of col.attributes) {
       try {
-        await createAttributeForCollection(col.id, attr);
+        await createAttributeForCollection(collectionId(col.id), attr);
         logSuccess(`  ${attr.key} (${attr.type})`);
       } catch (e) {
         if (errorCode(e) === 409) {
@@ -354,7 +364,7 @@ async function waitForCollectionAttributes(collectionId: string): Promise<boolea
 async function waitForAllAttributes() {
   log("\n⏳ Waiting for attributes to process...");
   for (const col of COLLECTIONS) {
-    const ready = await waitForCollectionAttributes(col.id);
+    const ready = await waitForCollectionAttributes(collectionId(col.id));
     if (ready) {
       logSuccess(`${col.name} attributes ready`);
     } else {
@@ -373,8 +383,8 @@ async function createRelationships() {
     try {
       await databases.createRelationshipAttribute({
         databaseId: DATABASE_ID!,
-        collectionId: rel.from,
-        relatedCollectionId: rel.to,
+        collectionId: collectionId(rel.from),
+        relatedCollectionId: collectionId(rel.to),
         type: mapRelType(rel.type),
         twoWay: rel.twoWay,
         key: rel.key,
@@ -402,7 +412,7 @@ async function createIndexes() {
     try {
       await databases.createIndex({
         databaseId: DATABASE_ID!,
-        collectionId: idx.collection,
+        collectionId: collectionId(idx.collection),
         key: idx.key,
         type: mapIndexType(idx.type),
         attributes: idx.attributes,
@@ -432,7 +442,7 @@ async function seedDefaultData() {
       // Check if role already exists by listing and filtering
       const existing = await databases.listDocuments(
         DATABASE_ID!,
-        "roles"
+        collectionId("roles")
       );
       const exists = existing.documents.some(
         (doc) => (doc as { name?: string }).name === role.name
@@ -444,7 +454,7 @@ async function seedDefaultData() {
 
       await databases.createDocument(
         DATABASE_ID!,
-        "roles",
+        collectionId("roles"),
         ID.unique(),
         role
       );
@@ -470,9 +480,21 @@ async function ensureBuckets() {
   const storage = new Storage(client);
 
   const buckets = [
-    { id: "avatars", name: "Avatars", maxFileSize: 5 * 1024 * 1024 },
-    { id: "documents", name: "Documents", maxFileSize: 50 * 1024 * 1024 },
-    { id: "receipts", name: "Receipts", maxFileSize: 10 * 1024 * 1024 },
+    {
+      id: process.env.NEXT_PUBLIC_AMS_AVATARS_BUCKET_ID || "avatars",
+      name: "Avatars",
+      maxFileSize: 5 * 1024 * 1024,
+    },
+    {
+      id: process.env.NEXT_PUBLIC_AMS_DOCUMENTS_BUCKET_ID || "documents",
+      name: "Documents",
+      maxFileSize: 50 * 1024 * 1024,
+    },
+    {
+      id: process.env.NEXT_PUBLIC_AMS_RECEIPTS_BUCKET_ID || "receipts",
+      name: "Receipts",
+      maxFileSize: 10 * 1024 * 1024,
+    },
   ];
 
   for (const bucket of buckets) {
@@ -510,7 +532,7 @@ async function main() {
   log(`Endpoint:  ${ENDPOINT}`);
   log(`Project:   ${PROJECT_ID}`);
   log(`Database:  ${DATABASE_ID}`);
-  log(`Mode:      ${IS_RESET ? "RESET (clean rebuild)" : "Create missing only"}`);
+  log(`Mode:      ${IS_RESET ? "RESET (clean rebuild)" : "Provision and enforce collection permissions"}`);
   log(`Collections: ${COLLECTIONS.length}`);
   log(`Relationships: ${RELATIONSHIPS.length}`);
   log(`Indexes: ${INDEXES.length}`);

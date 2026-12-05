@@ -46,30 +46,10 @@ export async function signUp(formData: FormData): Promise<AuthResult> {
   try {
     const { account } = await createAdminClient()
 
-    const user = await account.create(ID.unique(), email, password, name)
+    await account.create(ID.unique(), email, password, name)
     const sessionAccount = new Account(await createBasicClient())
     const session = await sessionAccount.createEmailPasswordSession(email, password)
     await setSessionCookie(session.secret)
-
-    // Assign default "member" role to new user
-    try {
-      const { databases } = await createAdminClient()
-
-      // Find the "member" role
-      const roles = await databases.listDocuments(DB, C.roles, [
-        Query.equal("name", "member"),
-        Query.limit(1),
-      ])
-
-      if (roles.documents.length > 0) {
-        await databases.createDocument(DB, C.userRoles, ID.unique(), {
-          userId: user.$id,
-          role: roles.documents[0].$id,
-        })
-      }
-    } catch (roleError) {
-      console.error("Failed to assign default role:", roleError)
-    }
 
     return { success: true }
   } catch (error: unknown) {

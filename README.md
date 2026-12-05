@@ -30,7 +30,7 @@ proxy.ts              Next.js middleware (session-cookie routing)
 ```
 
 - **No API routes.** All reads and writes go through server actions in `lib/appwrite/data-actions.ts` and `auth-actions.ts`.
-- **Authorization** is centralized in `lib/auth/guards.ts`. `requireStaff()` denies portal accounts and the `client` role; `createStaffClient()` combines the guard with the admin API key so a missed guard fails closed.
+- **Authorization** is centralized in `lib/auth/guards.ts`. Staff must hold an assigned `member`, `admin`, or `super_admin` role. Only admins can retain staff access when linked to a portal client. New signups receive no staff role.
 - **Validation** happens server-side with the shared Zod schemas via `assertInput` / `assertUpdate` (`lib/validations/validate.ts`). Never trust action arguments, even if a form validated them.
 - **The database schema** is defined once in `lib/appwrite/schema.ts` (collections, relationships, indexes, seed roles) and provisioned by `scripts/setup-database.ts`.
 
@@ -42,6 +42,13 @@ cp .env.example .env.local   # then fill in your Appwrite credentials
 npm run setup-db            # create collections, attributes, indexes, roles
 npm run dev
 ```
+
+### Staff access and database rollout
+
+- In the Appwrite Console, assign the first administrator a `user_roles` document with their Appwrite user ID and a relationship to the seeded `admin` or `super_admin` role. Assign roles to existing staff who previously relied on access without a role.
+- Review existing `member` assignments before rollout. Older versions automatically assigned this role at signup, so retain it only for verified staff.
+- Run `npm run setup-db` to provision missing resources and reapply server-only permissions on existing application collections. The server API key must retain access to those collections.
+- Invoice and payment writes require an Appwrite deployment with DocumentsDB transaction support.
 
 ### Environment variables
 
@@ -64,7 +71,7 @@ npm run dev                        # start the dev server
 npm run build                      # production build
 npm run lint                       # eslint
 npm run test                       # node:test suites in tests/
-npm run setup-db                   # create missing Appwrite resources
+npm run setup-db                   # provision resources and enforce collection permissions
 npm run setup-db:reset             # drop and recreate everything (destructive)
 npm run migrate:activity-projects  # migrate activities.projectId attribute
 npm run backfill:activity-projects # backfill activities.projectId from targets
@@ -83,7 +90,7 @@ npm run backfill:activity-projects # backfill activities.projectId from targets
   | Documents | `document_links.document → documents` | `document_links.entityId` |
   | Catalog | `deliverables.service → services` | |
   | System | | `activities.targetId`, `activities.projectId` |
-- **Aggregates:** Appwrite has no server-side aggregate queries, so dashboard totals are computed in memory by paging through collections (`listAllDocuments` in `data-actions.ts`, capped at 5000 docs). If the dataset outgrows this, move to maintained counters or a dedicated analytics store.
+- **Aggregates:** Appwrite has no server-side aggregate queries, so dashboard totals are computed in memory by paging through collections with cursor pagination in `data-actions.ts`. If the dataset outgrows this, move to maintained counters or a dedicated analytics store.
 - **Polling:** SWR polls every 30s by default. Appwrite Realtime is a possible replacement once collection permissions are set up for client-side subscriptions; set `NEXT_PUBLIC_SWR_REFRESH_INTERVAL=0` when that lands.
 
 ## Testing

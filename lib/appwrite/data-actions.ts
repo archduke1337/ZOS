@@ -35,7 +35,7 @@ import type {
 } from "./types"
 import type { Document as AMSDocument } from "./types"
 import { createStaffClient, requireStaff, requireUser } from "@/lib/auth/guards"
-import { isNotFoundError, toActionError } from "@/lib/errors"
+import { AppError, isNotFoundError, toActionError } from "@/lib/errors"
 import {
   assertInput,
   assertUpdate,
@@ -117,32 +117,45 @@ function buildQueries(params?: ListParams): string[] {
   return q
 }
 
-/**
- * Page through a collection for aggregates.
- *
- * Appwrite has no server-side aggregate queries, so totals are computed in
- * memory. Paging avoids silently truncating at a single page limit; the cap
- * keeps a runaway collection from exhausting function memory.
- */
-const AGGREGATE_PAGE_SIZE = 100
-const AGGREGATE_MAX_DOCS = 5000
+const COLLECTION_PAGE_SIZE = 100
+
+type StaffDatabases = Awaited<ReturnType<typeof createStaffClient>>["databases"]
 
 async function listAllDocuments<T>(
-  databases: Awaited<ReturnType<typeof createStaffClient>>["databases"],
+  databases: StaffDatabases,
   collectionId: string,
   queries: string[] = [],
+  transactionId?: string,
 ): Promise<T[]> {
   const documents: T[] = []
-  for (let offset = 0; offset < AGGREGATE_MAX_DOCS; offset += AGGREGATE_PAGE_SIZE) {
-    const res = await databases.listDocuments(DB, collectionId, [
-      ...queries,
-      Query.limit(AGGREGATE_PAGE_SIZE),
-      Query.offset(offset),
-    ])
-    documents.push(...(res.documents as unknown as T[]))
-    if (res.documents.length < AGGREGATE_PAGE_SIZE) break
-  }
+  let cursor: string | undefined
+  do {
+    const page = await databases.listDocuments({
+      databaseId: DB,
+      collectionId,
+      queries: [...queries, Query.limit(COLLECTION_PAGE_SIZE), ...(cursor ? [Query.cursorAfter(cursor)] : [])],
+      transactionId,
+      total: false,
+    })
+    documents.push(...(page.documents as unknown as T[]))
+    cursor = page.documents.length === COLLECTION_PAGE_SIZE ? page.documents.at(-1)?.$id : undefined
+  } while (cursor)
   return documents
+}
+
+async function withTransaction<T>(databases: StaffDatabases, operation: (id: string) => Promise<T>): Promise<T> {
+  let transactionId: string | undefined
+  try {
+    transactionId = (await databases.createTransaction()).$id
+    const result = await operation(transactionId)
+    await databases.updateTransaction({ transactionId, commit: true })
+    return result
+  } catch (error) {
+    if (transactionId) {
+      await databases.updateTransaction({ transactionId, rollback: true }).catch(() => undefined)
+    }
+    throw toActionError(error)
+  }
 }
 
 // ============================================================================
@@ -274,6 +287,9 @@ export async function getUserRoleByUserId(userId: string): Promise<UserRole | nu
 export async function getClients(params?: ListParams): Promise<Client[]> {
   try {
     const { databases } = await createStaffClient()
+    if (!params) return await listAllDocuments<Client>(databases, C.clients, [
+      Query.orderDesc("$createdAt"), Query.orderDesc("$id"),
+    ])
     const q = buildQueries(params)
     if (!q.some((x) => x.includes("orderDesc") || x.includes("orderAsc"))) {
       q.push(Query.orderDesc("$createdAt"))
@@ -395,6 +411,9 @@ export async function removeClientUser(id: string) {
 export async function getProjects(params?: ListParams): Promise<Project[]> {
   try {
     const { databases } = await createStaffClient()
+    if (!params) return await listAllDocuments<Project>(databases, C.projects, [
+      Query.orderDesc("$createdAt"), Query.orderDesc("$id"),
+    ])
     const q = buildQueries(params)
     if (!q.some((x) => x.includes("orderDesc") || x.includes("orderAsc"))) {
       q.push(Query.orderDesc("$createdAt"))
@@ -654,6 +673,9 @@ export async function removeTeamMember(id: string) {
 export async function getTasks(params?: ListParams): Promise<Task[]> {
   try {
     const { databases } = await createStaffClient()
+    if (!params) return await listAllDocuments<Task>(databases, C.tasks, [
+      Query.orderDesc("$createdAt"), Query.orderDesc("$id"),
+    ])
     const q = buildQueries(params)
     if (!q.some((x) => x.includes("orderDesc") || x.includes("orderAsc"))) {
       q.push(Query.orderDesc("$createdAt"))
@@ -1028,6 +1050,9 @@ export async function deleteInstallment(id: string) {
 export async function getExpenses(params?: ListParams): Promise<Expense[]> {
   try {
     const { databases } = await createStaffClient()
+    if (!params) return await listAllDocuments<Expense>(databases, C.expenses, [
+      Query.orderDesc("$createdAt"), Query.orderDesc("$id"),
+    ])
     const q = buildQueries(params)
     if (!q.some((x) => x.includes("orderDesc") || x.includes("orderAsc"))) {
       q.push(Query.orderDesc("$createdAt"))
@@ -1111,6 +1136,9 @@ export async function deleteExpense(id: string) {
 export async function getQuotations(params?: ListParams): Promise<Quotation[]> {
   try {
     const { databases } = await createStaffClient()
+    if (!params) return await listAllDocuments<Quotation>(databases, C.quotations, [
+      Query.orderDesc("$createdAt"), Query.orderDesc("$id"),
+    ])
     const q = buildQueries(params)
     if (!q.some((x) => x.includes("orderDesc") || x.includes("orderAsc"))) {
       q.push(Query.orderDesc("$createdAt"))
@@ -1261,6 +1289,9 @@ export async function deleteQuotationItem(id: string) {
 export async function getInvoices(params?: ListParams): Promise<Invoice[]> {
   try {
     const { databases } = await createStaffClient()
+    if (!params) return await listAllDocuments<Invoice>(databases, C.invoices, [
+      Query.orderDesc("$createdAt"), Query.orderDesc("$id"),
+    ])
     const q = buildQueries(params)
     if (!q.some((x) => x.includes("orderDesc") || x.includes("orderAsc"))) {
       q.push(Query.orderDesc("$createdAt"))
@@ -1332,36 +1363,39 @@ export async function createInvoice(data: {
   const taxAmount = subtotal * ((data.taxRate || 0) / 100)
   const total = subtotal + taxAmount - (data.discount || 0)
 
-  const doc = await databases.createDocument(DB, C.invoices, ID.unique(), {
-    client: data.clientId,
-    projectId: data.projectId || null,
-    quotationId: data.quotationId || null,
-    installmentId: data.installmentId || null,
-    invoiceNumber: data.invoiceNumber,
-    status: "draft",
-    subtotal,
-    taxRate: data.taxRate || 0,
-    taxAmount,
-    discount: data.discount || 0,
-    total,
-    issueDate: data.issueDate,
-    dueDate: data.dueDate,
-    notes: data.notes || null,
-    upiId: data.upiId || null,
-    createdBy: user.$id,
-  })
+  const doc = await withTransaction(databases, async (transactionId) => {
+    const invoice = await databases.createDocument(DB, C.invoices, ID.unique(), {
+      client: data.clientId,
+      projectId: data.projectId || null,
+      quotationId: data.quotationId || null,
+      installmentId: data.installmentId || null,
+      invoiceNumber: data.invoiceNumber,
+      status: "draft",
+      subtotal,
+      taxRate: data.taxRate || 0,
+      taxAmount,
+      discount: data.discount || 0,
+      total,
+      issueDate: data.issueDate,
+      dueDate: data.dueDate,
+      notes: data.notes || null,
+      upiId: data.upiId || null,
+      createdBy: user.$id,
+    }, undefined, transactionId)
 
-  for (let i = 0; i < data.items.length; i++) {
-    const item = data.items[i]
-    await databases.createDocument(DB, C.invoiceItems, ID.unique(), {
-      invoice: doc.$id,
-      description: item.description,
-      quantity: item.quantity,
-      unitPrice: item.unitPrice,
-      amount: item.quantity * item.unitPrice,
-      sortOrder: i,
-    })
-  }
+    for (let i = 0; i < data.items.length; i++) {
+      const item = data.items[i]
+      await databases.createDocument(DB, C.invoiceItems, ID.unique(), {
+        invoice: invoice.$id,
+        description: item.description,
+        quantity: item.quantity,
+        unitPrice: item.unitPrice,
+        amount: item.quantity * item.unitPrice,
+        sortOrder: i,
+      }, undefined, transactionId)
+    }
+    return invoice
+  })
 
   await logActivity("created", data.invoiceNumber, "invoice", `₹${total.toLocaleString()} invoice created`, doc.$id)
   revalidatePath("/invoices")
@@ -1466,27 +1500,19 @@ export async function recordPayment(data: {
   assertInput(paymentSchema, data)
   const { databases } = await createStaffClient()
 
-  const doc = await databases.createDocument(DB, C.invoicePayments, ID.unique(), {
-    invoice: data.invoiceId,
-    amount: data.amount,
-    paymentDate: data.paymentDate,
-    paymentMethod: data.paymentMethod,
-    reference: data.reference || null,
-    notes: data.notes || null,
+  const doc = await withTransaction(databases, async (transactionId) => {
+    const invoice = await stageInvoiceForPayment(databases, data.invoiceId, transactionId)
+    const payment = await databases.createDocument(DB, C.invoicePayments, ID.unique(), {
+      invoice: data.invoiceId,
+      amount: data.amount,
+      paymentDate: data.paymentDate,
+      paymentMethod: data.paymentMethod,
+      reference: data.reference || null,
+      notes: data.notes || null,
+    }, undefined, transactionId)
+    await syncInvoicePaymentStatus(databases, invoice, transactionId)
+    return payment
   })
-
-  // Auto-update invoice status based on total paid
-  const invoice = await databases.getDocument(DB, C.invoices, data.invoiceId)
-  const payments = await databases.listDocuments(DB, C.invoicePayments, [
-    Query.equal("invoice", data.invoiceId),
-  ])
-  const totalPaid = (payments.documents as unknown as InvoicePayment[]).reduce((sum, p) => sum + p.amount, 0)
-
-  if (totalPaid >= invoice.total) {
-    await databases.updateDocument(DB, C.invoices, data.invoiceId, { status: "paid" })
-  } else if (totalPaid > 0) {
-    await databases.updateDocument(DB, C.invoices, data.invoiceId, { status: "partially_paid" })
-  }
 
   await logActivity("created", `₹${data.amount.toLocaleString()}`, "invoice", "Payment recorded", data.invoiceId)
   revalidatePath("/invoices")
@@ -1494,11 +1520,43 @@ export async function recordPayment(data: {
   return doc as unknown as InvoicePayment
 }
 
+async function stageInvoiceForPayment(databases: StaffDatabases, invoiceId: string, transactionId: string) {
+  // Stage the shared invoice before reading payments so competing commits conflict.
+  const invoice = await databases.updateDocument(DB, C.invoices, invoiceId, {}, undefined, transactionId)
+  return invoice as unknown as Invoice
+}
+
+async function syncInvoicePaymentStatus(databases: StaffDatabases, invoice: Invoice, transactionId: string) {
+  const payments = await listAllDocuments<InvoicePayment>(
+    databases, C.invoicePayments, [Query.equal("invoice", invoice.$id), Query.orderAsc("$id")], transactionId,
+  )
+  const paid = payments.reduce((total, payment) => total + Math.round(payment.amount * 100), 0)
+  let status = invoice.status
+  if (status !== "cancelled") {
+    if (paid > 0) {
+      status = paid >= Math.round(invoice.total * 100) ? "paid" : "partially_paid"
+    } else if (status === "paid" || status === "partially_paid") {
+      status = invoice.dueDate.slice(0, 10) < new Date().toISOString().slice(0, 10) ? "overdue" : "sent"
+    }
+  }
+  if (status !== invoice.status) {
+    await databases.updateDocument(DB, C.invoices, invoice.$id, { status }, undefined, transactionId)
+  }
+}
+
 export async function deletePayment(id: string) {
-  await requireStaff()
   const { databases } = await createStaffClient()
-  await databases.deleteDocument(DB, C.invoicePayments, id)
+  assertInput(paymentSchema.shape.invoiceId, id)
+  await withTransaction(databases, async (transactionId) => {
+    const payment = await databases.getDocument(DB, C.invoicePayments, id, undefined, transactionId)
+    const invoiceId = relationId(payment.invoice)
+    if (!invoiceId) throw new AppError("invalid", "Payment has no linked invoice.")
+    const invoice = await stageInvoiceForPayment(databases, invoiceId, transactionId)
+    await databases.deleteDocument(DB, C.invoicePayments, id, transactionId)
+    await syncInvoicePaymentStatus(databases, invoice, transactionId)
+  })
   revalidatePath("/invoices")
+  revalidatePath("/dashboard")
 }
 
 // ============================================================================

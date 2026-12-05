@@ -13,19 +13,14 @@ import { AppError } from "@/lib/errors"
  * session cookie alone is not authorization: portal accounts are ordinary
  * Appwrite users, so a signed-in client user must never reach agency data.
  *
- * Current identity model (until roles are managed in the UI):
- * - A `client_users` link marks an account as a portal account.
- * - Portal accounts are denied staff access unless they hold an admin role.
- * - `client` role is always denied.
- * - Accounts with no role are treated as staff (backward compatible), because
- *   sign-up role assignment is best-effort and there is no admin bootstrap.
- *   Public sign-up is gated separately (see lib/auth/signup-policy.ts).
+ * Staff access requires an assigned staff role. Only admins may also have a portal link.
  */
 
 const DB = appwriteConfig.databaseId
 const C = appwriteConfig.collections
 
 const ADMIN_ROLES = new Set(["super_admin", "admin"])
+const STAFF_ROLES = new Set([...ADMIN_ROLES, "member"])
 
 type SessionUser = NonNullable<Awaited<ReturnType<typeof getLoggedInUser>>>
 
@@ -84,14 +79,11 @@ const getStaffContext = cache(async (): Promise<StaffContext> => {
     throw new AppError("unavailable", "Unable to verify your access. Please try again.")
   }
 
-  if (roleName === "client") {
+  if (!roleName || !STAFF_ROLES.has(roleName)) {
     throw new AppError("forbidden", "This account does not have staff access.")
   }
 
-  // Portal accounts receive the default `member` role on sign-up, so a staff
-  // role alone is not proof of staff access: only admin roles override a
-  // client_users link.
-  if (portalLinked && (!roleName || !ADMIN_ROLES.has(roleName))) {
+  if (portalLinked && !ADMIN_ROLES.has(roleName)) {
     throw new AppError("forbidden", "This account does not have staff access.")
   }
 
