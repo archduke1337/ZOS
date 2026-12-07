@@ -5,7 +5,9 @@ import { ID, Query } from "node-appwrite"
 import { revalidatePath } from "next/cache"
 import { z } from "zod"
 import { appwriteConfig } from "@/lib/appwrite/config"
-import { createAdminClient } from "@/lib/appwrite/server"
+import { createAdminClient, siteOrigin } from "@/lib/appwrite/server"
+import { sendEmail } from "@/lib/email/resend"
+import { inviteEmail } from "@/lib/email/templates"
 import { requireAdmin, requireUser } from "@/lib/auth/guards"
 import { toActionError } from "@/lib/errors"
 import { workspaceDatabaseId } from "./current"
@@ -20,7 +22,7 @@ const input = z.object({
 })
 
 export async function createWorkspaceInvite(data: unknown) {
-  await requireAdmin()
+  const { user } = await requireAdmin()
   const parsed = input.safeParse(data)
   if (!parsed.success) return { error: "Enter an email address and choose the access to grant." }
   const { email, kind, targetId } = parsed.data
@@ -35,7 +37,19 @@ export async function createWorkspaceInvite(data: unknown) {
       expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
     } })
     revalidatePath("/team")
-    return { path: `/invite?token=${token}` }
+
+    // Email delivery is optional: without a provider the link is returned so the
+    // admin can hand it over, which is how every invitation worked before.
+    const path = `/invite?token=${token}`
+    const message = inviteEmail({
+      link: `${await siteOrigin()}${path}`,
+      kind,
+      invitedBy: user.name || user.email,
+      workspace: process.env.ZOS_WORKSPACE_NAME || "your workspace",
+      clientName: kind === "client" ? target.name : undefined,
+    })
+    const delivery = await sendEmail({ to: email, subject: message.subject, html: message.html, text: message.text, replyTo: user.email })
+    return { path, emailed: delivery.sent, emailError: delivery.sent ? undefined : delivery.reason }
   } catch (error) {
     throw toActionError(error, "create workspace invitation")
   }

@@ -87,8 +87,22 @@ sign-up screen says so instead of collecting details that would be rejected.
 | `SIGNUP_MODE` | no | `invite` (default), `open`, or `closed` |
 | `SIGNUP_INVITE_CODE` | invite mode | Required invite code for self-serve sign-up |
 | `NEXT_PUBLIC_SWR_REFRESH_INTERVAL` | no | Polling interval in ms (default `30000`, `0` disables). Search-only consumers never poll |
+| `RESEND_API_KEY` | no | Sends workspace invitations through [Resend](https://resend.com). Without it, invitations still work: the link is displayed for you to deliver by hand |
+| `EMAIL_FROM` | with the key | Verified sender, e.g. `ZOS <no-reply@yourdomain.com>` |
+| `ZOS_WORKSPACE_NAME` | no | Agency name used in invitation emails (defaults to "your workspace") |
 
 Collection and bucket IDs default to their schema names; every one can be overridden with `NEXT_PUBLIC_AMS_*_COLLECTION_ID` / `NEXT_PUBLIC_AMS_*_BUCKET_ID` (see `lib/appwrite/config.ts`).
+
+### Email
+
+Invitations are the only message the app sends itself, through Resend when
+`RESEND_API_KEY` and `EMAIL_FROM` are set. The send is best-effort: if the provider
+is down or unconfigured the invitation is still created and the admin is shown the
+link, so nothing is lost.
+
+Password recovery links are sent by Appwrite, not by the app, so they need the
+project's SMTP settings filled in (Console → Settings → SMTP). Resend works there
+too: host `smtp.resend.com`, port `465`, user `resend`, password = the API key.
 
 ## Scripts
 

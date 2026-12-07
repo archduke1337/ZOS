@@ -14,13 +14,15 @@ export function WorkspaceInvitations({ staffRole, clients, invitations }: {
   clients: Option[]
   invitations: Invitation[]
 }) {
-  const [result, create, pending] = useActionState(async (_: { link?: string; error?: string }, form: FormData): Promise<{ link?: string; error?: string }> => {
+  type State = { link?: string; error?: string; sentTo?: string; emailError?: string }
+  const [result, create, pending] = useActionState(async (_: State, form: FormData): Promise<State> => {
     const [kind, targetId] = String(form.get("access")).split(":")
+    const email = String(form.get("email"))
     try {
-      const result = await createWorkspaceInvite({ email: form.get("email"), kind, targetId })
-      return result.path
-        ? { link: new URL(result.path, window.location.origin).href }
-        : { error: result.error }
+      const created = await createWorkspaceInvite({ email, kind, targetId })
+      if (!created.path) return { error: created.error }
+      const link = new URL(created.path, window.location.origin).href
+      return created.emailed ? { link, sentTo: email } : { link, emailError: created.emailError }
     } catch {
       return { error: "Couldn't create the invitation. Check your access and try again." }
     }
@@ -38,7 +40,9 @@ export function WorkspaceInvitations({ staffRole, clients, invitations }: {
         <Button type="submit" disabled={pending}>{pending ? "Creating…" : "Create invitation"}</Button>
       </form>
       {result.error && <p role="alert">{result.error}</p>}
-      {result.link && <label className="block space-y-2">Copy this link and send it to your invitee
+      {result.sentTo && <p role="status">Invitation emailed to {result.sentTo}.</p>}
+      {result.emailError && <p className="text-muted-foreground">Not emailed ({result.emailError}) — send this link yourself.</p>}
+      {result.link && <label className="block space-y-2">{result.sentTo ? "Invitation link" : "Copy this link and send it to your invitee"}
         <Input readOnly value={result.link} onFocus={event => event.currentTarget.select()} />
       </label>}
       {invitations.length > 0 && <ul aria-label="Pending invitations" className="divide-y">
