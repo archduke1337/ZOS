@@ -1,6 +1,5 @@
 "use server"
 
-import { plainAppwriteData } from "./plain-data"
 import { logActionEvent } from "@/lib/action-events"
 import { ID, Query } from "node-appwrite"
 import {
@@ -19,7 +18,6 @@ import { appwriteConfig } from "./config"
 import { findInvitation } from "@/lib/workspaces/invite-store"
 import { getSignupMode, verifySignupAllowed } from "@/lib/auth/signup-policy"
 import { loginSchema, nameSchema, signupSchema, emailSchema, passwordSchema } from "@/lib/validations"
-import type { Role, UserRole } from "./types"
 
 export interface AuthResult {
   success: boolean
@@ -123,53 +121,6 @@ export async function signOut(): Promise<void> {
 // CURRENT USER (with role)
 // ============================================================================
 
-export async function getCurrentUser(): Promise<{
-  id: string
-  email: string
-  name: string
-  role: Role | null
-} | null> {
-  const user = await getLoggedInUser()
-  if (!user) return null
-
-  try {
-    const { databases } = await createAdminClient()
-
-    // Fetch user role
-    const userRoles = await databases.listRows({ databaseId: await workspaceDatabaseId(), tableId: C.userRoles, queries: [
-      Query.equal("userId", user.$id),
-      Query.limit(1),
-    ] })
-
-    let role: Role | null = null
-    if (userRoles.rows.length > 0) {
-      const ur = userRoles.rows[0] as unknown as UserRole
-      if (typeof ur.role === "object" && ur.role !== null) {
-        role = ur.role as unknown as Role
-      } else {
-        try {
-          role = (await databases.getRow({ databaseId: await workspaceDatabaseId(), tableId: C.roles, rowId: ur.role })) as unknown as Role
-        } catch {
-          // Role document may not exist
-        }
-      }
-    }
-
-    return {
-      id: user.$id,
-      email: user.email,
-      name: user.name,
-      role: plainAppwriteData(role),
-    }
-  } catch {
-    return {
-      id: user.$id,
-      email: user.email,
-      name: user.name,
-      role: null,
-    }
-  }
-}
 
 /** Wrapper used by AuthProvider – returns raw Appwrite user for client-side context */
 export async function getCurrentUserAction(): Promise<{

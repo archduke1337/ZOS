@@ -25,9 +25,9 @@ import type {
   Client,
   ClientUser,
   Project,
+  Role,
+  UserRole,
   Milestone,
-  Team,
-  TeamMember,
   Task,
   TaskDependency,
   TaskComment,
@@ -41,8 +41,6 @@ import type {
   InvoiceItem,
   InvoicePayment,
   Activity,
-  Role,
-  UserRole,
   Service,
   Deliverable,
   CaseStudy,
@@ -95,29 +93,8 @@ const C = appwriteConfig.collections
 
 
 /** Get the role record for the current user */
-export async function getUserRole(userId: string): Promise<Role | null> {  try {
-    const { databases } = await createStaffClient()
-    const userRoles = await databases.listRows({ databaseId: await workspaceDatabaseId(), tableId: C.userRoles, queries: [
-      Query.equal("userId", userId),
-      Query.limit(1),
-    ] })
-    if (userRoles.rows.length === 0) return null
-    const ur = userRoles.rows[0] as unknown as UserRole
-    if (typeof ur.role === "object" && ur.role !== null) return ur.role as unknown as Role
-    const role = await databases.getRow({ databaseId: await workspaceDatabaseId(), tableId: C.roles, rowId: ur.role })
-    return plainAppwriteData(role as unknown as Role)
-  } catch (error) {
-    if (isNotFoundError(error)) return null
-    throw toActionError(error)
-  }
-}
 
 /** Check if user has one of the allowed roles */
-export async function checkRole(userId: string, allowed: string[]): Promise<boolean> {
-  const role = await getUserRole(userId)
-  if (!role) return false
-  return allowed.includes(role.name)
-}
 
 /** Standard pagination params */
 interface ListParams {
@@ -455,19 +432,6 @@ export async function getWorkspaceAccessDirectory() {
   }
 }
 
-export async function getUserRoleByUserId(userId: string): Promise<UserRole | null> {
-  try {
-    const { databases } = await createStaffClient()
-    const res = await databases.listRows({ databaseId: await workspaceDatabaseId(), tableId: C.userRoles, queries: [
-      Query.equal("userId", userId),
-      Query.limit(1),
-    ] })
-    return res.rows.length > 0 ? plainAppwriteData(res.rows[0] as unknown as UserRole) : null
-  } catch (error) {
-    if (isNotFoundError(error)) return null
-    throw toActionError(error)
-  }
-}
 
 // ============================================================================
 // CLIENTS
@@ -490,16 +454,6 @@ export async function getClients(params?: ListParams): Promise<Client[]> {
   }
 }
 
-export async function getClient(id: string): Promise<Client | null> {
-  try {
-    assertInput(idSchema, id)
-    const { databases } = await createStaffClient()
-    return plainAppwriteData((await databases.getRow({ databaseId: await workspaceDatabaseId(), tableId: C.clients, rowId: id })) as unknown as Client)
-  } catch (error) {
-    if (isNotFoundError(error)) return null
-    throw toActionError(error)
-  }
-}
 
 export async function createClient(data: {
   name: string
@@ -564,17 +518,6 @@ export async function deleteClient(id: string) {
 
 // ── Client Users ────────────────────────────────────────────────────────
 
-export async function getClientUsers(clientId: string): Promise<ClientUser[]> {
-  try {
-    const { databases } = await createStaffClient()
-    return await listAllDocuments<ClientUser>(databases, C.clientUsers, [
-      Query.equal("client", clientId),
-      Query.orderAsc("$id"),
-    ])
-  } catch (error) {
-    throw toActionError(error)
-  }
-}
 
 export async function addClientUser(clientId: string, userId: string, role: string = "contact") {
   return mutate("add client user", async () => {
@@ -635,17 +578,6 @@ export async function getProjects(params?: ListParams): Promise<Project[]> {
   }
 }
 
-export async function getProject(id: string): Promise<Project | null> {
-  try {
-    assertInput(idSchema, id)
-    const { databases } = await createStaffClient()
-    const project = await databases.getRow({ databaseId: await workspaceDatabaseId(), tableId: C.projects, rowId: id })
-    return normalizeProject(project as unknown as Project)
-  } catch (error) {
-    if (isNotFoundError(error)) return null
-    throw toActionError(error)
-  }
-}
 
 export async function createProject(data: {
   name: string
@@ -792,17 +724,6 @@ export async function deleteMilestone(id: string) {
 // TEAMS & TEAM MEMBERS
 // ============================================================================
 
-export async function getTeams(projectId: string): Promise<Team[]> {
-  try {
-    const { databases } = await createStaffClient()
-    return await listAllDocuments<Team>(databases, C.teams, [
-      Query.equal("project", projectId),
-      Query.orderAsc("$id"),
-    ])
-  } catch (error) {
-    throw toActionError(error)
-  }
-}
 
 export async function deleteTeam(id: string) {
   return mutate("delete team", async () => {
@@ -819,17 +740,6 @@ export async function deleteTeam(id: string) {
 
 // ── Team Members ───────────────────────────────────────────────────────
 
-export async function getAllTeamMembers(): Promise<TeamMember[]> {
-  try {
-    const { databases } = await createStaffClient()
-    const rows = await listAllDocuments<TeamMember>(databases, C.teamMembers, [
-      Query.orderAsc("userName"), Query.orderAsc("$id"),
-    ])
-    return rows.map(member => ({ ...member, team: relationId(member.team) ?? "" }))
-  } catch (error) {
-    throw toActionError(error)
-  }
-}
 
 // ============================================================================
 // TASKS
@@ -866,16 +776,6 @@ export async function getTasksByProject(projectId: string): Promise<Task[]> {
   }
 }
 
-export async function getTask(id: string): Promise<Task | null> {
-  try {
-    assertInput(idSchema, id)
-    const { databases } = await createStaffClient()
-    return plainAppwriteData((await databases.getRow({ databaseId: await workspaceDatabaseId(), tableId: C.tasks, rowId: id })) as unknown as Task)
-  } catch (error) {
-    if (isNotFoundError(error)) return null
-    throw toActionError(error)
-  }
-}
 
 export async function createTask(data: {
   projectId: string
@@ -1324,19 +1224,6 @@ export async function createExpense(data: {
   })
 }
 
-export async function updateExpense(id: string, data: Record<string, unknown>) {
-  return mutate("update expense", async () => {
-    await requireStaff()
-    assertInput(idSchema, id)
-    const update = assertUpdate(expenseSchema, data)
-    const { databases } = await createStaffClient()
-    const doc = await databases.updateRow({ databaseId: await workspaceDatabaseId(), tableId: C.expenses, rowId: id, data: update })
-    await logActivity("updated", `₹${Number(doc.amount).toLocaleString()}`, "expense", "Expense updated", id, doc.projectId)
-    revalidatePath("/expenses")
-    revalidatePath("/projects")
-    return plainAppwriteData(doc as unknown as Expense)
-  })
-}
 
 export async function deleteExpense(id: string) {
   return mutate("delete expense", async () => {
@@ -1571,31 +1458,7 @@ export async function getInvoice(id: string): Promise<Invoice | null> {
   }
 }
 
-export async function getInvoicesByProject(projectId: string): Promise<Invoice[]> {
-  try {
-    const { databases } = await createStaffClient()
-    return await listAllDocuments<Invoice>(databases, C.invoices, [
-      Query.equal("projectId", projectId),
-      Query.orderDesc("$createdAt"),
-      Query.orderDesc("$id"),
-    ])
-  } catch (error) {
-    throw toActionError(error)
-  }
-}
 
-export async function getInvoicesByClient(clientId: string): Promise<Invoice[]> {
-  try {
-    const { databases } = await createStaffClient()
-    return await listAllDocuments<Invoice>(databases, C.invoices, [
-      Query.equal("client", clientId),
-      Query.orderDesc("$createdAt"),
-      Query.orderDesc("$id"),
-    ])
-  } catch (error) {
-    throw toActionError(error)
-  }
-}
 
 export async function createInvoice(data: {
   clientId: string
@@ -1800,18 +1663,6 @@ export async function getWorkspacePayments() {
   }
 }
 
-export async function getInvoicePayments(invoiceId: string): Promise<InvoicePayment[]> {
-  try {
-    const { databases } = await createStaffClient()
-    return await listAllDocuments<InvoicePayment>(databases, C.invoicePayments, [
-      Query.equal("invoice", invoiceId),
-      Query.orderDesc("paymentDate"),
-      Query.orderDesc("$id"),
-    ])
-  } catch (error) {
-    throw toActionError(error)
-  }
-}
 
 export async function recordPayment(data: {
   invoiceId: string
