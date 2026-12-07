@@ -1,0 +1,17 @@
+{
+  "mcp": {
+    "servers": {
+      "heroui-react": {
+        "type": "local",
+        "command": [
+          "npx",
+          "@heroui/react-mcp@latest"
+        ]
+      },
+      "appwrite": {
+        "type": "remote",
+        "url": "https://mcp.appwrite.io/"
+      }
+    }
+  }
+}

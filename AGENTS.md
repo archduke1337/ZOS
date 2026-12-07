@@ -17,7 +17,7 @@ Instructions for coding agents working in this repository.
 - Routes in `app/` stay thin: a server component that renders one client component from `components/<module>/`.
 - All data access goes through server actions in `lib/appwrite/data-actions.ts` / `auth-actions.ts`. Do not add API routes or fetch Appwrite directly from client components.
 - Every staff-facing action must resolve access through `lib/auth/guards.ts` (`requireStaff()` or `createStaffClient()`). Portal-facing actions use `requireUser()` plus explicit client scoping (`getMyClient()`).
-- Validate every action argument with the shared Zod schemas using `assertInput` (full payload) or `assertUpdate` (partial update, skips null/unknown keys) from `lib/validations/validate.ts`. Add a schema to `lib/validations/` if one is missing.
+- Validate every action argument with the shared Zod schemas using `assertInput` (full payload) or `assertUpdate` (partial update, skips `undefined`/unknown keys, retains explicit `null` clears) from `lib/validations/validate.ts`. Add a schema to `lib/validations/` if one is missing.
 - Throw `AppError` from `lib/errors.ts` for expected failures; let `toActionError` normalize unexpected Appwrite errors.
 - `lib/appwrite/schema.ts` is the single source of truth for the Appwrite database. If you change it, `npm run setup-db` must be able to apply the change, and existing data migrations belong in `scripts/`.
 

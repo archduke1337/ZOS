@@ -11,11 +11,12 @@ import {
   getLoggedInUser,
 } from "./server"
 import { redirect } from "next/navigation"
+import { revalidatePath } from "next/cache"
 import { currentSlot, workspaceDatabaseId } from "@/lib/workspaces/current"
 import { appwriteConfig } from "./config"
 import { findInvitation } from "@/lib/workspaces/invite-store"
 import { getSignupMode, verifySignupAllowed } from "@/lib/auth/signup-policy"
-import { loginSchema, signupSchema } from "@/lib/validations"
+import { loginSchema, nameSchema, signupSchema } from "@/lib/validations"
 import type { Role, UserRole } from "./types"
 
 export interface AuthResult {
@@ -187,7 +188,11 @@ export async function getCurrentUserAction(): Promise<{
 // ============================================================================
 
 export async function updateProfile(formData: FormData): Promise<AuthResult> {
-  const name = formData.get("name") as string
+  const parsed = nameSchema.safeParse(formData.get("name"))
+  if (!parsed.success) {
+    return { success: false, error: parsed.error.issues[0]?.message ?? "Invalid name" }
+  }
+  const name = parsed.data
 
   try {
     const user = await getLoggedInUser()
@@ -198,6 +203,32 @@ export async function updateProfile(formData: FormData): Promise<AuthResult> {
     const { account } = await createSessionClient()
     await account.updateName({ name })
 
+    try {
+      const { databases } = await createAdminClient()
+      const databaseId = await workspaceDatabaseId()
+      let cursor: string | undefined
+      do {
+        const memberships = await databases.listRows({
+          databaseId,
+          tableId: C.teamMembers,
+          queries: [
+            Query.equal("userId", user.$id),
+            Query.limit(100),
+            ...(cursor ? [Query.cursorAfter(cursor)] : []),
+          ],
+        })
+        for (const membership of memberships.rows) {
+          await databases.updateRow({ databaseId, tableId: C.teamMembers, rowId: membership.$id, data: { userName: name } })
+        }
+        cursor = memberships.rows.length === 100 ? memberships.rows.at(-1)?.$id : undefined
+      } while (cursor)
+    } catch (syncError: unknown) {
+      console.error("[auth] team profile sync failed", syncError)
+      return { success: false, error: "Name updated, but team profile synchronization failed. Please try again." }
+    }
+
+    revalidatePath("/profile")
+    revalidatePath("/team")
     return { success: true }
   } catch (error: unknown) {
     console.error("[auth] profile update failed", error)

@@ -8,6 +8,7 @@ import { useTeam } from "@/hooks/use-data"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { z } from "zod"
+import { nameSchema } from "@/lib/validations"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -20,7 +21,7 @@ import { updateProfile, updatePassword } from "@/lib/appwrite/auth-actions"
 import { User, Mail, Lock, Loader2, CheckCircle2, Users } from "lucide-react"
 
 const profileSchema = z.object({
-  name: z.string().min(2, "Name must be at least 2 characters"),
+  name: nameSchema,
 })
 
 const passwordSchema = z
@@ -126,26 +127,6 @@ export function ProfilePage() {
         .toUpperCase()
     : "U"
 
-  /* Show loading state if user data isn't available yet
-  if (!user || loading) {
-    return (
-      <div className="flex flex-col gap-6">
-        <div>
-          <PageHeading title="Profile" description="Account details and password settings." />
-        </div>
-        <Card>
-          <CardContent className="p-8 text-center">
-            <Loader2 className="h-8 w-8 animate-spin mx-auto text-muted-foreground" />
-            <p className="text-muted-foreground mt-4">Loading your profile...</p>
-          </CardContent>
-        </Card>
-      </div>
-    )
-  }
- */
-
-
-
   return (
     <div className="flex flex-col gap-6 p-6">
       <div>
@@ -219,7 +200,7 @@ export function ProfilePage() {
                   )}
                 </div>
               </div>
-              <CardDescription>Update your personal information - changes sync automatically to your team profile</CardDescription>
+              <CardDescription>Update your personal information. Your name is synchronized with project team memberships.</CardDescription>
             </CardHeader>
             <CardContent>
               <form onSubmit={profileForm.handleSubmit(onProfileSubmit)} className="space-y-4">
