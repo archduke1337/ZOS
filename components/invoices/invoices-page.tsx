@@ -25,9 +25,10 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { Textarea } from "@/components/ui/textarea"
 import { TableSkeleton } from "@/components/dashboard/loading-skeleton"
 import { useInvoices, useClients, useProjects, useWorkspacePayments } from "@/hooks/use-data"
-import { createInvoice, updateInvoice, deleteInvoice, recordPayment } from "@/lib/appwrite/data-actions"
+import { createInvoice, updateInvoice, deleteInvoice, recordPayment, getInvoice, getInvoiceItems } from "@/lib/appwrite/data-actions"
 import { useToast } from "@/hooks/use-toast"
 import { formatCurrency } from "@/lib/finance/money"
+import { LineItemsEditor as DocumentLineItemsEditor, type LineItem as DocumentLineItem } from "@/components/finance/line-items-editor"
 import type { Invoice, Client, Project } from "@/lib/appwrite/types"
 import {
   Plus, MoreHorizontal, Send, Trash2, FileText,
@@ -191,6 +192,22 @@ export function InvoicesPage() {
   const [selectedClient, setSelectedClient] = useState<string>("all")
   const [addInvoiceOpen, setAddInvoiceOpen] = useState(false)
   const [viewInvoice, setViewInvoice] = useState<Invoice | null>(null)
+  const [invoiceLines, setInvoiceLines] = useState<DocumentLineItem[]>([])
+
+  const toLines = (items: { $id: string; description: string; quantity: number; unitPrice: number; amount?: number }[]) =>
+    items.map(item => ({ $id: item.$id, description: item.description, quantity: item.quantity, unitPrice: item.unitPrice, amount: item.amount }))
+
+  const openInvoice = (invoice: Invoice) => {
+    setViewInvoice(invoice)
+    setInvoiceLines([])
+    startTransition(async () => {
+      try {
+        setInvoiceLines(toLines(await getInvoiceItems(invoice.$id)))
+      } catch {
+        setInvoiceLines([])
+      }
+    })
+  }
   const [paymentDialogInvoice, setPaymentDialogInvoice] = useState<Invoice | null>(null)
   const [isPending, startTransition] = useTransition()
 
@@ -573,7 +590,7 @@ export function InvoicesPage() {
                             <Button variant="ghost" size="icon" aria-label="Invoice actions"><MoreHorizontal className="h-4 w-4" aria-hidden="true" /></Button>
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="end">
-                            <DropdownMenuItem onClick={() => setViewInvoice(inv)}>
+                            <DropdownMenuItem onClick={() => openInvoice(inv)}>
                               <Eye className="h-4 w-4 mr-2" /> View
                             </DropdownMenuItem>
                             {inv.status === "draft" && (
@@ -642,6 +659,23 @@ export function InvoicesPage() {
                   <p className="font-medium">{new Date(viewInvoice.dueDate).toLocaleDateString()}</p>
                 </div>
               </div>
+
+              {viewInvoice.status !== "cancelled" && viewInvoice.status !== "paid" && (
+                <DocumentLineItemsEditor
+                  kind="invoice"
+                  documentId={viewInvoice.$id}
+                  items={invoiceLines}
+                  onChanged={async () => {
+                    const [items, fresh] = await Promise.all([
+                      getInvoiceItems(viewInvoice.$id),
+                      getInvoice(viewInvoice.$id),
+                    ])
+                    setInvoiceLines(toLines(items))
+                    setViewInvoice(fresh)
+                    mutate()
+                  }}
+                />
+              )}
 
               <div className="border rounded-lg p-3 space-y-2">
                 <div className="flex justify-between text-sm">

@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Input } from "@/components/ui/input"
+import { Textarea } from "@/components/ui/textarea"
 import { Label } from "@/components/ui/label"
 import {
   Select,
@@ -29,7 +30,8 @@ import {
 } from "@/components/ui/dialog"
 import { KanbanSkeleton } from "@/components/dashboard/loading-skeleton"
 import { useTasks, useWorkspaceStaff, useProjects } from "@/hooks/use-data"
-import { createTask, updateTask, deleteTask } from "@/lib/appwrite/data-actions"
+import { createTask, updateTask, deleteTask, getTaskComments, addTaskComment, deleteTaskComment } from "@/lib/appwrite/data-actions"
+import type { TaskComment } from "@/lib/appwrite/types"
 import type { Task } from "@/lib/appwrite/types"
 import { useToast } from "@/hooks/use-toast"
 import { taskSchema } from "@/lib/validations/task"
@@ -101,6 +103,9 @@ export function TasksPage() {
 
   // View & Edit Task States
   const [viewingTask, setViewingTask] = useState<Task | null>(null)
+  const [comments, setComments] = useState<TaskComment[]>([])
+  const [commentText, setCommentText] = useState("")
+  const [commentsLoading, setCommentsLoading] = useState(false)
   const [viewModalOpen, setViewModalOpen] = useState(false)
   const [editingTask, setEditingTask] = useState<Task | null>(null)
   const [editModalOpen, setEditModalOpen] = useState(false)
@@ -237,9 +242,51 @@ export function TasksPage() {
     return new Date(dueDate) < new Date()
   }
 
+  const openComments = (taskId: string) => {
+    setCommentsLoading(true)
+    startTransition(async () => {
+      try {
+        setComments(await getTaskComments(taskId))
+      } catch {
+        setComments([])
+      } finally {
+        setCommentsLoading(false)
+      }
+    })
+  }
+
   const handleViewTask = (task: Task) => {
     setViewingTask(task)
     setViewModalOpen(true)
+    setCommentText("")
+    setComments([])
+    openComments(task.$id)
+  }
+
+  const submitComment = () => {
+    const content = commentText.trim()
+    if (!content || !viewingTask) return
+    startTransition(async () => {
+      try {
+        await addTaskComment(viewingTask.$id, content)
+        setCommentText("")
+        openComments(viewingTask.$id)
+      } catch {
+        toast({ title: "Could not add the comment", variant: "destructive" })
+      }
+    })
+  }
+
+  const removeComment = (commentId: string) => {
+    if (!viewingTask) return
+    startTransition(async () => {
+      try {
+        await deleteTaskComment(commentId)
+        openComments(viewingTask.$id)
+      } catch {
+        toast({ title: "Could not delete the comment", variant: "destructive" })
+      }
+    })
   }
 
   const handleEditTask = (task: Task) => {
@@ -718,6 +765,52 @@ export function TasksPage() {
                       <p className="mt-1 font-medium">{viewingTask.estimatedHours}h</p>
                     </div>
                   )}
+                </div>
+
+                <div className="border-t pt-4">
+                  <Label className="text-sm text-muted-foreground">
+                    Comments {comments.length > 0 && <span className="ml-1">({comments.length})</span>}
+                  </Label>
+                  {commentsLoading ? (
+                    <p className="mt-2 text-sm text-muted-foreground">Loading comments…</p>
+                  ) : comments.length === 0 ? (
+                    <p className="mt-2 text-sm text-muted-foreground">No comments yet. Start the thread below.</p>
+                  ) : (
+                    <ul className="mt-2 divide-y">
+                      {comments.map(comment => (
+                        <li key={comment.$id} className="flex items-start gap-2 py-2">
+                          <div className="min-w-0 flex-1">
+                            <p className="text-xs text-muted-foreground">
+                              {comment.userName || "Someone"} · {new Date(comment.$createdAt).toLocaleString()}
+                            </p>
+                            <p className="mt-0.5 whitespace-pre-wrap break-words text-sm">{comment.content}</p>
+                          </div>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            aria-label={`Delete comment by ${comment.userName || "someone"}`}
+                            disabled={isPending}
+                            onClick={() => removeComment(comment.$id)}
+                          >
+                            <Trash2 className="h-3 w-3" />
+                          </Button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  <div className="mt-3 flex items-end gap-2">
+                    <Textarea
+                      value={commentText}
+                      onChange={event => setCommentText(event.target.value)}
+                      placeholder="Add a comment…"
+                      rows={2}
+                      aria-label="New comment"
+                      className="flex-1"
+                    />
+                    <Button onClick={submitComment} disabled={isPending || !commentText.trim()}>
+                      {isPending ? "Saving…" : "Comment"}
+                    </Button>
+                  </div>
                 </div>
 
                 <div className="grid grid-cols-2 gap-4 text-sm text-muted-foreground border-t pt-4">

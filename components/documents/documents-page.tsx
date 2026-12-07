@@ -13,6 +13,8 @@ import {
 } from "@/components/ui/dialog"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
+import { DocumentLinkDialog } from "./document-link-dialog"
+import { Link2 } from "lucide-react"
 import { TableSkeleton } from "@/components/dashboard/loading-skeleton"
 import { deleteDocument, getDocuments, uploadDocument } from "@/lib/appwrite/data-actions"
 import { getDocumentDownloadUrl } from "@/lib/appwrite/storage-actions"
@@ -46,6 +48,7 @@ export function DocumentsPage() {
 
   const [uploadOpen, setUploadOpen] = useState(false)
   const [selection, setSelection] = useState<{ file: File; uploadId: string } | null>(null)
+  const [linkTarget, setLinkTarget] = useState<{ $id: string; name: string } | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<AMSDocument | null>(null)
   const selectedFile = selection?.file
   const uploadIssue = selectedFile ? documentUploadError(selectedFile) : null
@@ -205,6 +208,7 @@ export function DocumentsPage() {
                         <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" aria-label={`Actions for ${doc.name}`}><MoreHorizontal className="h-4 w-4" /></Button></DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
                           <DropdownMenuItem onClick={() => handleDownload(doc)}><Download className="h-4 w-4 mr-2" />Download</DropdownMenuItem>
+                          <DropdownMenuItem onClick={() => setLinkTarget(doc)}><Link2 className="h-4 w-4 mr-2" />Attach to…</DropdownMenuItem>
                           <DropdownMenuItem className="text-destructive" onClick={() => setDeleteTarget(doc)}><Trash2 className="h-4 w-4 mr-2" />Delete</DropdownMenuItem>
                         </DropdownMenuContent>
                       </DropdownMenu>
@@ -230,6 +234,8 @@ export function DocumentsPage() {
           </DialogContent>
         )}
       </Dialog>
+
+      <DocumentLinkDialog doc={linkTarget} onClose={() => setLinkTarget(null)} />
     </div>
   )
 }

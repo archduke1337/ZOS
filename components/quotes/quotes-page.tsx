@@ -28,7 +28,8 @@ import {
 } from "@/components/ui/dialog"
 import { KanbanSkeleton } from "@/components/dashboard/loading-skeleton"
 import { useQuotations, useClients, useProjects } from "@/hooks/use-data"
-import { createQuotation, updateQuotation, deleteQuotation } from "@/lib/appwrite/data-actions"
+import { createQuotation, updateQuotation, deleteQuotation, getQuotation, getQuotationItems } from "@/lib/appwrite/data-actions"
+import { LineItemsEditor as DocumentLineItemsEditor, type LineItem as DocumentLineItem } from "@/components/finance/line-items-editor"
 import type { Quotation } from "@/lib/appwrite/types"
 import { useToast } from "@/hooks/use-toast"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
@@ -60,6 +61,13 @@ interface LineItem {
   unitPrice: number
 }
 
+function generateQuotationNumber() {
+  const prefix = "QTN"
+  const date = new Date().toISOString().slice(2, 10).replace(/-/g, "")
+  const rand = Math.random().toString(36).substring(2, 6).toUpperCase()
+  return `${prefix}-${date}-${rand}`
+}
+
 export function QuotesPage() {
   const { quotations, isLoading, mutate } = useQuotations()
   const { clients } = useClients()
@@ -68,6 +76,23 @@ export function QuotesPage() {
 
   const [builderOpen, setBuilderOpen] = useState(false)
   const [viewingQuotation, setViewingQuotation] = useState<Quotation | null>(null)
+  const [quotationLines, setQuotationLines] = useState<DocumentLineItem[]>([])
+
+  const toLines = (items: { $id: string; description: string; quantity: number; unitPrice: number; amount?: number }[]) =>
+    items.map(item => ({ $id: item.$id, description: item.description, quantity: item.quantity, unitPrice: item.unitPrice, amount: item.amount }))
+
+  const openQuotation = (quotation: Quotation) => {
+    setViewingQuotation(quotation)
+    setViewModalOpen(true)
+    setQuotationLines([])
+    startTransition(async () => {
+      try {
+        setQuotationLines(toLines(await getQuotationItems(quotation.$id)))
+      } catch {
+        setQuotationLines([])
+      }
+    })
+  }
   const [viewModalOpen, setViewModalOpen] = useState(false)
   const [isPending, startTransition] = useTransition()
 
@@ -112,13 +137,6 @@ export function QuotesPage() {
   const getProjectName = (projectId: string | null) => {
     if (!projectId) return null
     return projects.find((p) => p.$id === projectId)?.name || null
-  }
-
-  const generateQuotationNumber = () => {
-    const prefix = "QTN"
-    const date = new Date().toISOString().slice(2, 10).replace(/-/g, "")
-    const rand = Math.random().toString(36).substring(2, 6).toUpperCase()
-    return `${prefix}-${date}-${rand}`
   }
 
   const resetForm = () => {
@@ -479,7 +497,7 @@ export function QuotesPage() {
                                   </Button>
                                 </DropdownMenuTrigger>
                                 <DropdownMenuContent align="end">
-                                  <DropdownMenuItem onClick={() => { setViewingQuotation(quotation); setViewModalOpen(true) }}>
+                                  <DropdownMenuItem onClick={() => openQuotation(quotation)}>
                                     <Eye className="h-3 w-3 mr-2" />
                                     View Details
                                   </DropdownMenuItem>
@@ -665,6 +683,23 @@ export function QuotesPage() {
                     <Label className="text-sm text-muted-foreground">Notes</Label>
                     <p className="mt-1 text-sm">{viewingQuotation.notes}</p>
                   </div>
+                )}
+
+                {["draft", "sent"].includes(viewingQuotation.status) && (
+                  <DocumentLineItemsEditor
+                    kind="quotation"
+                    documentId={viewingQuotation.$id}
+                    items={quotationLines}
+                    onChanged={async () => {
+                      const [items, fresh] = await Promise.all([
+                        getQuotationItems(viewingQuotation.$id),
+                        getQuotation(viewingQuotation.$id),
+                      ])
+                      setQuotationLines(toLines(items))
+                      setViewingQuotation(fresh)
+                      mutate()
+                    }}
+                  />
                 )}
 
                 <div className="grid grid-cols-2 gap-4 text-sm text-muted-foreground border-t pt-4">
