@@ -18,6 +18,7 @@ import { TableSkeleton } from "@/components/dashboard/loading-skeleton"
 import { useCaseStudies, useProjects } from "@/hooks/use-data"
 import { createCaseStudy, updateCaseStudy, deleteCaseStudy } from "@/lib/appwrite/data-actions"
 import type { CaseStudy } from "@/lib/appwrite/types"
+import { isSafeHttpUrl } from "@/lib/validations/url"
 import { useToast } from "@/hooks/use-toast"
 import { Plus, BookOpen, Trash2, MoreHorizontal, Pencil, ExternalLink, Globe, Eye } from "lucide-react"
 
@@ -113,7 +114,6 @@ export function CaseStudiesPage() {
           industry: form.industry || null,
           liveUrl: form.liveUrl || null,
           status: form.status,
-          publishedAt: form.status === "published" && editingStudy.status !== "published" ? new Date().toISOString() : editingStudy.publishedAt,
         })
         toast({ title: "Case study updated" })
         setEditingStudy(null)
@@ -126,6 +126,7 @@ export function CaseStudiesPage() {
   }
 
   function handleDelete(id: string) {
+    if (!window.confirm("Permanently delete this case study? This cannot be undone.")) return
     startTransition(async () => {
       try {
         await deleteCaseStudy(id)
@@ -167,7 +168,7 @@ export function CaseStudiesPage() {
                 </div>
                 <div><Label>Industry</Label><Input value={form.industry} onChange={e => setForm(f => ({ ...f, industry: e.target.value }))} placeholder="e.g. SaaS, Healthcare" /></div>
               </div>
-              <div><Label>Live URL</Label><Input value={form.liveUrl} onChange={e => setForm(f => ({ ...f, liveUrl: e.target.value }))} placeholder="https://..." /></div>
+              <div><Label>Live URL</Label><Input type="url" value={form.liveUrl} onChange={e => setForm(f => ({ ...f, liveUrl: e.target.value }))} placeholder="https://..." /></div>
             </div>
             <DialogFooter>
               <Button variant="outline" onClick={() => setCreateOpen(false)}>Cancel</Button>
@@ -215,11 +216,11 @@ export function CaseStudiesPage() {
                   <p className="text-sm text-muted-foreground line-clamp-3">{cs.description || "No description"}</p>
                   <div className="text-xs text-muted-foreground">
                     Project: {getProjectName(cs.projectId)}
-                    {cs.publishedAt && ` · Published ${new Date(cs.publishedAt).toLocaleDateString()}`}
+                    {cs.status === "published" && cs.publishedAt && ` · Published ${new Date(cs.publishedAt).toLocaleDateString()}`}
                   </div>
                   <div className="flex items-center gap-2 pt-2">
-                    {cs.liveUrl && (
-                      <Button variant="outline" size="sm" onClick={() => window.open(cs.liveUrl!, "_blank")}>
+                    {cs.liveUrl && isSafeHttpUrl(cs.liveUrl) && (
+                      <Button variant="outline" size="sm" onClick={() => window.open(cs.liveUrl!, "_blank", "noopener,noreferrer")}>
                         <ExternalLink className="h-3 w-3 mr-1" />Live
                       </Button>
                     )}
@@ -227,7 +228,7 @@ export function CaseStudiesPage() {
                       <Eye className="h-3 w-3 mr-1" />View
                     </Button>
                     <DropdownMenu>
-                      <DropdownMenuTrigger asChild><Button variant="ghost" size="icon"><MoreHorizontal className="h-4 w-4" /></Button></DropdownMenuTrigger>
+                      <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" aria-label={`Actions for ${cs.title}`}><MoreHorizontal className="h-4 w-4" aria-hidden="true" /></Button></DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
                         <DropdownMenuItem onClick={() => openEdit(cs)}><Pencil className="h-4 w-4 mr-2" />Edit</DropdownMenuItem>
                         <DropdownMenuItem className="text-destructive" onClick={() => handleDelete(cs.$id)}><Trash2 className="h-4 w-4 mr-2" />Delete</DropdownMenuItem>
@@ -255,8 +256,8 @@ export function CaseStudiesPage() {
             <p className="text-sm">{viewingStudy?.description || "No description"}</p>
             <div className="text-sm text-muted-foreground">
               <p>Project: {getProjectName(viewingStudy?.projectId || null)}</p>
-              {viewingStudy?.liveUrl && <p>URL: <a href={viewingStudy.liveUrl} target="_blank" rel="noopener noreferrer" className="text-primary underline">{viewingStudy.liveUrl}</a></p>}
-              {viewingStudy?.publishedAt && <p>Published: {new Date(viewingStudy.publishedAt).toLocaleDateString()}</p>}
+              {viewingStudy?.liveUrl && isSafeHttpUrl(viewingStudy.liveUrl) && <p>URL: <a href={viewingStudy.liveUrl} target="_blank" rel="noopener noreferrer" className="text-primary underline">{viewingStudy.liveUrl}</a></p>}
+              {viewingStudy?.status === "published" && viewingStudy.publishedAt && <p>Published: {new Date(viewingStudy.publishedAt).toLocaleDateString()}</p>}
               <p>Created: {viewingStudy?.$createdAt ? new Date(viewingStudy.$createdAt).toLocaleDateString() : "—"}</p>
             </div>
           </div>
@@ -286,7 +287,7 @@ export function CaseStudiesPage() {
               <div><Label>Industry</Label><Input value={form.industry} onChange={e => setForm(f => ({ ...f, industry: e.target.value }))} /></div>
             </div>
             <div className="grid grid-cols-2 gap-4">
-              <div><Label>Live URL</Label><Input value={form.liveUrl} onChange={e => setForm(f => ({ ...f, liveUrl: e.target.value }))} /></div>
+              <div><Label>Live URL</Label><Input type="url" value={form.liveUrl} onChange={e => setForm(f => ({ ...f, liveUrl: e.target.value }))} /></div>
               <div>
                 <Label>Status</Label>
                 <Select value={form.status} onValueChange={v => setForm(f => ({ ...f, status: v }))}>

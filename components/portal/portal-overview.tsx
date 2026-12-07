@@ -2,7 +2,7 @@
 
 import { PageHeading } from "@/components/ui/page-heading"
 
-import { usePortalClient, usePortalProjects, usePortalInvoices, usePortalQuotations } from "@/hooks/use-data"
+import { usePortalClient, usePortalProjects, usePortalInvoices, usePortalFinancials, usePortalQuotations } from "@/hooks/use-data"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -14,13 +14,11 @@ export function PortalOverview() {
   const { client, isLoading: cl } = usePortalClient()
   const { projects, isLoading: pl } = usePortalProjects()
   const { invoices, isLoading: il } = usePortalInvoices()
+  const { financials, isLoading: fl } = usePortalFinancials()
   const { quotations, isLoading: ql } = usePortalQuotations()
 
-  const isLoading = cl || pl || il || ql
-
-  const totalInvoiced = invoices.reduce((s, i) => s + i.total, 0)
-  const totalPaid = invoices.filter((i) => i.status === "paid").reduce((s, i) => s + i.total, 0)
-  const outstanding = totalInvoiced - totalPaid
+  const isLoading = cl || pl || il || fl || ql
+  const { totalInvoiced, outstanding } = financials
 
   if (isLoading) {
     return (

@@ -138,6 +138,7 @@ export function ClientsPage() {
   }
 
   const handleDeleteClient = async (id: string) => {
+    if (!window.confirm("Permanently delete this client? Review linked records first. This cannot be undone.")) return
     startTransition(async () => {
       try {
         await deleteClient(id)
@@ -441,8 +442,8 @@ export function ClientsPage() {
                       <td className="py-4 px-4 text-right">
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild>
-                            <Button variant="ghost" size="icon" className="h-8 w-8">
-                              <MoreHorizontal className="h-4 w-4" />
+                            <Button variant="ghost" size="icon" aria-label={`Actions for ${client.name}`} className="h-8 w-8">
+                              <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
                             </Button>
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="end">

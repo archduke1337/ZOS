@@ -114,6 +114,7 @@ export function MilestonesPage() {
   }
 
   function handleDelete(id: string) {
+    if (!window.confirm("Permanently delete this milestone? This cannot be undone.")) return
     startTransition(async () => {
       try {
         await deleteMilestone(id)
@@ -219,7 +220,7 @@ export function MilestonesPage() {
                     <TableCell className="max-w-[200px] truncate text-muted-foreground">{m.description || "—"}</TableCell>
                     <TableCell>
                       <DropdownMenu>
-                        <DropdownMenuTrigger asChild><Button variant="ghost" size="icon"><MoreHorizontal className="h-4 w-4" /></Button></DropdownMenuTrigger>
+                        <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" aria-label="Milestone actions"><MoreHorizontal className="h-4 w-4" aria-hidden="true" /></Button></DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
                           <DropdownMenuItem onClick={() => openEdit(m)}><Pencil className="h-4 w-4 mr-2" />Edit</DropdownMenuItem>
                           <DropdownMenuItem className="text-destructive" onClick={() => handleDelete(m.$id)}><Trash2 className="h-4 w-4 mr-2" />Delete</DropdownMenuItem>

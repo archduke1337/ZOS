@@ -12,7 +12,7 @@ export function ThemeSwitcher() {
 
   if (!mounted) {
     return (
-      <Button variant="ghost" size="icon" disabled>
+      <Button variant="ghost" size="icon" disabled aria-label="Toggle theme">
         <Sun className="h-5 w-5" />
       </Button>
     )
@@ -21,7 +21,7 @@ export function ThemeSwitcher() {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon">
+        <Button variant="ghost" size="icon" aria-label="Toggle theme">
           {theme === "light" ? (
             <Sun className="h-5 w-5" />
           ) : theme === "dark" ? (

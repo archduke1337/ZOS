@@ -206,6 +206,7 @@ export function TasksPage() {
   }
 
   const handleDeleteTask = async (taskId: string) => {
+    if (!window.confirm("Permanently delete this task? This cannot be undone.")) return
     startTransition(async () => {
       try {
         await deleteTask(taskId)

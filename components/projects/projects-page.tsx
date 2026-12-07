@@ -186,6 +186,7 @@ export function ProjectsPage() {
   }
 
   const handleDeleteProject = async (id: string) => {
+    if (!window.confirm("Permanently delete this project? Review linked records before continuing. This cannot be undone.")) return
     startTransition(async () => {
       try {
         await deleteProject(id)
