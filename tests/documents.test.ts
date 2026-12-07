@@ -1,0 +1,34 @@
+import assert from "node:assert/strict"
+import test from "node:test"
+import { calculateDocumentTotals, lineAmount, roundMoney } from "../lib/finance/documents"
+import { AppError } from "../lib/errors"
+
+test("document totals are calculated and rounded to cents", () => {
+  const result = calculateDocumentTotals([
+    { quantity: 1, unitPrice: 0.1 },
+    { quantity: 1, unitPrice: 0.2 },
+  ], 18, 0.03)
+  assert.deepEqual(result, { subtotal: 0.3, taxAmount: 0.05, total: 0.32 })
+  assert.equal(roundMoney(0.1 + 0.2), 0.3)
+  assert.equal(roundMoney(1.005), 1.01)
+  assert.equal(lineAmount(1.5, 2.25), 3.38)
+})
+
+test("document totals apply tax before discount and reject invalid totals", () => {
+  assert.deepEqual(calculateDocumentTotals([{ quantity: 1, unitPrice: 100 }], 18, 10), {
+    subtotal: 100,
+    taxAmount: 18,
+    total: 108,
+  })
+  assert.throws(() => calculateDocumentTotals([{ quantity: 1, unitPrice: 10 }], 0, 11), AppError)
+  assert.throws(() => calculateDocumentTotals([{ quantity: 1, unitPrice: 10 }], 101), AppError)
+  assert.throws(() => calculateDocumentTotals([], 0, 0), AppError)
+})
+
+test("document totals reject negative, nonfinite, and invalid quantities", () => {
+  for (const quantity of [-1, Number.NaN, Number.POSITIVE_INFINITY]) {
+    assert.throws(() => calculateDocumentTotals([{ quantity, unitPrice: 1 }]), AppError)
+  }
+  assert.throws(() => calculateDocumentTotals([{ quantity: 1, unitPrice: -1 }]), AppError)
+  assert.throws(() => calculateDocumentTotals([{ quantity: 1, unitPrice: Number.NaN }]), AppError)
+})
