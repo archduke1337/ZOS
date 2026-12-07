@@ -2,11 +2,11 @@
 
 import { Button } from "@/components/ui/button"
 
-import { useState, useMemo, useCallback } from "react"
+import { useState, useMemo, useCallback, useDeferredValue } from "react"
 import { useRouter } from "next/navigation"
 import { Dialog, DialogContent } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
-import { useClients, useProjects, useTasks, useInvoices, useQuotations } from "@/hooks/use-data"
+import { useClients, useProjects, useTasks, useInvoices, useQuotations, searchOnlyOptions } from "@/hooks/use-data"
 import {
   FolderKanban, Users, CheckSquare, Receipt, FileText, Search,
 } from "lucide-react"
@@ -29,12 +29,15 @@ export function SearchDialog({
 }) {
   const router = useRouter()
   const [query, setQuery] = useState("")
+  // Filtering five collections on every keystroke blocks the input on large
+  // workspaces; defer the filter so typing stays responsive.
+  const deferredQuery = useDeferredValue(query)
 
-  const { clients } = useClients()
-  const { projects } = useProjects()
-  const { tasks } = useTasks()
-  const { invoices } = useInvoices()
-  const { quotations } = useQuotations()
+  const { clients } = useClients(searchOnlyOptions)
+  const { projects } = useProjects(searchOnlyOptions)
+  const { tasks } = useTasks(undefined, searchOnlyOptions)
+  const { invoices } = useInvoices(searchOnlyOptions)
+  const { quotations } = useQuotations(searchOnlyOptions)
 
   const handleOpenChange = useCallback(
     (next: boolean) => {
@@ -45,7 +48,7 @@ export function SearchDialog({
   )
 
   const results: SearchResult[] = useMemo(() => {
-    const q = query.toLowerCase().trim()
+    const q = deferredQuery.toLowerCase().trim()
     if (!q) return []
 
     const items: SearchResult[] = []
@@ -81,7 +84,7 @@ export function SearchDialog({
     }
 
     return items.slice(0, 20)
-  }, [query, clients, projects, tasks, invoices, quotations])
+  }, [deferredQuery, clients, projects, tasks, invoices, quotations])
 
   const navigate = useCallback(
     (href: string) => {

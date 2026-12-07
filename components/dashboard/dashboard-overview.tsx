@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button"
 import { Progress } from "@/components/ui/progress"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { KPICardSkeleton, TableSkeleton } from "./loading-skeleton"
-import { useProjects, useTasks, useTeam, useClients, useExpenses, useInvoices, useQuotations, useAllBudgets, useWorkspacePayments } from "@/hooks/use-data"
+import { useProjects, useTasks, useTeam, useClients, useExpenses, useInvoices, useQuotations, useAllBudgets, useWorkspacePayments, overviewOptions } from "@/hooks/use-data"
 import {
   FolderKanban,
   AlertTriangle,
@@ -44,15 +44,15 @@ import {
 } from "recharts"
 
 export function DashboardOverview() {
-  const { projects, isLoading: projectsLoading, isValidating: projectsValidating, refresh: refreshProjects } = useProjects()
-  const { tasks, isLoading: tasksLoading, isValidating: tasksValidating, refresh: refreshTasks } = useTasks()
-  const { team, isLoading: teamLoading, isValidating: teamValidating } = useTeam()
-  const { clients, isLoading: clientsLoading, isValidating: clientsValidating } = useClients()
-  const { expenses, isLoading: expensesLoading, isValidating: expensesValidating } = useExpenses()
-  const { invoices, isLoading: invoicesLoading, isValidating: invoicesValidating, refresh: refreshInvoices } = useInvoices()
-  const { quotations, isLoading: quotesLoading, isValidating: quotesValidating } = useQuotations()
-  const { budgets } = useAllBudgets()
-  const { payments, isLoading: paymentsLoading, isValidating: paymentsValidating, isError: paymentsError, refresh: refreshPayments } = useWorkspacePayments()
+  const { projects, isLoading: projectsLoading, isValidating: projectsValidating, refresh: refreshProjects } = useProjects(overviewOptions)
+  const { tasks, isLoading: tasksLoading, isValidating: tasksValidating, refresh: refreshTasks } = useTasks(undefined, overviewOptions)
+  const { team, isLoading: teamLoading, isValidating: teamValidating } = useTeam(overviewOptions)
+  const { clients, isLoading: clientsLoading, isValidating: clientsValidating } = useClients(overviewOptions)
+  const { expenses, isLoading: expensesLoading, isValidating: expensesValidating } = useExpenses(undefined, overviewOptions)
+  const { invoices, isLoading: invoicesLoading, isValidating: invoicesValidating, refresh: refreshInvoices } = useInvoices(overviewOptions)
+  const { quotations, isLoading: quotesLoading, isValidating: quotesValidating } = useQuotations(overviewOptions)
+  const { budgets } = useAllBudgets(overviewOptions)
+  const { payments, isLoading: paymentsLoading, isValidating: paymentsValidating, isError: paymentsError, refresh: refreshPayments } = useWorkspacePayments(overviewOptions)
 
   const loading = projectsLoading || tasksLoading || teamLoading || clientsLoading || expensesLoading || invoicesLoading || quotesLoading || paymentsLoading
   const isValidating = projectsValidating || tasksValidating || teamValidating || clientsValidating || expensesValidating || invoicesValidating || quotesValidating || paymentsValidating
@@ -688,8 +688,8 @@ export function DashboardOverview() {
               <div className="flex items-center justify-between">
                 <CardTitle className="text-base">Team Workload</CardTitle>
                 <Button variant="ghost" size="icon" asChild>
-                  <Link href="/team">
-                    <ChevronRight className="h-4 w-4" />
+                  <Link href="/team" aria-label="Open team">
+                    <ChevronRight className="h-4 w-4" aria-hidden="true" />
                   </Link>
                 </Button>
               </div>

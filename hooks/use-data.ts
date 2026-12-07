@@ -16,7 +16,6 @@ import {
   getMilestones,
   getServices,
   getCaseStudies,
-  getDashboardStats,
   getTimeLogs,
   getTimeLogsForRange,
   getBudgets,
@@ -24,6 +23,7 @@ import {
   getMyClient,
   getPortalProjects,
   getPortalInvoices,
+  getPortalFinancials,
   getPortalQuotations,
 } from "@/lib/appwrite/data-actions"
 import type {
@@ -60,6 +60,21 @@ const realtimeOptions = {
   dedupingInterval: 5000,
 }
 
+/**
+ * Search-only consumers must not add another polling timer: they read whatever
+ * the page already has cached and refresh on focus instead. The command palette
+ * uses this so it does not fetch five collections every 30 s on every page.
+ */
+export const searchOnlyOptions = { ...realtimeOptions, refreshInterval: 0 }
+
+/**
+ * The overview aggregates every collection, so it polls far less often than a
+ * single-entity page. `NEXT_PUBLIC_SWR_REFRESH_INTERVAL=0` still disables it.
+ */
+const OVERVIEW_INTERVAL = REFRESH_INTERVAL === 0 ? 0 : Math.max(REFRESH_INTERVAL, 120_000)
+
+export const overviewOptions = { ...realtimeOptions, refreshInterval: OVERVIEW_INTERVAL }
+
 // ── Budgets ─────────────────────────────────────────────────────────────
 
 // ── Time Logs ───────────────────────────────────────────────────────────
@@ -73,33 +88,33 @@ export function useTimeLogsForRange(startDate: string, endDate: string) {
   return { timeLogs: data || [], isLoading, isError: error }
 }
 
-export function useAllBudgets() {
+export function useAllBudgets(options = realtimeOptions) {
   const { data, error, isLoading, mutate } = useSWR<Budget[]>(
     ["budgets", "all"],
     () => getAllBudgets(),
-    realtimeOptions,
+    options,
   )
   return { budgets: data || [], isLoading, isError: error, mutate, refresh: () => mutate() }
 }
 
 // ── Clients ─────────────────────────────────────────────────────────────
 
-export function useClients() {
+export function useClients(options = realtimeOptions) {
   const { data, error, isLoading, mutate, isValidating } = useSWR<Client[]>(
     ["clients"],
     () => getClients(),
-    realtimeOptions,
+    options,
   )
   return { clients: data || [], isLoading, isValidating, isError: error, mutate, refresh: () => mutate() }
 }
 
 // ── Projects ────────────────────────────────────────────────────────────
 
-export function useProjects() {
+export function useProjects(options = realtimeOptions) {
   const { data, error, isLoading, mutate, isValidating } = useSWR<Project[]>(
     ["projects"],
     () => getProjects(),
-    realtimeOptions,
+    options,
   )
   return { projects: data || [], isLoading, isValidating, isError: error, mutate, refresh: () => mutate() }
 }
@@ -117,39 +132,39 @@ export function useMilestones(projectId: string | undefined) {
 
 // ── Tasks ───────────────────────────────────────────────────────────────
 
-export function useTasks(projectId?: string) {
+export function useTasks(projectId?: string, options = realtimeOptions) {
   const { data, error, isLoading, mutate, isValidating } = useSWR<Task[]>(
     ["tasks", projectId || "all"],
     () => projectId ? getTasksByProject(projectId) : getTasks(),
-    realtimeOptions,
+    options,
   )
   return { tasks: data || [], isLoading, isValidating, isError: error, mutate, refresh: () => mutate() }
 }
 
 // ── Team Members ────────────────────────────────────────────────────────
 
-export function useTeamMembers() {
+export function useTeamMembers(options = realtimeOptions) {
   const { data, error, isLoading, mutate, isValidating } = useSWR<TeamMember[]>(
     ["teamMembers"],
     () => getAllTeamMembers(),
-    realtimeOptions,
+    options,
   )
   return { teamMembers: data || [], isLoading, isValidating, isError: error, mutate, refresh: () => mutate() }
 }
 
 // Alias
-export function useTeam() {
-  const { teamMembers, isLoading, isValidating, isError, mutate, refresh } = useTeamMembers()
+export function useTeam(options = realtimeOptions) {
+  const { teamMembers, isLoading, isValidating, isError, mutate, refresh } = useTeamMembers(options)
   return { team: teamMembers, isLoading, isValidating, isError, mutate, refresh }
 }
 
 // ── Quotations ──────────────────────────────────────────────────────────
 
-export function useQuotations() {
+export function useQuotations(options = realtimeOptions) {
   const { data, error, isLoading, mutate, isValidating } = useSWR<Quotation[]>(
     ["quotations"],
     () => getQuotations(),
-    realtimeOptions,
+    options,
   )
   return { quotations: data || [], isLoading, isValidating, isError: error, mutate, refresh: () => mutate() }
 }
@@ -162,22 +177,22 @@ export function useQuotes() {
 
 // ── Expenses ────────────────────────────────────────────────────────────
 
-export function useExpenses(projectId?: string) {
+export function useExpenses(projectId?: string, options = realtimeOptions) {
   const { data, error, isLoading, mutate, isValidating } = useSWR<Expense[]>(
     ["expenses", projectId || "all"],
     () => projectId ? getExpensesByProject(projectId) : getExpenses(),
-    realtimeOptions,
+    options,
   )
   return { expenses: data || [], isLoading, isValidating, isError: error, mutate, refresh: () => mutate() }
 }
 
 // ── Invoices ────────────────────────────────────────────────────────────
 
-export function useInvoices() {
+export function useInvoices(options = realtimeOptions) {
   const { data, error, isLoading, mutate, isValidating } = useSWR<Invoice[]>(
     ["invoices"],
     () => getInvoices(),
-    realtimeOptions,
+    options,
   )
   return { invoices: data || [], isLoading, isValidating, isError: error, mutate, refresh: () => mutate() }
 }
@@ -237,33 +252,6 @@ export function useBudgets(projectId: string | undefined) {
   return { budgets: data || [], isLoading, isError: error, mutate, refresh: () => mutate() }
 }
 
-// ── Dashboard Stats ─────────────────────────────────────────────────────
-
-export function useDashboardStats() {
-  const { data, error, isLoading, isValidating } = useSWR(
-    ["dashboardStats"],
-    () => getDashboardStats(),
-    realtimeOptions,
-  )
-
-  return {
-    stats: data || {
-      totalClients: 0,
-      activeProjects: 0,
-      totalExpenses: 0,
-      totalInvoiced: 0,
-      totalPaid: 0,
-      totalOverdue: 0,
-      projectsByStatus: { draft: 0, active: 0, on_hold: 0, completed: 0, cancelled: 0 },
-      totalQuotations: 0,
-      pendingQuotations: 0,
-    },
-    isLoading,
-    isValidating,
-    isError: error,
-  }
-}
-
 // ── Portal (Client-facing) ──────────────────────────────────────────────
 
 export function usePortalClient() {
@@ -293,6 +281,15 @@ export function usePortalInvoices() {
   return { invoices: data || [], isLoading, isError: error, mutate }
 }
 
+export function usePortalFinancials() {
+  const { data, error, isLoading } = useSWR(
+    ["portalFinancials"],
+    () => getPortalFinancials(),
+    realtimeOptions,
+  )
+  return { financials: data ?? { totalInvoiced: 0, totalPaid: 0, outstanding: 0, overdue: 0 }, isLoading, isError: error }
+}
+
 export function usePortalQuotations() {
   const { data, error, isLoading, mutate } = useSWR(
     ["portalQuotations"],
@@ -305,11 +302,11 @@ export function usePortalQuotations() {
 
 export const workspacePaymentsKey = ["workspacePayments"] as const
 
-export function useWorkspacePayments() {
+export function useWorkspacePayments(options = realtimeOptions) {
   const { data, isLoading, isValidating, error, mutate } = useSWR(
     workspacePaymentsKey,
     getWorkspacePayments,
-    realtimeOptions,
+    options,
   )
   return { payments: data ?? [], isLoading, isValidating, isError: error, refresh: () => mutate() }
 }
