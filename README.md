@@ -44,8 +44,28 @@ proxy.ts              Next.js Proxy (host and session routing)
 npm install
 cp .env.example .env.local   # then fill in your Appwrite credentials
 npm run setup-db            # create collections, attributes, indexes, roles
+npm run create-owner -- --email you@agency.com   # create the first account
 npm run dev
 ```
+
+### First sign-in
+
+Sign-in needs an Appwrite Auth user, and a new account holds no role, so a fresh
+workspace starts with nobody able to reach it. `create-owner` closes that loop:
+it creates the account if it does not exist, grants it `super_admin` in the
+workspace database, and prints the sign-in address and password.
+
+```bash
+npm run create-owner -- --email you@agency.com --name "Your Name"
+```
+
+- The password is generated and printed once. Sign in, then change it from **Profile**.
+- It refuses to add a second owner unless you pass `--force`, so re-running it by mistake changes nothing.
+- Multi-workspace deployments need `--slot <workspace>`; single-workspace deployments read `NEXT_PUBLIC_APPWRITE_DATABASE_ID`.
+- Everyone else joins through **Team → Workspace invitations**, or by an existing administrator promoting their account ID from the **access** screen.
+
+Creating an account yourself does not grant workspace access. With `SIGNUP_MODE=invite` and no `SIGNUP_INVITE_CODE`, self-serve sign-up is refused and the
+sign-up screen says so instead of collecting details that would be rejected.
 
 ### Staff access and database rollout
 

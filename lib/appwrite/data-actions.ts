@@ -97,8 +97,7 @@ const C = appwriteConfig.collections
 
 
 /** Get the role record for the current user */
-export async function getUserRole(userId: string): Promise<Role | null> {
-  try {
+export async function getUserRole(userId: string): Promise<Role | null> {  try {
     const { databases } = await createStaffClient()
     const userRoles = await databases.listRows({ databaseId: await workspaceDatabaseId(), tableId: C.userRoles, queries: [
       Query.equal("userId", userId),
@@ -291,6 +290,32 @@ async function accessRoleName(databases: StaffDatabases, databaseId: string, rel
   if (!roleId) return undefined
   const role = await databases.getRow({ databaseId, tableId: C.roles, rowId: roleId, transactionId })
   return typeof role.name === "string" ? role.name : undefined
+}
+
+/**
+ * Whether this workspace has anyone who can administer it.
+ *
+ * Used by the access screen to explain a fresh deployment instead of telling
+ * the user to contact an administrator who does not exist. Returns `true` on
+ * failure so an unclaimed workspace is never advertised by accident.
+ */
+export async function workspaceHasAdministrator(): Promise<boolean> {
+  try {
+    await requireUser()
+    const { databases } = await createAdminClient()
+    const databaseId = await workspaceDatabaseId()
+    const roles = await databases.listRows({ databaseId, tableId: C.roles, queries: [
+      Query.equal("name", ["super_admin", "admin"]),
+    ] })
+    if (roles.rows.length === 0) return false
+    const links = await databases.listRows({ databaseId, tableId: C.userRoles, queries: [
+      Query.equal("role", roles.rows.map(role => role.$id)),
+      Query.limit(1),
+    ] })
+    return links.rows.length > 0
+  } catch {
+    return true
+  }
 }
 
 export async function assignUserRole(userId: string, roleId: string) {

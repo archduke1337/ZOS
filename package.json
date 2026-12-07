@@ -10,6 +10,7 @@
     "start": "next start",
     "setup-db": "tsx scripts/setup-database.ts",
     "setup-db:reset": "tsx scripts/setup-database.ts --reset",
+    "create-owner": "tsx scripts/create-owner.ts",
     "migrate:activity-projects": "tsx scripts/migrate-activities-project-id.ts",
     "backfill:activity-projects": "tsx scripts/backfill-activity-projects.ts"
   },

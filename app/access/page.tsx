@@ -6,17 +6,32 @@ import { requireUser } from "@/lib/auth/guards"
 import { redirect } from "next/navigation"
 import { workspaceDestination } from "@/lib/auth/guards"
 import { signOut } from "@/lib/appwrite/auth-actions"
+import { workspaceHasAdministrator } from "@/lib/appwrite/data-actions"
 import { Button } from "@/components/ui/button"
 
 export default async function AccessPage() {
   const destination = await workspaceDestination()
   if (destination !== "/access") redirect(destination)
   const user = await requireUser()
+  const hasAdministrator = await workspaceHasAdministrator()
   return (
     <AccountPage><section className="w-full max-w-lg space-y-6">
       <PageHeading title="Workspace access" />
-      <p>Ask your agency administrator for an invitation or share your account ID so they can grant access.</p>
-      <p>Account ID <code className="select-all">{user.$id}</code></p>
+      {hasAdministrator ? (
+        <p>Ask your agency administrator for an invitation, or share your account ID below so they can grant access.</p>
+      ) : (
+        <div className="space-y-3 rounded-lg border border-warning/50 bg-warning/10 p-4 text-sm">
+          <p className="font-medium text-warning">This workspace has no administrator yet.</p>
+          <p className="text-muted-foreground">
+            The first owner is created from a terminal, once, with the deployment&rsquo;s Appwrite key:
+          </p>
+          <code className="block select-all rounded bg-background px-3 py-2 font-mono text-xs">npm run create-owner -- --email {user.email}</code>
+          <p className="text-muted-foreground">
+            That creates (or reuses) the account, grants it full access and prints the sign-in address. Everybody else joins through an invitation from the Team page.
+          </p>
+        </div>
+      )}
+      <p>Your account ID <code className="select-all">{user.$id}</code></p>
       {process.env.ZOS_WORKSPACE_DOMAIN && !(await currentSlot()) && (
         <Button asChild variant="outline"><Link href="/organizations/new">Create an agency workspace</Link></Button>
       )}
