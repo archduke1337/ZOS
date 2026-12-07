@@ -3,6 +3,10 @@
  *
  *   npm run create-owner -- --email owner@agency.com [--name "Owner"] [--slot my-agency] [--force]
  *
+ * The password is read from --password, then OWNER_PASSWORD, otherwise generated
+ * and printed once. Prefer the environment variable: an argument is visible in
+ * the process list and in shell history.
+ *
  * Solves the bootstrap problem: sign-in needs an Appwrite Auth user, and a new
  * account has no role, so nobody can reach the app on a fresh deployment. This
  * creates (or reuses) the account, grants it the super_admin role in the target
@@ -59,14 +63,19 @@ const databaseId = slot
 
 const email = arg("email")?.trim().toLowerCase()
 const name = (arg("name") || "Workspace owner").trim()
-const password = arg("password") || randomBytes(18).toString("base64url")
-const generatedPassword = !arg("password")
+const password = arg("password") || process.env.OWNER_PASSWORD || randomBytes(18).toString("base64url")
+const generatedPassword = !arg("password") && !process.env.OWNER_PASSWORD
 
 async function main() {
   if (!ENDPOINT || !PROJECT_ID) fail("Set NEXT_PUBLIC_APPWRITE_ENDPOINT and NEXT_PUBLIC_APPWRITE_PROJECT in .env.local.")
   if (!API_KEY) fail("Set APPWRITE_API_KEY (or APPWRITE_SETUP_API_KEY) in .env.local.")
   if (!databaseId) fail("Set NEXT_PUBLIC_APPWRITE_DATABASE_ID, or pass --slot <workspace>.")
-  if (!email || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) fail("Pass the owner's address with --email owner@agency.com.")
+  if (!email || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
+    fail(
+      `"${email ?? ""}" is not a complete email address. Pass --email founder@yourdomain.com.\n` +
+      "   Appwrite stores accounts by email, so it needs a domain, not just the mailbox name.",
+    )
+  }
   if (password.length < 8) fail("Appwrite requires passwords of at least 8 characters.")
 
   const client = new Client().setEndpoint(ENDPOINT!).setProject(PROJECT_ID!).setKey(API_KEY)
