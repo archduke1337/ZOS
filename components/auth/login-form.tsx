@@ -33,7 +33,8 @@ function signupHref({ invitation, createOrganization, redirectPath }: { invitati
   return query ? `/signup?${query}` : "/signup"
 }
 
-export function LoginForm({ createOrganization, invitation, signInAvailable, redirectPath }: { createOrganization: boolean; invitation?: string; signInAvailable: boolean; redirectPath?: string }) {
+export function LoginForm({ createOrganization, invitation, signInIssues, redirectPath }: { createOrganization: boolean; invitation?: string; signInIssues: string[]; redirectPath?: string }) {
+  const signInAvailable = signInIssues.length === 0
   const [error, setError] = useState<string | null>(null)
   const {
     register,
@@ -71,7 +72,15 @@ export function LoginForm({ createOrganization, invitation, signInAvailable, red
               <AlertTriangle className="h-5 w-5 text-warning shrink-0 mt-0.5" aria-hidden="true" />
               <div>
                 <p className="font-medium text-warning">Sign-in unavailable</p>
-                <p className="text-muted-foreground mt-1">Contact your workspace administrator to configure sign-in.</p>
+                <p className="text-muted-foreground mt-1">
+                  The server is missing {signInIssues.length === 1 ? "a required setting" : "required settings"}:
+                </p>
+                <ul className="mt-1 list-disc pl-5 font-mono text-xs text-muted-foreground">
+                  {signInIssues.map((issue) => <li key={issue}>{issue}</li>)}
+                </ul>
+                <p className="mt-2 text-muted-foreground">
+                  Add them to <code>.env.local</code> and restart the dev server — Next reads environment files at startup only.
+                </p>
               </div>
             </div>
           </div>
