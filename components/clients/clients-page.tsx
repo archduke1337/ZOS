@@ -17,6 +17,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
+import { createWorkspaceInvite } from "@/lib/workspaces/invite-actions"
 import {
   Dialog,
   DialogContent,
@@ -60,6 +61,35 @@ export function ClientsPage() {
   const [isPending, startTransition] = useTransition()
   const [editingClient, setEditingClient] = useState<Client | null>(null)
   const [editDialogOpen, setEditDialogOpen] = useState(false)
+  const [inviteClient, setInviteClient] = useState<Client | null>(null)
+  const [inviteEmail, setInviteEmail] = useState("")
+  const [inviteResult, setInviteResult] = useState<{ link?: string; sentTo?: string; error?: string } | null>(null)
+  const [invitePending, setInvitePending] = useState(false)
+
+  function openInvite(client: Client) {
+    setInviteClient(client)
+    setInviteEmail(client.email || "")
+    setInviteResult(null)
+  }
+
+  async function sendPortalInvite() {
+    if (!inviteClient) return
+    setInvitePending(true)
+    setInviteResult(null)
+    try {
+      const created = await createWorkspaceInvite({ email: inviteEmail, kind: "client", targetId: inviteClient.$id })
+      if ("error" in created) setInviteResult({ error: created.error })
+      else setInviteResult({
+        link: new URL(created.path, window.location.origin).href,
+        sentTo: created.emailed ? inviteEmail : undefined,
+        error: created.emailed ? undefined : created.emailError,
+      })
+    } catch {
+      setInviteResult({ error: "Couldn't create the invitation. Check your access and try again." })
+    } finally {
+      setInvitePending(false)
+    }
+  }
 
   const filteredClients = clients
     .filter(
@@ -454,6 +484,9 @@ export function ClientsPage() {
                             <DropdownMenuItem onClick={() => { setEditingClient(client); setEditDialogOpen(true) }}>
                               Edit Client
                             </DropdownMenuItem>
+                            <DropdownMenuItem onClick={() => openInvite(client)}>
+                              Invite to portal
+                            </DropdownMenuItem>
                             <DropdownMenuItem className="text-destructive" onClick={() => handleDeleteClient(client.$id)}>
                               Delete
                             </DropdownMenuItem>
@@ -699,6 +732,42 @@ export function ClientsPage() {
               </DialogFooter>
             </form>
           )}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!inviteClient} onOpenChange={open => { if (!open) setInviteClient(null) }}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Invite to the client portal</DialogTitle>
+            <DialogDescription>
+              {inviteClient?.name} will see only their own projects, quotes and invoices. The link works once and expires in seven days.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            <Label htmlFor="portal-invite-email">Email</Label>
+            <Input
+              id="portal-invite-email"
+              type="email"
+              value={inviteEmail}
+              onChange={event => setInviteEmail(event.target.value)}
+              placeholder="contact@client.com"
+              autoComplete="off"
+            />
+            {inviteResult?.error && <p role="alert" className="text-sm text-destructive">{inviteResult.error}</p>}
+            {inviteResult?.sentTo && <p role="status" className="text-sm">Invitation emailed to {inviteResult.sentTo}.</p>}
+            {inviteResult?.link && (
+              <div className="space-y-1">
+                <Label htmlFor="portal-invite-link">{inviteResult.sentTo ? "Invitation link" : "Not emailed — send this link yourself"}</Label>
+                <Input id="portal-invite-link" readOnly value={inviteResult.link} onFocus={event => event.currentTarget.select()} />
+              </div>
+            )}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setInviteClient(null)}>Close</Button>
+            <Button onClick={sendPortalInvite} disabled={invitePending || !inviteEmail}>
+              {invitePending ? "Sending…" : "Send invitation"}
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>

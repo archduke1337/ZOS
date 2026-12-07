@@ -1,10 +1,10 @@
 "use client"
 
-import { useActionState } from "react"
+import { useActionState, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { SelectField } from "@/components/ui/select"
 import { Input } from "@/components/ui/input"
-import { createWorkspaceInvite, revokeWorkspaceInvite } from "@/lib/workspaces/invite-actions"
+import { createWorkspaceInvite, resendWorkspaceInvite, revokeWorkspaceInvite } from "@/lib/workspaces/invite-actions"
 
 type Option = { id: string; name: string }
 type Invitation = { id: string; email: string; kind: string; expiresAt: string }
@@ -20,13 +20,35 @@ export function WorkspaceInvitations({ staffRole, clients, invitations }: {
     const email = String(form.get("email"))
     try {
       const created = await createWorkspaceInvite({ email, kind, targetId })
-      if (!created.path) return { error: created.error }
+      if ("error" in created) return { error: created.error }
       const link = new URL(created.path, window.location.origin).href
       return created.emailed ? { link, sentTo: email } : { link, emailError: created.emailError }
     } catch {
       return { error: "Couldn't create the invitation. Check your access and try again." }
     }
   }, {})
+
+  const [resending, setResending] = useState<string | null>(null)
+  const [resent, setResent] = useState<{ id: string; link?: string; sentTo?: string; error?: string } | null>(null)
+
+  async function resend(id: string, email: string) {
+    setResending(id)
+    setResent(null)
+    try {
+      const result = await resendWorkspaceInvite(id)
+      if ("error" in result) setResent({ id, error: result.error })
+      else setResent({
+        id,
+        link: new URL(result.path, window.location.origin).href,
+        sentTo: result.emailed ? email : undefined,
+        error: result.emailed ? undefined : result.emailError,
+      })
+    } catch {
+      setResent({ id, error: "Couldn't resend the invitation." })
+    } finally {
+      setResending(null)
+    }
+  }
   return (
     <section className="my-8 space-y-4 border-t pt-6">
       <h2 className="text-2xl">Workspace invitations</h2>
@@ -46,9 +68,23 @@ export function WorkspaceInvitations({ staffRole, clients, invitations }: {
         <Input readOnly value={result.link} onFocus={event => event.currentTarget.select()} />
       </label>}
       {invitations.length > 0 && <ul aria-label="Pending invitations" className="divide-y">
-        {invitations.map(invite => <li key={invite.id} className="flex items-center justify-between gap-4 py-3">
-          <span className="break-all">{invite.email} · {invite.kind === "staff" ? "Staff" : "Client portal"} · Expires {invite.expiresAt.slice(0, 10)}</span>
-          <form action={revokeWorkspaceInvite.bind(null, invite.id)}><Button type="submit" variant="outline">Revoke</Button></form>
+        {invitations.map(invite => <li key={invite.id} className="py-3">
+          <div className="flex items-center justify-between gap-4">
+            <span className="break-all">{invite.email} · {invite.kind === "staff" ? "Staff" : "Client portal"} · Expires {invite.expiresAt.slice(0, 10)}</span>
+            <div className="flex shrink-0 gap-2">
+              <Button type="button" variant="ghost" disabled={resending === invite.id} onClick={() => resend(invite.id, invite.email)}>
+                {resending === invite.id ? "Sending…" : "Resend"}
+              </Button>
+              <form action={revokeWorkspaceInvite.bind(null, invite.id)}><Button type="submit" variant="outline">Revoke</Button></form>
+            </div>
+          </div>
+          {resent?.id === invite.id && (
+            <div className="mt-2 space-y-2">
+              {resent.sentTo && <p role="status">Invitation re-sent to {resent.sentTo}. The previous link no longer works.</p>}
+              {resent.error && <p className="text-muted-foreground">Not emailed ({resent.error}) — send this link yourself.</p>}
+              {resent.link && <Input readOnly value={resent.link} onFocus={event => event.currentTarget.select()} aria-label="New invitation link" />}
+            </div>
+          )}
         </li>)}
       </ul>}
     </section>

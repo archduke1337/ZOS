@@ -21,6 +21,65 @@ const input = z.object({
   targetId: z.string().min(1).max(36),
 })
 
+/**
+ * Build the link and try to send it.
+ *
+ * Delivery is optional: without a provider the link comes back so the admin can
+ * hand it over, which is how every invitation worked before.
+ */
+async function deliver(input: {
+  token: string
+  email: string
+  kind: "staff" | "client"
+  clientName: string
+  invitedBy: string
+  replyTo: string
+}) {
+  const path = `/invite?token=${input.token}`
+  const message = inviteEmail({
+    link: `${await siteOrigin()}${path}`,
+    kind: input.kind,
+    invitedBy: input.invitedBy,
+    workspace: process.env.ZOS_WORKSPACE_NAME || "your workspace",
+    clientName: input.kind === "client" ? input.clientName : undefined,
+  })
+  const delivery = await sendEmail({ to: input.email, subject: message.subject, html: message.html, text: message.text, replyTo: input.replyTo })
+  return { path, emailed: delivery.sent, emailError: delivery.sent ? undefined : delivery.reason }
+}
+
+/**
+ * Send a fresh link for an existing invitation.
+ *
+ * Only the digested form is stored, so the original link cannot be recovered:
+ * resending means issuing a new one and extending the window.
+ */
+export async function resendWorkspaceInvite(id: string) {
+  const { user } = await requireAdmin()
+  const parsedId = z.string().min(1).max(36).safeParse(id)
+  if (!parsedId.success) return { error: "That invitation could not be found." }
+  try {
+    const { databases } = await createAdminClient()
+    const databaseId = await workspaceDatabaseId()
+    const invite = await databases.getRow({ databaseId, tableId: inviteTable, rowId: parsedId.data })
+    const kind = invite.kind === "staff" ? "staff" : "client"
+    const target = await databases.getRow({
+      databaseId, tableId: kind === "staff" ? C.roles : C.clients, rowId: String(invite.targetId),
+    })
+    const token = randomBytes(32).toString("hex")
+    await databases.updateRow({ databaseId, tableId: inviteTable, rowId: parsedId.data, data: {
+      tokenHash: hashInvite(token),
+      expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
+    } })
+    revalidatePath("/team")
+    return await deliver({
+      token, email: String(invite.email), kind, clientName: target.name,
+      invitedBy: user.name || user.email, replyTo: user.email,
+    })
+  } catch (error) {
+    throw toActionError(error, "resend workspace invitation")
+  }
+}
+
 export async function createWorkspaceInvite(data: unknown) {
   const { user } = await requireAdmin()
   const parsed = input.safeParse(data)
@@ -38,18 +97,7 @@ export async function createWorkspaceInvite(data: unknown) {
     } })
     revalidatePath("/team")
 
-    // Email delivery is optional: without a provider the link is returned so the
-    // admin can hand it over, which is how every invitation worked before.
-    const path = `/invite?token=${token}`
-    const message = inviteEmail({
-      link: `${await siteOrigin()}${path}`,
-      kind,
-      invitedBy: user.name || user.email,
-      workspace: process.env.ZOS_WORKSPACE_NAME || "your workspace",
-      clientName: kind === "client" ? target.name : undefined,
-    })
-    const delivery = await sendEmail({ to: email, subject: message.subject, html: message.html, text: message.text, replyTo: user.email })
-    return { path, emailed: delivery.sent, emailError: delivery.sent ? undefined : delivery.reason }
+    return await deliver({ token, email, kind, clientName: target.name, invitedBy: user.name || user.email, replyTo: user.email })
   } catch (error) {
     throw toActionError(error, "create workspace invitation")
   }
