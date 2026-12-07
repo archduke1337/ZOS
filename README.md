@@ -32,6 +32,7 @@ proxy.ts              Next.js Proxy (host and session routing)
 
 - **No API routes.** All reads and writes go through server actions in `lib/appwrite/data-actions.ts` and `auth-actions.ts`.
 - **Authorization** is centralized in `lib/auth/guards.ts`. Staff must hold an assigned `member`, `admin`, or `super_admin` role. Only admins can retain staff access when linked to a portal client. New signups receive no staff role.
+- **Money documents** — invoices, quotations, payments, budgets and installments — require `requireFinanceWrite()`, i.e. an administrator. Members keep clients, projects, tasks, time logs, expenses, documents and the catalog. The policy itself is pure and tested in `lib/auth/capabilities.ts`.
 - **Validation** happens server-side with the shared Zod schemas via `assertInput` / `assertUpdate` (`lib/validations/validate.ts`). Never trust action arguments, even if a form validated them.
 - **Invoice and payment invariants** live in `lib/finance/invoice-state.ts` as pure functions (status transitions, overpayment, totals). They are unit-tested; change them there, not inside a transaction callback.
 - **Mutations normalize errors** with `toActionError` (directly, via `withTransaction`, or via the `mutate()` wrapper in `data-actions.ts`). Uncaught Appwrite errors reach the browser as an opaque framework message, so a new mutating action must go through one of those three.

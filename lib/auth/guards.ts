@@ -6,6 +6,7 @@ import { createAdminClient, getLoggedInUser } from "@/lib/appwrite/server"
 import { workspaceDatabaseId } from "@/lib/workspaces/current"
 import { appwriteConfig } from "@/lib/appwrite/config"
 import { AppError } from "@/lib/errors"
+import { canActAsStaff, canManageFinance, isAdminRole } from "@/lib/auth/capabilities"
 
 /**
  * Server-side authorization guards.
@@ -19,9 +20,6 @@ import { AppError } from "@/lib/errors"
 
 
 const C = appwriteConfig.collections
-
-const ADMIN_ROLES = new Set(["super_admin", "admin"])
-const STAFF_ROLES = new Set([...ADMIN_ROLES, "member"])
 
 type SessionUser = NonNullable<Awaited<ReturnType<typeof getLoggedInUser>>>
 
@@ -80,11 +78,7 @@ const getStaffContext = cache(async (): Promise<StaffContext> => {
     throw new AppError("unavailable", "Unable to verify your access. Please try again.")
   }
 
-  if (!roleName || !STAFF_ROLES.has(roleName)) {
-    throw new AppError("forbidden", "This account does not have staff access.")
-  }
-
-  if (portalLinked && !ADMIN_ROLES.has(roleName)) {
+  if (!canActAsStaff({ roleName, portalLinked })) {
     throw new AppError("forbidden", "This account does not have staff access.")
   }
 
@@ -108,14 +102,26 @@ export async function createStaffClient() {
 
 export const isWorkspaceAdmin = cache(async () => {
   const { roleName } = await getStaffContext()
-  return !!roleName && ADMIN_ROLES.has(roleName)
+  return isAdminRole(roleName)
 })
 
 export async function requireAdmin() {
   const { user, roleName } = await getStaffContext()
-  if (!roleName || !ADMIN_ROLES.has(roleName)) throw new AppError("forbidden")
+  if (!roleName || !isAdminRole(roleName)) throw new AppError("forbidden")
   return { user, roleName }
 }
+
+/**
+ * Guard for money documents: invoices, quotations, payments, budgets and
+ * installments. Members keep delivery, time logs and expenses.
+ */
+export const requireFinanceWrite = cache(async () => {
+  const { user, roleName } = await getStaffContext()
+  if (!canManageFinance(roleName)) {
+    throw new AppError("forbidden", "Only workspace administrators can change invoices, quotations, payments and budgets.")
+  }
+  return user
+})
 
 export const workspaceDestination = cache(async () => {
   const user = await getLoggedInUser()

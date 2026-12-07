@@ -51,7 +51,7 @@ import type {
   ActivityTargetType,
 } from "./types"
 import type { Document as AMSDocument } from "./types"
-import { createStaffClient, requireAdmin, requireStaff, requireUser } from "@/lib/auth/guards"
+import { createStaffClient, requireAdmin, requireFinanceWrite, requireStaff, requireUser } from "@/lib/auth/guards"
 import { AppError, isNotFoundError, toActionError } from "@/lib/errors"
 import {
   assertInput,
@@ -1195,7 +1195,7 @@ export async function createBudget(data: {
   notes?: string
 }) {
   return mutate("create budget", async () => {
-  await requireStaff()
+  await requireFinanceWrite()
   assertInput(budgetSchema, data)
   const { databases } = await createStaffClient()
   const doc = await databases.createRow({ databaseId: await workspaceDatabaseId(), tableId: C.budgets, rowId: ID.unique(), data: {
@@ -1212,7 +1212,7 @@ export async function createBudget(data: {
 
 export async function updateBudget(id: string, data: Record<string, unknown>) {
   return mutate("update budget", async () => {
-    await requireStaff()
+    await requireFinanceWrite()
     assertInput(idSchema, id)
     const update = assertUpdate(budgetSchema, data)
     const { databases } = await createStaffClient()
@@ -1227,7 +1227,7 @@ export async function updateBudget(id: string, data: Record<string, unknown>) {
 
 export async function deleteBudget(id: string) {
   return mutate("delete budget", async () => {
-    await requireStaff()
+    await requireFinanceWrite()
     assertInput(idSchema, id)
     const { databases } = await createStaffClient()
     const databaseId = await workspaceDatabaseId()
@@ -1260,7 +1260,7 @@ export async function createInstallment(data: {
   notes?: string
 }) {
   return mutate("create installment", async () => {
-    await requireStaff()
+    await requireFinanceWrite()
     assertInput(installmentSchema, data)
     const { databases } = await createStaffClient()
     const doc = await databases.createRow({ databaseId: await workspaceDatabaseId(), tableId: C.budgetInstallments, rowId: ID.unique(), data: {
@@ -1279,7 +1279,7 @@ export async function createInstallment(data: {
 
 export async function updateInstallment(id: string, data: Record<string, unknown>) {
   return mutate("update installment", async () => {
-    await requireStaff()
+    await requireFinanceWrite()
     assertInput(idSchema, id)
     const update = assertUpdate(installmentUpdateSchema, data)
     const { databases } = await createStaffClient()
@@ -1294,7 +1294,7 @@ export async function updateInstallment(id: string, data: Record<string, unknown
 
 export async function deleteInstallment(id: string) {
   return mutate("delete installment", async () => {
-    await requireStaff()
+    await requireFinanceWrite()
     assertInput(idSchema, id)
     const { databases } = await createStaffClient()
     const installment = await databases.getRow({ databaseId: await workspaceDatabaseId(), tableId: C.budgetInstallments, rowId: id })
@@ -1440,7 +1440,7 @@ export async function createQuotation(data: {
   validUntil?: string
   notes?: string
 }) {
-  const user = await requireStaff()
+  const user = await requireFinanceWrite()
   assertInput(quotationSchema, data)
   const { databases } = await createStaffClient()
   const databaseId = await workspaceDatabaseId()
@@ -1494,7 +1494,7 @@ async function recalculateQuotationTotals(databases: StaffDatabases, id: string,
 }
 
 export async function updateQuotation(id: string, data: Record<string, unknown>) {
-  await requireStaff()
+  await requireFinanceWrite()
   const update = assertUpdate(quotationSchema.omit({ items: true }).extend({ status: quotationStatusSchema }), data)
   const { databases } = await createStaffClient()
   const databaseId = await workspaceDatabaseId()
@@ -1514,7 +1514,7 @@ export async function updateQuotation(id: string, data: Record<string, unknown>)
 
 export async function deleteQuotation(id: string) {
   return mutate("delete quotation", async () => {
-    await requireStaff()
+    await requireFinanceWrite()
     assertInput(idSchema, id)
     const { databases } = await createStaffClient()
     const q = await databases.getRow({ databaseId: await workspaceDatabaseId(), tableId: C.quotations, rowId: id })
@@ -1547,7 +1547,7 @@ export async function addQuotationItem(quotationId: string, data: {
   sortOrder?: number
 }) {
   try {
-    await requireStaff()
+    await requireFinanceWrite()
     assertInput(quotationItemSchema, data)
     if (data.sortOrder !== undefined && (!Number.isInteger(data.sortOrder) || data.sortOrder < 0)) throw new AppError("invalid", "Sort order must be a nonnegative integer.")
     const { databases } = await createStaffClient()
@@ -1573,7 +1573,7 @@ export async function addQuotationItem(quotationId: string, data: {
 }
 
 export async function deleteQuotationItem(id: string) {
-  await requireStaff()
+  await requireFinanceWrite()
   assertInput(idSchema, id)
   const { databases } = await createStaffClient()
   const databaseId = await workspaceDatabaseId()
@@ -1658,7 +1658,7 @@ export async function createInvoice(data: {
   notes?: string
   upiId?: string
 }) {
-  const user = await requireStaff()
+  const user = await requireFinanceWrite()
   assertInput(createInvoiceSchema, data)
   const { databases } = await createStaffClient()
   const databaseId = await workspaceDatabaseId()
@@ -1705,7 +1705,7 @@ export async function createInvoice(data: {
 }
 
 export async function updateInvoice(id: string, data: Record<string, unknown>) {
-  await requireStaff()
+  await requireFinanceWrite()
   assertInput(idSchema, id)
   const update = assertUpdate(updateInvoiceSchema, data)
   const { databases } = await createStaffClient()
@@ -1744,7 +1744,7 @@ export async function updateInvoice(id: string, data: Record<string, unknown>) {
 
 export async function deleteInvoice(id: string) {
   return mutate("delete invoice", async () => {
-    await requireStaff()
+    await requireFinanceWrite()
     assertInput(idSchema, id)
     const { databases } = await createStaffClient()
     const inv = await databases.getRow({ databaseId: await workspaceDatabaseId(), tableId: C.invoices, rowId: id })
@@ -1791,7 +1791,7 @@ export async function addInvoiceItem(invoiceId: string, data: {
   sortOrder?: number
 }) {
   try {
-    await requireStaff()
+    await requireFinanceWrite()
     assertInput(invoiceItemSchema, data)
     assertInput(idSchema, invoiceId)
     if (data.sortOrder !== undefined && (!Number.isInteger(data.sortOrder) || data.sortOrder < 0)) throw new AppError("invalid", "Sort order must be a nonnegative integer.")
@@ -1817,7 +1817,7 @@ export async function addInvoiceItem(invoiceId: string, data: {
 }
 
 export async function deleteInvoiceItem(id: string) {
-  await requireStaff()
+  await requireFinanceWrite()
   assertInput(idSchema, id)
   const { databases } = await createStaffClient()
   const databaseId = await workspaceDatabaseId()
@@ -1869,7 +1869,7 @@ export async function recordPayment(data: {
   notes?: string
 }) {
   return recordAction("record_payment", async () => {
-    await requireStaff()
+    await requireFinanceWrite()
     assertInput(paymentSchema, data)
     const { databases } = await createStaffClient()
 
@@ -1925,6 +1925,7 @@ async function syncInvoicePaymentStatus(databases: StaffDatabases, invoice: Invo
 
 export async function deletePayment(id: string) {
   return recordAction("delete_payment", async () => {
+    await requireFinanceWrite()
     const { databases } = await createStaffClient()
     assertInput(paymentSchema.shape.invoiceId, id)
     let details = "Payment reversed"
