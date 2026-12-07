@@ -44,6 +44,7 @@ import {
 } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
 import { clientSchema } from "@/lib/validations/client"
+import { confirmDelete } from "@/lib/ui/confirm"
 
 export function ClientsPage() {
   const { clients, isLoading, mutate } = useClients()
@@ -138,7 +139,7 @@ export function ClientsPage() {
   }
 
   const handleDeleteClient = async (id: string) => {
-    if (!window.confirm("Permanently delete this client? Review linked records first. This cannot be undone.")) return
+    if (!confirmDelete("this client", "Its linked projects and invoices stay but lose their client.")) return
     startTransition(async () => {
       try {
         await deleteClient(id)

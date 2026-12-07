@@ -21,6 +21,7 @@ import type { CaseStudy } from "@/lib/appwrite/types"
 import { isSafeHttpUrl } from "@/lib/validations/url"
 import { useToast } from "@/hooks/use-toast"
 import { Plus, BookOpen, Trash2, MoreHorizontal, Pencil, ExternalLink, Globe, Eye } from "lucide-react"
+import { confirmDelete } from "@/lib/ui/confirm"
 
 const statusConfig: Record<string, { label: string; variant: "default" | "secondary" | "outline" }> = {
   draft: { label: "Draft", variant: "outline" },
@@ -126,7 +127,7 @@ export function CaseStudiesPage() {
   }
 
   function handleDelete(id: string) {
-    if (!window.confirm("Permanently delete this case study? This cannot be undone.")) return
+    if (!confirmDelete("this case study")) return
     startTransition(async () => {
       try {
         await deleteCaseStudy(id)

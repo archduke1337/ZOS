@@ -54,6 +54,7 @@ import {
   Eye,
   Pencil,
 } from "lucide-react"
+import { confirmDelete } from "@/lib/ui/confirm"
 
 type ProjectStatus = "draft" | "active" | "on_hold" | "completed" | "cancelled"
 
@@ -186,7 +187,7 @@ export function ProjectsPage() {
   }
 
   const handleDeleteProject = async (id: string) => {
-    if (!window.confirm("Permanently delete this project? Review linked records before continuing. This cannot be undone.")) return
+    if (!confirmDelete("this project", "Tasks, invoices and documents that reference it are not removed.")) return
     startTransition(async () => {
       try {
         await deleteProject(id)

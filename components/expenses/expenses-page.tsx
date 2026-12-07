@@ -31,6 +31,7 @@ import {
   Plus, DollarSign, TrendingUp, Wallet, Filter,
   Trash2, Eye, MoreHorizontal, Calendar, FolderKanban,
 } from "lucide-react"
+import { confirmDelete } from "@/lib/ui/confirm"
 
 // ── Constants ─────────────────────────────────────────────────────────────
 
@@ -142,7 +143,7 @@ export function ExpensesPage() {
   }
 
   function handleDelete(id: string) {
-    if (!window.confirm("Permanently delete this expense? This cannot be undone.")) return
+    if (!confirmDelete("this expense")) return
     startTransition(async () => {
       try {
         await deleteExpense(id)

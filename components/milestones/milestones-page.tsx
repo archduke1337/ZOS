@@ -21,6 +21,7 @@ import { createMilestone, updateMilestone, deleteMilestone } from "@/lib/appwrit
 import type { Milestone } from "@/lib/appwrite/types"
 import { useToast } from "@/hooks/use-toast"
 import { Plus, Flag, Trash2, MoreHorizontal, Pencil, CheckCircle2, Clock, AlertCircle } from "lucide-react"
+import { confirmDelete } from "@/lib/ui/confirm"
 
 const statusConfig: Record<string, { label: string; variant: "default" | "secondary" | "destructive" | "outline" }> = {
   pending: { label: "Pending", variant: "outline" },
@@ -114,7 +115,7 @@ export function MilestonesPage() {
   }
 
   function handleDelete(id: string) {
-    if (!window.confirm("Permanently delete this milestone? This cannot be undone.")) return
+    if (!confirmDelete("this milestone", "Its tasks are kept and unlinked.")) return
     startTransition(async () => {
       try {
         await deleteMilestone(id)

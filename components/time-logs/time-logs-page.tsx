@@ -22,6 +22,7 @@ import { logTime, deleteTimeLog } from "@/lib/appwrite/data-actions"
 import { useToast } from "@/hooks/use-toast"
 import { localDateKey, localToday } from "@/lib/dates"
 import { Plus, Clock, Timer, TrendingUp, Trash2, MoreHorizontal, Calendar } from "lucide-react"
+import { confirmDelete } from "@/lib/ui/confirm"
 
 function formatHours(h: number) {
   const totalMinutes = Math.round(h * 60)
@@ -89,7 +90,7 @@ export function TimeLogsPage() {
   }
 
   function handleDelete(id: string) {
-    if (!window.confirm("Permanently delete this time log? This cannot be undone.")) return
+    if (!confirmDelete("this time log")) return
     startTransition(async () => {
       try {
         await deleteTimeLog(id)

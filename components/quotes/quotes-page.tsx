@@ -42,6 +42,7 @@ import {
   Loader2,
   Eye,
 } from "lucide-react"
+import { confirmDelete } from "@/lib/ui/confirm"
 
 type QuotationStatusType = "draft" | "sent" | "accepted" | "rejected" | "expired"
 
@@ -193,7 +194,7 @@ export function QuotesPage() {
   }
 
   const handleDeleteQuotation = async (id: string) => {
-    if (!window.confirm("Permanently delete this quotation and its line items? This cannot be undone.")) return
+    if (!confirmDelete("this quotation", "Its line items are removed too.")) return
     startTransition(async () => {
       try {
         await deleteQuotation(id)

@@ -54,6 +54,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import { confirmDelete } from "@/lib/ui/confirm"
 
 type TaskStatusType = "backlog" | "todo" | "in_progress" | "in_review" | "done" | "cancelled"
 
@@ -206,7 +207,7 @@ export function TasksPage() {
   }
 
   const handleDeleteTask = async (taskId: string) => {
-    if (!window.confirm("Permanently delete this task? This cannot be undone.")) return
+    if (!confirmDelete("this task", "Its time logs and comments are not removed.")) return
     startTransition(async () => {
       try {
         await deleteTask(taskId)

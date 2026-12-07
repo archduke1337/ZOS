@@ -28,6 +28,7 @@ import { useToast } from "@/hooks/use-toast"
 import {
   Plus, Trash2, MoreHorizontal, Pencil, ChevronRight, Calendar, CheckCircle2, Clock,
 } from "lucide-react"
+import { confirmDelete } from "@/lib/ui/confirm"
 
 const installmentStatusConfig: Record<string, { label: string; variant: "default" | "secondary" | "destructive" | "outline" }> = {
   pending: { label: "Pending", variant: "outline" },
@@ -141,7 +142,7 @@ export function BudgetsPage() {
   }
 
   function handleDelete(id: string) {
-    if (!window.confirm("Permanently delete this budget and its installments? This cannot be undone.")) return
+    if (!confirmDelete("this budget", "Its installments are removed too.")) return
     startTransition(async () => {
       try {
         await deleteBudget(id)
@@ -190,7 +191,7 @@ export function BudgetsPage() {
   }
 
   function handleDeleteInstallment(id: string) {
-    if (!window.confirm("Permanently delete this installment? This cannot be undone.")) return
+    if (!confirmDelete("this installment")) return
     startTransition(async () => {
       try {
         await deleteInstallment(id)

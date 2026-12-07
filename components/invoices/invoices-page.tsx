@@ -34,6 +34,7 @@ import {
   Filter, TrendingUp, Clock, CheckCircle2, AlertTriangle, Eye,
   X, CreditCard,
 } from "lucide-react"
+import { confirmDelete } from "@/lib/ui/confirm"
 
 // ── Helpers ───────────────────────────────────────────────────────────────
 
@@ -278,7 +279,7 @@ export function InvoicesPage() {
   }
 
   function handleDelete(invoice: Invoice) {
-    if (!window.confirm(`Permanently delete invoice ${invoice.invoiceNumber}? Payment history and line items will also be removed. This cannot be undone.`)) return
+    if (!confirmDelete(`invoice ${invoice.invoiceNumber}`, "Its payment history and line items are removed too.")) return
     startTransition(async () => {
       try {
         await deleteInvoice(invoice.$id)
@@ -591,7 +592,7 @@ export function InvoicesPage() {
                               </DropdownMenuItem>
                             )}
                             {inv.status !== "cancelled" && inv.status !== "paid" && (
-                              <DropdownMenuItem onClick={() => { if (window.confirm(`Cancel invoice ${inv.invoiceNumber}?`)) handleStatusChange(inv, "cancelled") }}>
+                              <DropdownMenuItem onClick={() => { if (window.confirm(`Cancel invoice ${inv.invoiceNumber}? Payments must be reversed and the invoice cannot be reactivated.`)) handleStatusChange(inv, "cancelled") }}>
                                 <X className="h-4 w-4 mr-2" /> Cancel
                               </DropdownMenuItem>
                             )}

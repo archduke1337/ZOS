@@ -20,6 +20,7 @@ import type { Service, Deliverable } from "@/lib/appwrite/types"
 import { useToast } from "@/hooks/use-toast"
 import { formatCurrency } from "@/lib/finance/money"
 import { Plus, Briefcase, Trash2, MoreHorizontal, Pencil, Package, DollarSign, ChevronRight } from "lucide-react"
+import { confirmDelete } from "@/lib/ui/confirm"
 
 interface ServiceForm {
   name: string
@@ -126,7 +127,7 @@ export function ServicesPage() {
   }
 
   function handleDelete(id: string) {
-    if (!window.confirm("Permanently delete this service and its deliverables? This cannot be undone.")) return
+    if (!confirmDelete("this service", "Its deliverables are removed too.")) return
     startTransition(async () => {
       try {
         await deleteService(id)
@@ -163,7 +164,7 @@ export function ServicesPage() {
   }
 
   function handleDeleteDeliverable(id: string) {
-    if (!window.confirm("Permanently delete this deliverable? This cannot be undone.")) return
+    if (!confirmDelete("this deliverable")) return
     startTransition(async () => {
       try {
         await deleteDeliverable(id)
