@@ -79,6 +79,8 @@ const roles: CollDef = {
   attributes: [
     { key: "name", type: "string", size: 50, required: true },
     { key: "description", type: "string", size: 500, required: false },
+    // Descriptive metadata only. Authorization reads `name` (super_admin/admin/
+    // member) through lib/auth/guards.ts; nothing enforces these strings.
     { key: "permissions", type: "string", size: 100, required: false, array: true },
   ],
 };
@@ -579,7 +581,7 @@ const activities: CollDef = {
 // EXPORTS
 // ============================================================================
 
-/** All 26 collections in creation order (independent first, dependents after) */
+/** All 27 collections in creation order (independent first, dependents after) */
 const workspaceInvites: CollDef = {
   id: "workspace_invites",
   name: "Workspace invitations",
@@ -850,47 +852,29 @@ export const INDEXES: IdxDef[] = [
   { collection: "activities", key: "idx_projectId", type: "key", attributes: ["projectId"] },
 ];
 
-/** Default seed data for the roles collection */
+/**
+ * Default seed data for the roles collection.
+ *
+ * Only `name` and `description` carry meaning. Capabilities are not modelled:
+ * `guards.ts` authorizes by role name alone, so do not add permission strings
+ * here expecting them to be enforced.
+ */
 export const DEFAULT_ROLES = [
   {
     name: "super_admin",
     description: "Full system access with all permissions",
-    permissions: ["*"],
   },
   {
     name: "admin",
-    description: "Administrative access for managing most resources",
-    permissions: [
-      "manage_users",
-      "manage_clients",
-      "manage_projects",
-      "manage_finances",
-      "manage_documents",
-      "manage_services",
-      "view_reports",
-    ],
+    description: "Administrative access: manages workspace access, clients, delivery and finances",
   },
   {
     name: "member",
-    description: "Standard team member access",
-    permissions: [
-      "view_clients",
-      "manage_tasks",
-      "log_time",
-      "view_projects",
-      "upload_documents",
-      "view_reports",
-    ],
+    description: "Standard team member access: delivery, time logs and documents",
   },
   {
     name: "client",
-    description: "External client portal access",
-    permissions: [
-      "view_own_projects",
-      "view_own_invoices",
-      "view_own_quotations",
-      "view_own_documents",
-    ],
+    description: "External client portal access, scoped to the linked client record",
   },
 ];
 
