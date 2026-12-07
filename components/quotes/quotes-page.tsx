@@ -1,6 +1,7 @@
 "use client"
 
 import { relationId } from "@/lib/appwrite/activity-project"
+import { formatCurrency } from "@/lib/finance/money"
 import { PageHeading } from "@/components/ui/page-heading"
 
 import { useState, useTransition } from "react"
@@ -97,10 +98,6 @@ export function QuotesPage() {
   const calculateTax = () => calculateSubtotal() * (parseFloat(taxRate) || 0) / 100
   const calculateTotal = () => calculateSubtotal() + calculateTax() - (parseFloat(discount) || 0)
 
-  const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(amount)
-  }
-
   const getDaysUntilExpiry = (validUntilDate: string | null) => {
     if (!validUntilDate) return null
     return Math.ceil((new Date(validUntilDate).getTime() - new Date().getTime()) / (1000 * 60 * 60 * 24))
@@ -196,6 +193,7 @@ export function QuotesPage() {
   }
 
   const handleDeleteQuotation = async (id: string) => {
+    if (!window.confirm("Permanently delete this quotation and its line items? This cannot be undone.")) return
     startTransition(async () => {
       try {
         await deleteQuotation(id)
@@ -475,7 +473,7 @@ export function QuotesPage() {
                               </div>
                               <DropdownMenu>
                                 <DropdownMenuTrigger asChild>
-                                  <Button variant="ghost" size="icon" className="h-6 w-6">
+                                  <Button variant="ghost" size="icon" aria-label={`Actions for ${quotation.quotationNumber}`} className="h-6 w-6">
                                     <MoreHorizontal className="h-4 w-4" />
                                   </Button>
                                 </DropdownMenuTrigger>

@@ -18,11 +18,8 @@ import { useServices } from "@/hooks/use-data"
 import { createService, updateService, deleteService, getDeliverables, createDeliverable, deleteDeliverable } from "@/lib/appwrite/data-actions"
 import type { Service, Deliverable } from "@/lib/appwrite/types"
 import { useToast } from "@/hooks/use-toast"
+import { formatCurrency } from "@/lib/finance/money"
 import { Plus, Briefcase, Trash2, MoreHorizontal, Pencil, Package, DollarSign, ChevronRight } from "lucide-react"
-
-function formatCurrency(amount: number) {
-  return new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(amount)
-}
 
 interface ServiceForm {
   name: string
@@ -129,6 +126,7 @@ export function ServicesPage() {
   }
 
   function handleDelete(id: string) {
+    if (!window.confirm("Permanently delete this service and its deliverables? This cannot be undone.")) return
     startTransition(async () => {
       try {
         await deleteService(id)
@@ -165,6 +163,7 @@ export function ServicesPage() {
   }
 
   function handleDeleteDeliverable(id: string) {
+    if (!window.confirm("Permanently delete this deliverable? This cannot be undone.")) return
     startTransition(async () => {
       try {
         await deleteDeliverable(id)
@@ -234,14 +233,10 @@ export function ServicesPage() {
                 </TableHeader>
                 <TableBody>
                   {services.map(s => (
-                    <TableRow
-                      key={s.$id}
-                      className={`cursor-pointer ${selectedService?.$id === s.$id ? "bg-muted" : ""}`}
-                      onClick={() => loadDeliverables(s)}
-                    >
+                    <TableRow key={s.$id} className={selectedService?.$id === s.$id ? "bg-muted" : ""}>
                       <TableCell>
                         <div className="flex items-center gap-2">
-                          <span className="font-medium">{s.name}</span>
+                          <Button variant="ghost" size="sm" className="-mx-2 font-medium" onClick={() => loadDeliverables(s)} aria-label={`View deliverables for ${s.name}`}>{s.name}</Button>
                           {!s.isActive && <Badge variant="outline">Inactive</Badge>}
                         </div>
                       </TableCell>
@@ -249,7 +244,7 @@ export function ServicesPage() {
                       <TableCell>{s.defaultPrice ? formatCurrency(s.defaultPrice) : "—"}</TableCell>
                       <TableCell>
                         <DropdownMenu>
-                          <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" onClick={e => e.stopPropagation()}><MoreHorizontal className="h-4 w-4" /></Button></DropdownMenuTrigger>
+                          <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" aria-label={`Actions for ${s.name}`}><MoreHorizontal className="h-4 w-4" aria-hidden="true" /></Button></DropdownMenuTrigger>
                           <DropdownMenuContent align="end">
                             <DropdownMenuItem onClick={() => openEdit(s)}><Pencil className="h-4 w-4 mr-2" />Edit</DropdownMenuItem>
                             <DropdownMenuItem className="text-destructive" onClick={() => handleDelete(s.$id)}><Trash2 className="h-4 w-4 mr-2" />Delete</DropdownMenuItem>
@@ -312,8 +307,8 @@ export function ServicesPage() {
                           <p className="font-medium">{d.name}</p>
                           <p className="text-sm text-muted-foreground">{d.description || "No description"}{d.estimatedHours ? ` · ${d.estimatedHours}h` : ""}</p>
                         </div>
-                        <Button variant="ghost" size="icon" onClick={() => handleDeleteDeliverable(d.$id)}>
-                          <Trash2 className="h-4 w-4 text-destructive" />
+                        <Button variant="ghost" size="icon" aria-label={`Delete deliverable ${d.name}`} onClick={() => handleDeleteDeliverable(d.$id)}>
+                          <Trash2 className="h-4 w-4 text-destructive" aria-hidden="true" />
                         </Button>
                       </div>
                     ))}

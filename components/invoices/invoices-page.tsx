@@ -27,6 +27,7 @@ import { TableSkeleton } from "@/components/dashboard/loading-skeleton"
 import { useInvoices, useClients, useProjects, useWorkspacePayments } from "@/hooks/use-data"
 import { createInvoice, updateInvoice, deleteInvoice, recordPayment } from "@/lib/appwrite/data-actions"
 import { useToast } from "@/hooks/use-toast"
+import { formatCurrency } from "@/lib/finance/money"
 import type { Invoice, Client, Project } from "@/lib/appwrite/types"
 import {
   Plus, MoreHorizontal, Send, Trash2, FileText,
@@ -133,16 +134,16 @@ function LineItemsEditor({
             />
           </div>
           <div className="w-24 flex items-center justify-end text-sm font-medium pt-2">
-            ₹{(item.quantity * item.unitPrice).toLocaleString()}
+            {formatCurrency(item.quantity * item.unitPrice)}
           </div>
-          <Button type="button" variant="ghost" size="icon" onClick={() => removeItem(idx)} className="mt-0.5">
+          <Button type="button" variant="ghost" size="icon" aria-label={`Remove line item ${idx + 1}`} onClick={() => removeItem(idx)} className="mt-0.5">
             <X className="h-4 w-4" />
           </Button>
         </div>
       ))}
       {items.length > 0 && (
         <div className="text-right text-sm font-medium text-muted-foreground">
-          Subtotal: ₹{subtotal.toLocaleString()}
+          Subtotal: {formatCurrency(subtotal)}
         </div>
       )}
     </div>
@@ -277,6 +278,7 @@ export function InvoicesPage() {
   }
 
   function handleDelete(invoice: Invoice) {
+    if (!window.confirm(`Permanently delete invoice ${invoice.invoiceNumber}? Payment history and line items will also be removed. This cannot be undone.`)) return
     startTransition(async () => {
       try {
         await deleteInvoice(invoice.$id)
@@ -371,10 +373,10 @@ export function InvoicesPage() {
                 </div>
                 <div className="space-y-2">
                   <Label>Project</Label>
-                  <Select value={form.projectId} onValueChange={(v) => setForm({ ...form, projectId: v })}>
+                  <Select value={form.projectId || "none"} onValueChange={(v) => setForm({ ...form, projectId: v === "none" ? "" : v })}>
                     <SelectTrigger><SelectValue placeholder="No project" /></SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="">None</SelectItem>
+                      <SelectItem value="none">None</SelectItem>
                       {(projects || []).map((p: Project) => (
                         <SelectItem key={p.$id} value={p.$id}>{p.name}</SelectItem>
                       ))}
@@ -427,9 +429,9 @@ export function InvoicesPage() {
                   />
                 </div>
                 <div className="space-y-1 pt-4">
-                  <div className="text-sm text-muted-foreground">Subtotal: ₹{formSubtotal.toLocaleString()}</div>
-                  <div className="text-sm text-muted-foreground">Tax: ₹{formTax.toLocaleString()}</div>
-                  <div className="text-lg font-bold">Total: ₹{formTotal.toLocaleString()}</div>
+                  <div className="text-sm text-muted-foreground">Subtotal: {formatCurrency(formSubtotal)}</div>
+                  <div className="text-sm text-muted-foreground">Tax: {formatCurrency(formTax)}</div>
+                  <div className="text-lg font-bold">Total: {formatCurrency(formTotal)}</div>
                 </div>
               </div>
 
@@ -472,7 +474,7 @@ export function InvoicesPage() {
             <TrendingUp className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">₹{stats.totalInvoiced.toLocaleString()}</div>
+            <div className="text-2xl font-bold">{formatCurrency(stats.totalInvoiced)}</div>
           </CardContent>
         </Card>
         <Card>
@@ -555,19 +557,19 @@ export function InvoicesPage() {
                 filteredInvoices.map((inv: Invoice) => {
                   const sc = statusConfig[inv.status] || statusConfig.draft
                   return (
-                    <TableRow key={inv.$id} className="cursor-pointer" onClick={() => setViewInvoice(inv)}>
+                    <TableRow key={inv.$id}>
                       <TableCell className="font-medium">{inv.invoiceNumber}</TableCell>
                       <TableCell>{getClientName(inv.client, clients || [])}</TableCell>
                       <TableCell>{new Date(inv.issueDate).toLocaleDateString()}</TableCell>
                       <TableCell>{new Date(inv.dueDate).toLocaleDateString()}</TableCell>
-                      <TableCell className="text-right font-medium">₹{inv.total.toLocaleString()}</TableCell>
+                      <TableCell className="text-right font-medium">{formatCurrency(inv.total)}</TableCell>
                       <TableCell>
                         <Badge variant={sc.variant}>{sc.label}</Badge>
                       </TableCell>
                       <TableCell onClick={(e) => e.stopPropagation()}>
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild>
-                            <Button variant="ghost" size="icon"><MoreHorizontal className="h-4 w-4" /></Button>
+                            <Button variant="ghost" size="icon" aria-label="Invoice actions"><MoreHorizontal className="h-4 w-4" aria-hidden="true" /></Button>
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="end">
                             <DropdownMenuItem onClick={() => setViewInvoice(inv)}>
@@ -589,7 +591,7 @@ export function InvoicesPage() {
                               </DropdownMenuItem>
                             )}
                             {inv.status !== "cancelled" && inv.status !== "paid" && (
-                              <DropdownMenuItem onClick={() => handleStatusChange(inv, "cancelled")}>
+                              <DropdownMenuItem onClick={() => { if (window.confirm(`Cancel invoice ${inv.invoiceNumber}?`)) handleStatusChange(inv, "cancelled") }}>
                                 <X className="h-4 w-4 mr-2" /> Cancel
                               </DropdownMenuItem>
                             )}
@@ -643,23 +645,23 @@ export function InvoicesPage() {
               <div className="border rounded-lg p-3 space-y-2">
                 <div className="flex justify-between text-sm">
                   <span className="text-muted-foreground">Subtotal</span>
-                  <span>₹{viewInvoice.subtotal.toLocaleString()}</span>
+                  <span>{formatCurrency(viewInvoice.subtotal)}</span>
                 </div>
                 {(viewInvoice.taxRate ?? 0) > 0 && (
                   <div className="flex justify-between text-sm">
                     <span className="text-muted-foreground">Tax ({viewInvoice.taxRate}%)</span>
-                    <span>₹{(viewInvoice.taxAmount ?? 0).toLocaleString()}</span>
+                    <span>{formatCurrency(viewInvoice.taxAmount ?? 0)}</span>
                   </div>
                 )}
                 {(viewInvoice.discount ?? 0) > 0 && (
                   <div className="flex justify-between text-sm">
                     <span className="text-muted-foreground">Discount</span>
-                    <span>-₹{(viewInvoice.discount ?? 0).toLocaleString()}</span>
+                    <span>-{formatCurrency(viewInvoice.discount ?? 0)}</span>
                   </div>
                 )}
                 <div className="flex justify-between font-bold border-t pt-2">
                   <span>Total</span>
-                  <span>₹{viewInvoice.total.toLocaleString()}</span>
+                  <span>{formatCurrency(viewInvoice.total)}</span>
                 </div>
               </div>
 

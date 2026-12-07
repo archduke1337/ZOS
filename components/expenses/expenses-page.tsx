@@ -26,6 +26,7 @@ import { useExpenses, useProjects, useTasks } from "@/hooks/use-data"
 import { createExpense, deleteExpense } from "@/lib/appwrite/data-actions"
 import type { Expense, Project, Task } from "@/lib/appwrite/types"
 import { useToast } from "@/hooks/use-toast"
+import { formatCurrency } from "@/lib/finance/money"
 import {
   Plus, DollarSign, TrendingUp, Wallet, Filter,
   Trash2, Eye, MoreHorizontal, Calendar, FolderKanban,
@@ -42,10 +43,6 @@ const categories = [
   { value: "office", label: "Office" },
   { value: "other", label: "Other" },
 ] as const
-
-function formatCurrency(amount: number) {
-  return new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(amount)
-}
 
 // ── Form State ────────────────────────────────────────────────────────────
 
@@ -145,6 +142,7 @@ export function ExpensesPage() {
   }
 
   function handleDelete(id: string) {
+    if (!window.confirm("Permanently delete this expense? This cannot be undone.")) return
     startTransition(async () => {
       try {
         await deleteExpense(id)
@@ -209,10 +207,10 @@ export function ExpensesPage() {
                 </div>
                 <div className="space-y-2">
                   <Label>Task</Label>
-                  <Select value={form.taskId} onValueChange={(v) => setForm({ ...form, taskId: v })}>
+                  <Select value={form.taskId || "none"} onValueChange={(v) => setForm({ ...form, taskId: v === "none" ? "" : v })}>
                     <SelectTrigger><SelectValue placeholder="Optional" /></SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="">None</SelectItem>
+                      <SelectItem value="none">None</SelectItem>
                       {projectTasks.map((t: Task) => (
                         <SelectItem key={t.$id} value={t.$id}>{t.name}</SelectItem>
                       ))}
@@ -383,7 +381,7 @@ export function ExpensesPage() {
                     <TableCell>
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
-                          <Button variant="ghost" size="icon"><MoreHorizontal className="h-4 w-4" /></Button>
+                          <Button variant="ghost" size="icon" aria-label="Expense actions"><MoreHorizontal className="h-4 w-4" aria-hidden="true" /></Button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
                           <DropdownMenuItem onClick={() => setViewingExpense(expense)}>

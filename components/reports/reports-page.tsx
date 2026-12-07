@@ -1,6 +1,7 @@
 "use client"
 
 import { collectionChange } from "@/lib/finance/collections"
+import { formatCurrency } from "@/lib/finance/money"
 import { relationId } from "@/lib/appwrite/activity-project"
 import { PageHeading } from "@/components/ui/page-heading"
 
@@ -55,9 +56,6 @@ export function ReportsPage() {
   }, [projects, invoices, expenses, quotes, tasks])
 
   const handleRefresh = () => { refreshProjects(); refreshExpenses(); refreshInvoices(); refreshPayments() }
-
-  const formatCurrency = (amount: number) =>
-    new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(amount)
 
   const formatCompactCurrency = (amount: number) => {
     if (amount >= 10000000) return `₹${(amount / 10000000).toFixed(1)}Cr`

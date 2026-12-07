@@ -1,6 +1,7 @@
 "use client"
 
 import { relationId } from "@/lib/appwrite/activity-project"
+import { formatCurrency } from "@/lib/finance/money"
 import { PageHeading } from "@/components/ui/page-heading"
 
 import { useState, useTransition, useMemo } from "react"
@@ -27,10 +28,6 @@ import { useToast } from "@/hooks/use-toast"
 import {
   Plus, Trash2, MoreHorizontal, Pencil, ChevronRight, Calendar, CheckCircle2, Clock,
 } from "lucide-react"
-
-function formatCurrency(amount: number, currency = "INR") {
-  return new Intl.NumberFormat("en-IN", { style: "currency", currency, maximumFractionDigits: 0 }).format(amount)
-}
 
 const installmentStatusConfig: Record<string, { label: string; variant: "default" | "secondary" | "destructive" | "outline" }> = {
   pending: { label: "Pending", variant: "outline" },
@@ -144,6 +141,7 @@ export function BudgetsPage() {
   }
 
   function handleDelete(id: string) {
+    if (!window.confirm("Permanently delete this budget and its installments? This cannot be undone.")) return
     startTransition(async () => {
       try {
         await deleteBudget(id)
@@ -192,6 +190,7 @@ export function BudgetsPage() {
   }
 
   function handleDeleteInstallment(id: string) {
+    if (!window.confirm("Permanently delete this installment? This cannot be undone.")) return
     startTransition(async () => {
       try {
         await deleteInstallment(id)
@@ -275,17 +274,17 @@ export function BudgetsPage() {
                   </TableHeader>
                   <TableBody>
                     {budgets.map(b => (
-                      <TableRow
-                        key={b.$id}
-                        className={`cursor-pointer ${selectedBudget?.$id === b.$id ? "bg-muted" : ""}`}
-                        onClick={() => loadInstallments(b)}
-                      >
-                        <TableCell className="font-semibold">{formatCurrency(b.totalAmount, b.currency)}</TableCell>
+                      <TableRow key={b.$id} className={selectedBudget?.$id === b.$id ? "bg-muted" : ""}>
+                        <TableCell className="font-semibold">
+                          <Button variant="ghost" size="sm" className="-mx-2 font-semibold" onClick={() => loadInstallments(b)} aria-label={`View installments for ${formatCurrency(b.totalAmount, b.currency)}`}>
+                            {formatCurrency(b.totalAmount, b.currency)}
+                          </Button>
+                        </TableCell>
                         <TableCell><Badge variant="secondary">{b.currency}</Badge></TableCell>
                         <TableCell className="max-w-[150px] truncate text-muted-foreground">{b.notes || "—"}</TableCell>
                         <TableCell>
                           <DropdownMenu>
-                            <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" onClick={e => e.stopPropagation()}><MoreHorizontal className="h-4 w-4" /></Button></DropdownMenuTrigger>
+                            <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" aria-label="Budget actions"><MoreHorizontal className="h-4 w-4" aria-hidden="true" /></Button></DropdownMenuTrigger>
                             <DropdownMenuContent align="end">
                               <DropdownMenuItem onClick={() => openEdit(b)}><Pencil className="h-4 w-4 mr-2" />Edit</DropdownMenuItem>
                               <DropdownMenuItem className="text-destructive" onClick={() => handleDelete(b.$id)}><Trash2 className="h-4 w-4 mr-2" />Delete</DropdownMenuItem>
@@ -380,7 +379,7 @@ export function BudgetsPage() {
                             <div className="flex items-center gap-2">
                               <Badge variant={cfg.variant}>{cfg.label}</Badge>
                               <DropdownMenu>
-                                <DropdownMenuTrigger asChild><Button variant="ghost" size="icon"><MoreHorizontal className="h-4 w-4" /></Button></DropdownMenuTrigger>
+                                <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" aria-label="Installment actions"><MoreHorizontal className="h-4 w-4" aria-hidden="true" /></Button></DropdownMenuTrigger>
                                 <DropdownMenuContent align="end">
                                   {inst.status !== "paid" && (
                                     <DropdownMenuItem onClick={() => handleMarkPaid(inst)}>
