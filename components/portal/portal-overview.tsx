@@ -2,7 +2,7 @@
 
 import { PageHeading } from "@/components/ui/page-heading"
 
-import { usePortalClient, usePortalProjects, usePortalInvoices, usePortalFinancials, usePortalQuotations } from "@/hooks/use-data"
+import { usePortalOverview } from "@/hooks/use-data"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -11,13 +11,7 @@ import Link from "next/link"
 import { PortalLayout } from "./portal-layout"
 
 export function PortalOverview() {
-  const { client, isLoading: cl } = usePortalClient()
-  const { projects, isLoading: pl } = usePortalProjects()
-  const { invoices, isLoading: il } = usePortalInvoices()
-  const { financials, isLoading: fl } = usePortalFinancials()
-  const { quotations, isLoading: ql } = usePortalQuotations()
-
-  const isLoading = cl || pl || il || fl || ql
+  const { client, projects, invoices, quotations, financials, isLoading } = usePortalOverview()
   const { totalInvoiced, outstanding } = financials
 
   if (isLoading) {

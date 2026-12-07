@@ -2438,6 +2438,102 @@ export async function getPortalInvoices(): Promise<Pick<Invoice, "$id" | "invoic
   }
 }
 
+async function requirePortalClient() {
+  const client = await getMyClient()
+  if (!client) throw new AppError("forbidden", "This account is not linked to a client.")
+  return client
+}
+
+/**
+ * One round trip for the portal overview.
+ *
+ * The page used to fire five separate actions, and each one re-resolved the
+ * client with its own queries. This resolves the client once and reads the three
+ * collections in parallel.
+ */
+export async function getPortalOverview() {
+  const empty = { totalInvoiced: 0, totalPaid: 0, outstanding: 0, overdue: 0 }
+  try {
+    const client = await getMyClient()
+    if (!client) return { client: null, projects: [], invoices: [], quotations: [], financials: empty }
+    const { databases } = await createAdminClient()
+    const [projects, invoices, quotations] = await Promise.all([
+      listAllDocuments<Project>(databases, C.projects, [
+        Query.equal("client", client.$id), Query.notEqual("status", "draft"),
+        Query.orderDesc("$createdAt"), Query.orderDesc("$id"),
+      ]),
+      listAllDocuments<Invoice>(databases, C.invoices, [
+        Query.equal("client", client.$id), Query.notEqual("status", "draft"), Query.orderDesc("$id"),
+      ]),
+      listAllDocuments<Quotation>(databases, C.quotations, [
+        Query.equal("client", client.$id), Query.notEqual("status", "draft"), Query.orderDesc("$id"),
+      ]),
+    ])
+    const invoiceIds = invoices.map(invoice => invoice.$id)
+    const payments = invoiceIds.length === 0 ? [] : await listAllDocuments<InvoicePayment>(databases, C.invoicePayments, [
+      Query.equal("invoice", invoiceIds), Query.orderAsc("$id"),
+    ])
+    const collections = summarizeCollections(invoices, payments)
+    return {
+      client,
+      projects: projects.map(({ $id, name, status, priority, description, expectedEndDate }) => ({ $id, name, status, priority, description, expectedEndDate })),
+      invoices: invoices.map(({ $id, invoiceNumber, status, total, issueDate, dueDate }) => ({ $id, invoiceNumber, status, total, issueDate, dueDate })),
+      quotations: quotations.map(({ $id, quotationNumber, status, total, validUntil }) => ({ $id, quotationNumber, status, total, validUntil })),
+      financials: { totalInvoiced: collections.invoiced, totalPaid: collections.collected, outstanding: collections.outstanding, overdue: collections.overdue },
+    }
+  } catch (error) {
+    throw toActionError(error, "portal overview")
+  }
+}
+
+/** Invoice with its line items, scoped to the signed-in client. */
+export async function getPortalInvoiceDetail(invoiceId: string) {
+  try {
+    await requireUser()
+    assertInput(idSchema, invoiceId)
+    const client = await requirePortalClient()
+    const { databases } = await createAdminClient()
+    const databaseId = await workspaceDatabaseId()
+    const invoice = await databases.getRow({ databaseId, tableId: C.invoices, rowId: invoiceId })
+    if (relationId(invoice.client) !== client.$id || invoice.status === "draft") {
+      throw new AppError("not_found")
+    }
+    const items = await listAllDocuments<InvoiceItem>(databases, C.invoiceItems, [
+      Query.equal("invoice", invoiceId), Query.orderAsc("sortOrder"), Query.orderAsc("$id"),
+    ])
+    return {
+      invoice: plainAppwriteData(invoice) as unknown as Invoice,
+      items: items.map(({ description, quantity, unitPrice, amount }) => ({ description, quantity, unitPrice, amount })),
+    }
+  } catch (error) {
+    throw toActionError(error, "portal invoice")
+  }
+}
+
+/** A client accepting or declining an issued quotation. */
+export async function respondToQuotation(quotationId: string, decision: "accepted" | "rejected") {
+  try {
+    await requireUser()
+    assertInput(idSchema, quotationId)
+    if (decision !== "accepted" && decision !== "rejected") throw new AppError("invalid")
+    const client = await requirePortalClient()
+    const { databases } = await createAdminClient()
+    const databaseId = await workspaceDatabaseId()
+    const quotation = await databases.getRow({ databaseId, tableId: C.quotations, rowId: quotationId })
+    if (relationId(quotation.client) !== client.$id) throw new AppError("not_found")
+    if (quotation.status !== "sent") {
+      throw new AppError("invalid", "This quotation is no longer open for a response.")
+    }
+    await databases.updateRow({ databaseId, tableId: C.quotations, rowId: quotationId, data: { status: decision } })
+    await logActivity("updated", String(quotation.quotationNumber), "quotation", `Client ${decision} the quotation`, quotationId, quotation.projectId ? String(quotation.projectId) : null)
+    revalidatePath("/portal/quotes")
+    revalidatePath("/quotes")
+    return { status: decision }
+  } catch (error) {
+    throw toActionError(error, "respond to quotation")
+  }
+}
+
 /** Quotations for this client */
 export async function getPortalQuotations(): Promise<Pick<Quotation, "$id" | "quotationNumber" | "status" | "total" | "validUntil">[]> {
   try {

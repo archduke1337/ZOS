@@ -3,13 +3,16 @@
 import { PageHeading } from "@/components/ui/page-heading"
 
 import { usePortalQuotations } from "@/hooks/use-data"
+import { respondToQuotation } from "@/lib/appwrite/data-actions"
+import { Button } from "@/components/ui/button"
+import { useToast } from "@/hooks/use-toast"
 import { PortalLayout } from "./portal-layout"
 import { Card, CardContent } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Input } from "@/components/ui/input"
-import { useState } from "react"
+import { useState, useTransition } from "react"
 
 const statusVariant: Record<string, "default" | "secondary" | "destructive" | "outline"> = {
   accepted: "default",
@@ -20,8 +23,30 @@ const statusVariant: Record<string, "default" | "secondary" | "destructive" | "o
 }
 
 export function PortalQuotes() {
-  const { quotations, isLoading } = usePortalQuotations()
+  const { quotations, isLoading, mutate } = usePortalQuotations()
   const [search, setSearch] = useState("")
+  const [isPending, startTransition] = useTransition()
+  const { toast } = useToast()
+
+  function respond(id: string, quotationNumber: string, decision: "accepted" | "rejected") {
+    const question = decision === "accepted"
+      ? `Accept quotation ${quotationNumber}? Your agency will be notified on their dashboard.`
+      : `Decline quotation ${quotationNumber}? You can still contact your agency to discuss it.`
+    if (!window.confirm(question)) return
+    startTransition(async () => {
+      try {
+        await respondToQuotation(id, decision)
+        await mutate()
+        toast({ title: decision === "accepted" ? "Quotation accepted" : "Quotation declined" })
+      } catch (error) {
+        toast({
+          title: "Could not save your response",
+          description: error instanceof Error ? error.message : "Try again or contact your agency.",
+          variant: "destructive",
+        })
+      }
+    })
+  }
 
   const filtered = quotations.filter((q) =>
     q.quotationNumber.toLowerCase().includes(search.toLowerCase()),
@@ -60,6 +85,7 @@ export function PortalQuotes() {
                   <TableHead>Valid Until</TableHead>
                   <TableHead className="text-right">Total</TableHead>
                   <TableHead>Status</TableHead>
+                  <TableHead className="text-right">Action</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -74,6 +100,20 @@ export function PortalQuotes() {
                       <Badge variant={statusVariant[q.status] ?? "secondary"}>
                         {q.status}
                       </Badge>
+                    </TableCell>
+                    <TableCell className="text-right">
+                      {q.status === "sent" ? (
+                        <div className="flex justify-end gap-2">
+                          <Button size="sm" disabled={isPending} onClick={() => respond(q.$id, q.quotationNumber, "accepted")}>
+                            Accept
+                          </Button>
+                          <Button size="sm" variant="outline" disabled={isPending} onClick={() => respond(q.$id, q.quotationNumber, "rejected")}>
+                            Decline
+                          </Button>
+                        </div>
+                      ) : (
+                        <span className="text-xs text-muted-foreground">—</span>
+                      )}
                     </TableCell>
                   </TableRow>
                 ))}

@@ -26,6 +26,7 @@ import {
   getPortalInvoices,
   getPortalFinancials,
   getPortalQuotations,
+  getPortalOverview,
 } from "@/lib/appwrite/data-actions"
 import type {
   Client,
@@ -256,15 +257,33 @@ export function useBudgets(projectId: string | undefined) {
 // ── Workspace staff (for assignees) ─────────────────────────────────────
 
 export function useWorkspaceStaff(options = realtimeOptions) {
-  const { data, error, isLoading, mutate } = useSWR<{ userId: string; name: string; email: string; role: string }[]>(
+  const { data, error, isLoading, isValidating, mutate } = useSWR<{ userId: string; name: string; email: string; role: string }[]>(
     ["workspaceStaff"],
     () => getWorkspaceStaff(),
     options,
   )
-  return { staff: data || [], isLoading, isError: error, mutate }
+  return { staff: data || [], isLoading, isValidating, isError: error, mutate }
 }
 
 // ── Portal (Client-facing) ──────────────────────────────────────────────
+
+export function usePortalOverview() {
+  const { data, error, isLoading, mutate } = useSWR(
+    ["portalOverview"],
+    () => getPortalOverview(),
+    realtimeOptions,
+  )
+  return {
+    client: data?.client ?? null,
+    projects: data?.projects ?? [],
+    invoices: data?.invoices ?? [],
+    quotations: data?.quotations ?? [],
+    financials: data?.financials ?? { totalInvoiced: 0, totalPaid: 0, outstanding: 0, overdue: 0 },
+    isLoading,
+    isError: error,
+    mutate,
+  }
+}
 
 export function usePortalClient() {
   const { data, error, isLoading, mutate } = useSWR(
