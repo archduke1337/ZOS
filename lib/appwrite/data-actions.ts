@@ -725,18 +725,6 @@ export async function deleteMilestone(id: string) {
 // ============================================================================
 
 
-export async function deleteTeam(id: string) {
-  return mutate("delete team", async () => {
-    await requireStaff()
-    assertInput(idSchema, id)
-    const { databases } = await createStaffClient()
-    const team = await databases.getRow({ databaseId: await workspaceDatabaseId(), tableId: C.teams, rowId: id })
-    await databases.deleteRow({ databaseId: await workspaceDatabaseId(), tableId: C.teams, rowId: id })
-    await logActivity("deleted", team.name, "team", "Team removed", id, relationId(team.project))
-    revalidatePath("/projects")
-    revalidatePath("/team")
-  })
-}
 
 // ── Team Members ───────────────────────────────────────────────────────
 

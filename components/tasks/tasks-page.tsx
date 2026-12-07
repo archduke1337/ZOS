@@ -30,8 +30,8 @@ import {
 } from "@/components/ui/dialog"
 import { KanbanSkeleton } from "@/components/dashboard/loading-skeleton"
 import { useTasks, useWorkspaceStaff, useProjects } from "@/hooks/use-data"
-import { createTask, updateTask, deleteTask, getTaskComments, addTaskComment, deleteTaskComment } from "@/lib/appwrite/data-actions"
-import type { TaskComment } from "@/lib/appwrite/types"
+import { createTask, updateTask, deleteTask, getTaskComments, addTaskComment, deleteTaskComment, getTaskDependencies, addTaskDependency, removeTaskDependency } from "@/lib/appwrite/data-actions"
+import type { TaskComment, TaskDependency } from "@/lib/appwrite/types"
 import type { Task } from "@/lib/appwrite/types"
 import { useToast } from "@/hooks/use-toast"
 import { taskSchema } from "@/lib/validations/task"
@@ -106,6 +106,8 @@ export function TasksPage() {
   const [comments, setComments] = useState<TaskComment[]>([])
   const [commentText, setCommentText] = useState("")
   const [commentsLoading, setCommentsLoading] = useState(false)
+  const [dependencies, setDependencies] = useState<TaskDependency[]>([])
+  const [dependsOnId, setDependsOnId] = useState("")
   const [viewModalOpen, setViewModalOpen] = useState(false)
   const [editingTask, setEditingTask] = useState<Task | null>(null)
   const [editModalOpen, setEditModalOpen] = useState(false)
@@ -242,6 +244,45 @@ export function TasksPage() {
     return new Date(dueDate) < new Date()
   }
 
+  const loadDependencies = (taskId: string) => {
+    startTransition(async () => {
+      try {
+        setDependencies(await getTaskDependencies(taskId))
+      } catch {
+        setDependencies([])
+      }
+    })
+  }
+
+  const addDependency = () => {
+    if (!viewingTask || !dependsOnId) return
+    startTransition(async () => {
+      try {
+        await addTaskDependency({ taskId: viewingTask.$id, dependsOnTaskId: dependsOnId })
+        setDependsOnId("")
+        loadDependencies(viewingTask.$id)
+      } catch (cause) {
+        toast({
+          title: "Could not add the dependency",
+          description: cause instanceof Error ? cause.message : undefined,
+          variant: "destructive",
+        })
+      }
+    })
+  }
+
+  const dropDependency = (id: string) => {
+    if (!viewingTask) return
+    startTransition(async () => {
+      try {
+        await removeTaskDependency(id)
+        loadDependencies(viewingTask.$id)
+      } catch {
+        toast({ title: "Could not remove the dependency", variant: "destructive" })
+      }
+    })
+  }
+
   const openComments = (taskId: string) => {
     setCommentsLoading(true)
     startTransition(async () => {
@@ -260,7 +301,10 @@ export function TasksPage() {
     setViewModalOpen(true)
     setCommentText("")
     setComments([])
+    setDependencies([])
+    setDependsOnId("")
     openComments(task.$id)
+    loadDependencies(task.$id)
   }
 
   const submitComment = () => {
@@ -765,6 +809,52 @@ export function TasksPage() {
                       <p className="mt-1 font-medium">{viewingTask.estimatedHours}h</p>
                     </div>
                   )}
+                </div>
+
+                <div className="border-t pt-4">
+                  <Label className="text-sm text-muted-foreground">Blocked by</Label>
+                  {dependencies.length === 0 ? (
+                    <p className="mt-2 text-sm text-muted-foreground">Nothing blocks this task.</p>
+                  ) : (
+                    <ul className="mt-2 divide-y">
+                      {dependencies.map(dependency => {
+                        const blocking = tasks.find(item => item.$id === dependency.dependsOnTaskId)
+                        return (
+                          <li key={dependency.$id} className="flex items-center justify-between gap-2 py-2 text-sm">
+                            <span className="min-w-0 truncate">
+                              {blocking?.name ?? "Another task"}
+                              {blocking && <span className="ml-2 text-xs text-muted-foreground">{formatStatusLabel(blocking.status)}</span>}
+                            </span>
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              aria-label={`Remove dependency on ${blocking?.name ?? "task"}`}
+                              disabled={isPending}
+                              onClick={() => dropDependency(dependency.$id)}
+                            >
+                              <Trash2 className="h-3 w-3" />
+                            </Button>
+                          </li>
+                        )
+                      })}
+                    </ul>
+                  )}
+                  <div className="mt-3 flex items-end gap-2">
+                    <div className="flex-1 space-y-1">
+                      <Label htmlFor="depends-on" className="text-xs">Add a task that must finish first</Label>
+                      <Select value={dependsOnId} onValueChange={setDependsOnId}>
+                        <SelectTrigger id="depends-on"><SelectValue placeholder="Choose a task" /></SelectTrigger>
+                        <SelectContent>
+                          {tasks
+                            .filter(item => item.$id !== viewingTask.$id && !dependencies.some(dep => dep.dependsOnTaskId === item.$id))
+                            .map(item => (
+                              <SelectItem key={item.$id} value={item.$id}>{item.name}</SelectItem>
+                            ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <Button onClick={addDependency} disabled={isPending || !dependsOnId}>Add</Button>
+                  </div>
                 </div>
 
                 <div className="border-t pt-4">
