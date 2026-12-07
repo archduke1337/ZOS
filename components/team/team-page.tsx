@@ -25,6 +25,7 @@ import { updateTeamMember, updateTask } from "@/lib/appwrite/data-actions"
 import type { TeamMember, Task } from "@/lib/appwrite/types"
 import { Mail, AlertTriangle, ChevronLeft, ChevronRight, Users, Edit2, Save, X, Loader2 } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
+import { localDateKey, localDayBoundary } from "@/lib/dates"
 
 const weekDays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 const WEEKLY_HOURS_TARGET = 40
@@ -65,8 +66,8 @@ export function TeamPage() {
 
   const weekCalendar = generateWeekCalendar(weekOffset)
   const { timeLogs: weekTimeLogs } = useTimeLogsForRange(
-    `${weekCalendar[0].fullDate}T00:00:00.000Z`,
-    `${weekCalendar[6].fullDate}T23:59:59.999Z`,
+    localDayBoundary(weekCalendar[0].fullDate, false),
+    localDayBoundary(weekCalendar[6].fullDate, true),
   )
 
   const getMemberTasks = (userId: string) => {
@@ -76,7 +77,7 @@ export function TeamPage() {
   const hoursByMemberDay = new Map<string, number>()
   const hoursByMember = new Map<string, number>()
   for (const log of weekTimeLogs) {
-    const day = (log.logDate || "").slice(0, 10)
+    const day = localDateKey(log.logDate || "")
     if (!day) continue
     const dayKey = `${log.userId}|${day}`
     hoursByMemberDay.set(dayKey, (hoursByMemberDay.get(dayKey) ?? 0) + (log.hours || 0))
@@ -170,7 +171,7 @@ export function TeamPage() {
   }
 
   const roleLabel = (role: string) => {
-    return role === "lead" ? "Lead" : role === "viewer" ? "Viewer" : "Member"
+    return role === "lead" ? "Lead" : role === "observer" ? "Viewer" : "Member"
   }
 
   if (isLoading) {
@@ -220,13 +221,13 @@ export function TeamPage() {
             <div className="flex items-center justify-between">
               <CardTitle className="text-base">Weekly Capacity Overview</CardTitle>
               <div className="flex items-center gap-2">
-                <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setWeekOffset(weekOffset - 1)}>
+                <Button variant="ghost" size="icon" aria-label="Previous week" className="h-8 w-8" onClick={() => setWeekOffset(weekOffset - 1)}>
                   <ChevronLeft className="h-4 w-4" />
                 </Button>
                 <span className="text-sm text-muted-foreground min-w-[100px] text-center">
                   {weekOffset === 0 ? "This Week" : weekOffset > 0 ? `+${weekOffset} week` : `${weekOffset} week`}
                 </span>
-                <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setWeekOffset(weekOffset + 1)}>
+                <Button variant="ghost" size="icon" aria-label="Next week" className="h-8 w-8" onClick={() => setWeekOffset(weekOffset + 1)}>
                   <ChevronRight className="h-4 w-4" />
                 </Button>
               </div>
@@ -362,7 +363,7 @@ export function TeamPage() {
                           <SelectContent>
                             <SelectItem value="lead">Lead</SelectItem>
                             <SelectItem value="member">Member</SelectItem>
-                            <SelectItem value="viewer">Viewer</SelectItem>
+                            <SelectItem value="observer">Viewer</SelectItem>
                           </SelectContent>
                         </Select>
                       </div>

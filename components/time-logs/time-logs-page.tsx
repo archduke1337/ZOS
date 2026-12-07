@@ -20,11 +20,13 @@ import { useTimeLogs, useProjects, useTasks } from "@/hooks/use-data"
 import { logTime, deleteTimeLog } from "@/lib/appwrite/data-actions"
 
 import { useToast } from "@/hooks/use-toast"
+import { localDateKey, localToday } from "@/lib/dates"
 import { Plus, Clock, Timer, TrendingUp, Trash2, MoreHorizontal, Calendar } from "lucide-react"
 
 function formatHours(h: number) {
-  const hrs = Math.floor(h)
-  const mins = Math.round((h - hrs) * 60)
+  const totalMinutes = Math.round(h * 60)
+  const hrs = Math.floor(totalMinutes / 60)
+  const mins = totalMinutes % 60
   return mins > 0 ? `${hrs}h ${mins}m` : `${hrs}h`
 }
 
@@ -35,7 +37,7 @@ interface TimeLogForm {
   logDate: string
 }
 
-const emptyForm: TimeLogForm = { taskId: "", hours: "", description: "", logDate: new Date().toISOString().split("T")[0] }
+const emptyForm: TimeLogForm = { taskId: "", hours: "", description: "", logDate: "" }
 
 export function TimeLogsPage() {
   const { projects } = useProjects()
@@ -46,7 +48,7 @@ export function TimeLogsPage() {
   const { toast } = useToast()
 
   const [createOpen, setCreateOpen] = useState(false)
-  const [form, setForm] = useState<TimeLogForm>({ ...emptyForm })
+  const [form, setForm] = useState<TimeLogForm>({ ...emptyForm, logDate: localToday() })
   const [isPending, startTransition] = useTransition()
 
   const filteredTasks = useMemo(() => {
@@ -57,7 +59,7 @@ export function TimeLogsPage() {
   const stats = useMemo(() => {
     const total = timeLogs.reduce((s, l) => s + l.hours, 0)
     const today = timeLogs
-      .filter(l => l.logDate === new Date().toISOString().split("T")[0])
+      .filter(l => localDateKey(l.logDate) === localToday())
       .reduce((s, l) => s + l.hours, 0)
     const entries = timeLogs.length
     return { total, today, entries }
@@ -74,11 +76,11 @@ export function TimeLogsPage() {
           taskId: form.taskId,
           hours: Number(form.hours),
           description: form.description || undefined,
-          logDate: form.logDate || undefined,
+          logDate: form.logDate ? new Date(`${form.logDate}T12:00:00`).toISOString() : undefined,
         })
         toast({ title: "Time logged", description: `${form.hours}h recorded` })
         setCreateOpen(false)
-        setForm({ ...emptyForm })
+        setForm({ ...emptyForm, logDate: localToday() })
         mutate()
       } catch {
         toast({ title: "Error", description: "Failed to log time", variant: "destructive" })
@@ -87,6 +89,7 @@ export function TimeLogsPage() {
   }
 
   function handleDelete(id: string) {
+    if (!window.confirm("Permanently delete this time log? This cannot be undone.")) return
     startTransition(async () => {
       try {
         await deleteTimeLog(id)
@@ -198,13 +201,13 @@ export function TimeLogsPage() {
             <TableBody>
               {timeLogs.map(log => (
                 <TableRow key={log.$id}>
-                  <TableCell><div className="flex items-center gap-2"><Calendar className="h-4 w-4 text-muted-foreground" />{new Date(log.logDate).toLocaleDateString()}</div></TableCell>
+                  <TableCell><div className="flex items-center gap-2"><Calendar className="h-4 w-4 text-muted-foreground" />{localDateKey(log.logDate) || "—"}</div></TableCell>
                   <TableCell>{log.userName}</TableCell>
                   <TableCell><Badge variant="secondary">{formatHours(log.hours)}</Badge></TableCell>
                   <TableCell className="max-w-[300px] truncate text-muted-foreground">{log.description || "—"}</TableCell>
                   <TableCell>
                     <DropdownMenu>
-                      <DropdownMenuTrigger asChild><Button variant="ghost" size="icon"><MoreHorizontal className="h-4 w-4" /></Button></DropdownMenuTrigger>
+                      <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" aria-label="Time log actions"><MoreHorizontal className="h-4 w-4" aria-hidden="true" /></Button></DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
                         <DropdownMenuItem className="text-destructive" onClick={() => handleDelete(log.$id)}><Trash2 className="h-4 w-4 mr-2" />Delete</DropdownMenuItem>
                       </DropdownMenuContent>
