@@ -125,7 +125,7 @@ npm run backfill:activity-projects # backfill activities.projectId from targets
   | --- | --- | --- |
   | Identity | `user_roles.role → roles` | |
   | Clients | `client_users.client → clients` | |
-  | Projects | `projects.client → clients`, `milestones.project → projects`, `teams.project → projects`, `team_members.team → teams` | `tasks.projectId`, `tasks.milestoneId`, `expenses.projectId`, `case_studies.projectId` |
+  | Projects | `projects.client → clients`, `milestones.project → projects` | `tasks.projectId`, `tasks.milestoneId`, `expenses.projectId`, `case_studies.projectId` |
   | Financials | `budgets.project → projects`, `budget_installments.budget → budgets`, `quotations.client → clients`, `quotation_items.quotation → quotations`, `invoices.client → clients`, `invoice_items.invoice → invoices`, `invoice_payments.invoice → invoices` | `invoices.projectId`, `invoices.quotationId`, `invoices.installmentId` |
   | Documents | `document_links.document → documents` | `document_links.entityId` |
   | Catalog | `deliverables.service → services` | |
