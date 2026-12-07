@@ -108,6 +108,11 @@ export function LoginForm({ createOrganization, invitation, signInIssues, redire
             />
             {errors.password && <p className="text-sm text-destructive">{errors.password.message}</p>}
           </div>
+          <p className="text-right text-sm">
+            <Link href={redirectPath ? `/forgot-password?redirect=${encodeURIComponent(redirectPath)}` : "/forgot-password"} className="text-muted-foreground hover:text-foreground hover:underline">
+              Forgot password?
+            </Link>
+          </p>
           <Button type="submit" className="w-full" disabled={isSubmitting || !signInAvailable}>
             {isSubmitting ? (
               <>

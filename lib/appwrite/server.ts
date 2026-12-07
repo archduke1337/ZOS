@@ -2,7 +2,7 @@ import "server-only"
 
 import { Client, Account, TablesDB, Storage, Tokens, Users } from "node-appwrite"
 import { connection } from "next/server"
-import { cookies } from "next/headers"
+import { cookies, headers } from "next/headers"
 import { appwriteConfig } from "./config"
 
 const SESSION_COOKIE = "zocav-session"
@@ -41,6 +41,31 @@ export async function createAdminClient() {
       return new Users(client)
     },
   }
+}
+
+/**
+ * Client with neither a key nor a session.
+ *
+ * Password recovery is a guest endpoint: authenticating the server would skip
+ * the per-user flow that produces the emailed link.
+ */
+export async function createPublicClient() {
+  const client = new Client().setEndpoint(appwriteConfig.endpoint).setProject(appwriteConfig.projectId)
+  return {
+    get account() {
+      return new Account(client)
+    },
+  }
+}
+
+/** Absolute origin for links that Appwrite puts in email. */
+export async function siteOrigin() {
+  const requestHeaders = await headers()
+  const host = requestHeaders.get("host") ?? "localhost:3000"
+  const forwarded = requestHeaders.get("x-forwarded-proto")
+  const isLocal = host.startsWith("localhost") || host.startsWith("127.")
+  const proto = forwarded === "https" || forwarded === "http" ? forwarded : isLocal ? "http" : "https"
+  return `${proto}://${host}`
 }
 
 // Create session client for authenticated user

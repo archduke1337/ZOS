@@ -5,10 +5,12 @@ import { logActionEvent } from "@/lib/action-events"
 import { ID, Query } from "node-appwrite"
 import {
   createAdminClient,
+  createPublicClient,
   createSessionClient,
   setSessionCookie,
   deleteSessionCookie,
   getLoggedInUser,
+  siteOrigin,
 } from "./server"
 import { redirect } from "next/navigation"
 import { revalidatePath } from "next/cache"
@@ -16,7 +18,7 @@ import { currentSlot, workspaceDatabaseId } from "@/lib/workspaces/current"
 import { appwriteConfig } from "./config"
 import { findInvitation } from "@/lib/workspaces/invite-store"
 import { getSignupMode, verifySignupAllowed } from "@/lib/auth/signup-policy"
-import { loginSchema, nameSchema, signupSchema } from "@/lib/validations"
+import { loginSchema, nameSchema, signupSchema, emailSchema, passwordSchema } from "@/lib/validations"
 import type { Role, UserRole } from "./types"
 
 export interface AuthResult {
@@ -180,6 +182,65 @@ export async function getCurrentUserAction(): Promise<{
     return { success: true, user: { $id: user.$id, name: user.name, email: user.email } }
   } catch {
     return { success: false, user: null }
+  }
+}
+
+// ============================================================================
+// PASSWORD RECOVERY
+// ============================================================================
+
+/**
+ * Send a recovery link.
+ *
+ * Always reports success unless the deployment itself cannot send mail, so the
+ * form cannot be used to discover which addresses have accounts.
+ */
+export async function requestPasswordReset(formData: FormData): Promise<AuthResult> {
+  const parsed = emailSchema.safeParse(formData.get("email"))
+  if (!parsed.success) return { success: false, error: parsed.error.issues[0]?.message ?? "Invalid email address" }
+
+  try {
+    const { account } = await createPublicClient()
+    await account.createRecovery({ email: parsed.data, url: `${await siteOrigin()}/reset-password` })
+    return { success: true }
+  } catch (error: unknown) {
+    const code = (error as { code?: number }).code
+    // Unknown address: report success so the form reveals nothing.
+    if (code === 404) return { success: true }
+    if (code === 501 || code === 502) {
+      console.error("[auth] recovery email is not configured", error)
+      return { success: false, error: "This workspace cannot send email yet. Ask your administrator to reset your password." }
+    }
+    console.error("[auth] recovery request failed", error)
+    return { success: false, error: "We could not send the reset link. Please try again." }
+  }
+}
+
+/** Complete a recovery: Appwrite appends userId and secret to the emailed link. */
+export async function confirmPasswordReset(formData: FormData): Promise<AuthResult> {
+  const userId = formData.get("userId")
+  const secret = formData.get("secret")
+  const password = passwordSchema.safeParse(formData.get("password"))
+  const confirmation = formData.get("confirmPassword")
+
+  if (typeof userId !== "string" || !userId || typeof secret !== "string" || !secret) {
+    return { success: false, error: "That reset link is incomplete. Request a new one." }
+  }
+  if (!password.success) return { success: false, error: password.error.issues[0]?.message ?? "Invalid password" }
+  if (password.data !== confirmation) return { success: false, error: "Both passwords must match." }
+
+  try {
+    const { account } = await createPublicClient()
+    await account.updateRecovery({ userId, secret, password: password.data })
+    logActionEvent("sign_in", performance.now(), "success")
+    return { success: true }
+  } catch (error: unknown) {
+    const code = (error as { code?: number }).code
+    if (code === 401 || code === 400) {
+      return { success: false, error: "That reset link has expired or was already used. Request a new one." }
+    }
+    console.error("[auth] password reset failed", error)
+    return { success: false, error: "We could not reset your password. Please try again." }
   }
 }
 

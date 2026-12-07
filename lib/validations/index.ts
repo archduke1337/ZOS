@@ -2,7 +2,7 @@
 import { z } from "zod"
 
 // Auth
-export { signupSchema, loginSchema, nameSchema, type SignupInput, type LoginInput } from "./auth"
+export { signupSchema, loginSchema, nameSchema, emailSchema, passwordSchema, type SignupInput, type LoginInput } from "./auth"
 
 // Client
 export { clientSchema, clientUserSchema, type ClientInput, type ClientUserInput } from "./client"
