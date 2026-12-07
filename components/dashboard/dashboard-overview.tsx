@@ -10,7 +10,8 @@ import { Button } from "@/components/ui/button"
 import { Progress } from "@/components/ui/progress"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { KPICardSkeleton, TableSkeleton } from "./loading-skeleton"
-import { useProjects, useTasks, useTeam, useClients, useExpenses, useInvoices, useQuotations, useAllBudgets, useWorkspacePayments, overviewOptions } from "@/hooks/use-data"
+import { FirstRunChecklist } from "./first-run-checklist"
+import { useProjects, useTasks, useClients, useExpenses, useInvoices, useQuotations, useAllBudgets, useWorkspacePayments, useWorkspaceStaff, overviewOptions } from "@/hooks/use-data"
 import {
   FolderKanban,
   AlertTriangle,
@@ -23,8 +24,6 @@ import {
   CheckCircle2,
   FileText,
   Target,
-  Zap,
-  Plus,
   BarChart3,
   Wallet,
   RefreshCw,
@@ -46,7 +45,7 @@ import {
 export function DashboardOverview() {
   const { projects, isLoading: projectsLoading, isValidating: projectsValidating, refresh: refreshProjects } = useProjects(overviewOptions)
   const { tasks, isLoading: tasksLoading, isValidating: tasksValidating, refresh: refreshTasks } = useTasks(undefined, overviewOptions)
-  const { team, isLoading: teamLoading, isValidating: teamValidating } = useTeam(overviewOptions)
+  const { staff, isLoading: teamLoading, isValidating: teamValidating } = useWorkspaceStaff(overviewOptions)
   const { clients, isLoading: clientsLoading, isValidating: clientsValidating } = useClients(overviewOptions)
   const { expenses, isLoading: expensesLoading, isValidating: expensesValidating } = useExpenses(undefined, overviewOptions)
   const { invoices, isLoading: invoicesLoading, isValidating: invoicesValidating, refresh: refreshInvoices } = useInvoices(overviewOptions)
@@ -241,29 +240,14 @@ export function DashboardOverview() {
           <PageHeading title="Overview" description="Project delivery, billing, and team activity." />
         </div>
 
-        <Card className="p-12 text-center">
-          <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-primary/20 to-primary/5">
-            <Zap className="h-8 w-8 text-primary" />
-          </div>
-          <h3 className="text-xl font-semibold mb-2">Set up your workspace</h3>
-          <p className="text-muted-foreground mb-6 max-w-md mx-auto">
-            Your agency command center is ready. Add your first client or project to unlock powerful analytics and project management.
-          </p>
-          <div className="flex gap-3 justify-center">
-            <Button asChild size="lg">
-              <Link href="/clients">
-                <Plus className="h-4 w-4 mr-2" />
-                Add Client
-              </Link>
-            </Button>
-            <Button variant="outline" size="lg" asChild>
-              <Link href="/projects">
-                <FolderKanban className="h-4 w-4 mr-2" />
-                Create Project
-              </Link>
-            </Button>
-          </div>
-        </Card>
+        <FirstRunChecklist counts={{
+          clients: clients.length,
+          projects: projects.length,
+          tasks: tasks.length,
+          invoices: invoices.length,
+          staff: staff.length,
+          portalClients: 0,
+        }} />
       </div>
     )
   }
@@ -695,14 +679,14 @@ export function DashboardOverview() {
               </div>
             </CardHeader>
             <CardContent className="space-y-4">
-              {team.length > 0 ? (
-                team.slice(0, 4).map((member) => {
+              {staff.length > 0 ? (
+                staff.slice(0, 4).map((member) => {
                   const memberTasks = tasks.filter((t) => t.assigneeId === member.userId)
                   const activeTasks = memberTasks.filter(t => t.status !== "done" && t.status !== "cancelled").length
-                  const displayName = member.userName || member.userEmail || "Unknown"
+                  const displayName = member.name || member.email || "Unknown"
 
                   return (
-                    <div key={member.$id} className="flex items-center gap-3">
+                    <div key={member.userId} className="flex items-center gap-3">
                       <Avatar className="h-9 w-9">
                         <AvatarFallback className="bg-primary/10 text-primary text-xs">
                           {displayName
