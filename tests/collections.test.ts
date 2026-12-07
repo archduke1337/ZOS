@@ -15,7 +15,7 @@ test("calculates remaining balances and includes partial payments in cash receiv
     { $id: "p1", invoice: "partial", amount: 30.23, paymentDate: "2026-12-03" },
     { $id: "p2", invoice: "partial", amount: 10.01, paymentDate: "2026-12-04" },
   ], "2026-12-05")
-  assert.deepEqual(summary, { collected: 40.24, outstanding: 105, overdue: 85 })
+  assert.deepEqual(summary, { invoiced: 195.24, collected: 40.24, outstanding: 105, overdue: 85 })
 })
 
 test("reports change only when there is a previous-period denominator", () => {

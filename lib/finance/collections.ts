@@ -14,15 +14,17 @@ export function summarizeCollections(invoices: Invoice[], payments: PaymentEntry
     collected += amount
   }
 
+  let invoiced = 0
   let outstanding = 0
   let overdue = 0
   for (const invoice of invoices) {
+    if (invoice.status !== "draft" && invoice.status !== "cancelled") invoiced += Math.round(invoice.total * 100)
     if (!["sent", "overdue", "partially_paid"].includes(invoice.status)) continue
     const balance = Math.max(0, Math.round(invoice.total * 100) - (paidByInvoice.get(invoice.$id) ?? 0))
     outstanding += balance
     if (invoice.status === "overdue" || invoice.dueDate?.slice(0, 10) < today) overdue += balance
   }
-  return { collected: collected / 100, outstanding: outstanding / 100, overdue: overdue / 100 }
+  return { invoiced: invoiced / 100, collected: collected / 100, outstanding: outstanding / 100, overdue: overdue / 100 }
 }
 
 export function collectionChange(current: number, previous: number) {
