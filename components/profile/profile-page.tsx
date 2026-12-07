@@ -4,7 +4,7 @@ import { PageHeading } from "@/components/ui/page-heading"
 
 import { useTransition, useMemo, useEffect } from "react"
 import { useAuth } from "@/components/auth/auth-provider"
-import { useTeam } from "@/hooks/use-data"
+import { useWorkspaceStaff } from "@/hooks/use-data"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { z } from "zod"
@@ -37,15 +37,15 @@ const passwordSchema = z
 
 export function ProfilePage() {
   const { user, refresh } = useAuth()
-  const { team } = useTeam()
+  const { staff } = useWorkspaceStaff()
   const { toast } = useToast()
   const [isPendingProfile, startProfileTransition] = useTransition()
   const [isPendingPassword, startPasswordTransition] = useTransition()
 
   // Find current user's team member record
   const currentTeamMember = useMemo(() => {
-    return team.find((member) => member.userId === user?.$id)
-  }, [team, user?.$id])
+    return staff.find((member) => member.userId === user?.$id)
+  }, [staff, user?.$id])
 
   const profileForm = useForm<z.infer<typeof profileSchema>>({
     resolver: zodResolver(profileSchema),

@@ -370,6 +370,44 @@ export async function revokeWorkspaceStaff(id: string) {
   revalidatePath("/team")
 }
 
+/**
+ * Everyone who can sign in to this workspace, with their role.
+ *
+ * Task assignment used to read `team_members`, which nothing in the UI creates,
+ * so a newly invited staff member never appeared in the assignee picker. Staff
+ * access is what actually exists, so that is what the pickers read.
+ */
+export async function getWorkspaceStaff(): Promise<{ userId: string; name: string; email: string; role: string }[]> {
+  try {
+    await requireStaff()
+    const { databases, users } = await createStaffClient()
+    const [links, roles] = await Promise.all([
+      listAllDocuments<UserRole>(databases, C.userRoles, [Query.orderAsc("$id")]),
+      getRoles(),
+    ])
+    const roleNames = new Map(roles.map(role => [role.$id, role.name]))
+    const rows: { userId: string; name: string; email: string; role: string }[] = []
+    for (let offset = 0; offset < links.length; offset += 8) {
+      await Promise.all(links.slice(offset, offset + 8).map(async link => {
+        try {
+          const account = await users.get({ userId: link.userId })
+          rows.push({
+            userId: link.userId,
+            name: account.name || account.email,
+            email: account.email,
+            role: roleNames.get(relationId(link.role) ?? "") ?? "member",
+          })
+        } catch (error) {
+          if (!isNotFoundError(error)) throw toActionError(error, "workspace staff")
+        }
+      }))
+    }
+    return rows.sort((a, b) => a.name.localeCompare(b.name))
+  } catch (error) {
+    throw toActionError(error, "workspace staff")
+  }
+}
+
 export async function getWorkspaceAccessDirectory() {
   const { user, roleName } = await requireAdmin()
   const { databases, users } = await createStaffClient()

@@ -28,7 +28,7 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog"
 import { KanbanSkeleton } from "@/components/dashboard/loading-skeleton"
-import { useTasks, useTeam, useProjects } from "@/hooks/use-data"
+import { useTasks, useWorkspaceStaff, useProjects } from "@/hooks/use-data"
 import { createTask, updateTask, deleteTask } from "@/lib/appwrite/data-actions"
 import type { Task } from "@/lib/appwrite/types"
 import { useToast } from "@/hooks/use-toast"
@@ -76,7 +76,7 @@ const priorityColors: Record<string, string> = {
 
 export function TasksPage() {
   const { tasks, isLoading, mutate } = useTasks()
-  const { team } = useTeam()
+  const { staff } = useWorkspaceStaff()
   const { projects } = useProjects()
   const { toast } = useToast()
 
@@ -225,7 +225,7 @@ export function TasksPage() {
 
   const getAssigneeName = (assigneeId: string | null) => {
     if (!assigneeId) return "Unassigned"
-    return team.find((m) => m.userId === assigneeId)?.userName || "Unassigned"
+    return staff.find((m) => m.userId === assigneeId)?.name || "Unassigned"
   }
 
   const getProjectName = (projectId: string) => {
@@ -369,9 +369,9 @@ export function TasksPage() {
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="unassigned">Unassigned</SelectItem>
-                    {team.map((m) => (
-                      <SelectItem key={m.$id} value={m.userId}>
-                        {m.userName || m.userEmail} ({m.role})
+                    {staff.map((m) => (
+                      <SelectItem key={m.userId} value={m.userId}>
+                        {m.name} ({m.role})
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -480,9 +480,9 @@ export function TasksPage() {
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All Assignees</SelectItem>
-            {team.map((m) => (
-              <SelectItem key={m.$id} value={m.userId}>
-                {m.userName || m.userEmail}
+            {staff.map((m) => (
+              <SelectItem key={m.userId} value={m.userId}>
+                {m.name}
               </SelectItem>
             ))}
           </SelectContent>
@@ -809,9 +809,9 @@ export function TasksPage() {
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="unassigned">Unassigned</SelectItem>
-                  {team.map((m) => (
-                    <SelectItem key={m.$id} value={m.userId}>
-                      {m.userName || m.userEmail} ({m.role})
+                  {staff.map((m) => (
+                    <SelectItem key={m.userId} value={m.userId}>
+                      {m.name} ({m.role})
                     </SelectItem>
                   ))}
                 </SelectContent>

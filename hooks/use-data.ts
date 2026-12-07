@@ -11,6 +11,7 @@ import {
   getExpenses,
   getExpensesByProject,
   getInvoices,
+  getWorkspaceStaff,
   getWorkspacePayments,
   getActivities,
   getMilestones,
@@ -250,6 +251,17 @@ export function useBudgets(projectId: string | undefined) {
     realtimeOptions,
   )
   return { budgets: data || [], isLoading, isError: error, mutate, refresh: () => mutate() }
+}
+
+// ── Workspace staff (for assignees) ─────────────────────────────────────
+
+export function useWorkspaceStaff(options = realtimeOptions) {
+  const { data, error, isLoading, mutate } = useSWR<{ userId: string; name: string; email: string; role: string }[]>(
+    ["workspaceStaff"],
+    () => getWorkspaceStaff(),
+    options,
+  )
+  return { staff: data || [], isLoading, isError: error, mutate }
 }
 
 // ── Portal (Client-facing) ──────────────────────────────────────────────
