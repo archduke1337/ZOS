@@ -18,7 +18,7 @@ export const quotationSchema = z.object({
   projectId: z.string().optional(),
   quotationNumber: z.string().min(1, "Quotation number is required"),
   items: z.array(quotationItemSchema).min(1, "At least one item is required"),
-  taxRate: z.coerce.number().min(0).default(0),
+  taxRate: z.coerce.number().min(0).max(100).default(0),
   discount: z.coerce.number().min(0).default(0),
   validUntil: z.string().optional(),
   notes: z.string().optional(),

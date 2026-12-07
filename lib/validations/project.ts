@@ -23,7 +23,7 @@ export const milestoneSchema = z.object({
   name: z.string().min(2, "Milestone name must be at least 2 characters"),
   description: z.string().optional(),
   dueDate: z.string().optional(),
-  sortOrder: z.coerce.number().default(0),
+  sortOrder: z.coerce.number().int().min(0).default(0),
 })
 
 export type MilestoneInput = z.infer<typeof milestoneSchema>

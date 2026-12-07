@@ -3,7 +3,11 @@ import assert from "node:assert/strict"
 import { AppError } from "../lib/errors"
 import { assertInput, assertUpdate, parseInput } from "../lib/validations/validate"
 import { clientSchema } from "../lib/validations/client"
-import { projectSchema } from "../lib/validations/project"
+import { milestoneSchema, projectSchema } from "../lib/validations/project"
+import { caseStudySchema } from "../lib/validations/service"
+import { teamMemberSchema } from "../lib/validations/team"
+import { taskSchema } from "../lib/validations/task"
+import { budgetSchema } from "../lib/validations/budget"
 
 function isInvalid(error: unknown): boolean {
   return error instanceof AppError && error.code === "invalid"
@@ -36,4 +40,41 @@ test("assertUpdate retains explicit clears and drops undeclared fields or defaul
 test("assertUpdate validates provided known fields", () => {
   assert.throws(() => assertUpdate(projectSchema, { status: "not-a-status" }), isInvalid)
   assert.throws(() => assertUpdate(projectSchema, { priority: "extreme" }), isInvalid)
+})
+
+test("sort order rejects fractions and negatives", () => {
+  for (const sortOrder of [-1, 1.5]) {
+    assert.equal(milestoneSchema.safeParse({ projectId: "project", name: "Milestone", sortOrder }).success, false)
+    assert.equal(taskSchema.safeParse({ projectId: "project", name: "Task", sortOrder }).success, false)
+  }
+})
+
+test("budget currency accepts supported ISO codes and rejects invalid codes", () => {
+  const budget = { projectId: "project", totalAmount: 1 }
+  assert.equal(budgetSchema.safeParse({ ...budget, currency: "usd" }).success, true)
+  assert.equal(budgetSchema.safeParse({ ...budget, currency: "INR" }).success, true)
+  for (const currency of ["", "FOO", "US", "USDX", "U SD", "123"]) {
+    assert.equal(budgetSchema.safeParse({ ...budget, currency }).success, false)
+  }
+})
+
+test("assertUpdate rejects non-object payloads with AppError", () => {
+  for (const value of [null, undefined, [], "x", 1]) {
+    assert.throws(() => assertUpdate(projectSchema, value as unknown as Record<string, unknown>), isInvalid)
+  }
+})
+
+test("team member role uses observer rather than viewer", () => {
+  const member = { teamId: "team", userId: "user", userName: "User", userEmail: "user@example.com" }
+  assert.equal(teamMemberSchema.safeParse({ ...member, role: "observer" }).success, true)
+  assert.equal(teamMemberSchema.safeParse({ ...member, role: "viewer" }).success, false)
+})
+
+test("URL fields accept HTTP(S) and reject executable or local schemes", () => {
+  assert.equal(caseStudySchema.safeParse({ title: "Test", liveUrl: "https://example.com" }).success, true)
+  assert.equal(caseStudySchema.safeParse({ title: "Test", liveUrl: "http://example.com" }).success, true)
+  assert.equal(caseStudySchema.safeParse({ title: "Test", liveUrl: "" }).success, true)
+  for (const liveUrl of ["javascript:alert(1)", "data:text/html,x", "file:///etc/passwd", "ftp://example.com"]) {
+    assert.equal(caseStudySchema.safeParse({ title: "Test", liveUrl }).success, false)
+  }
 })

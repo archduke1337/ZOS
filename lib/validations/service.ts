@@ -29,7 +29,7 @@ export const caseStudySchema = z.object({
   description: z.string().optional(),
   projectId: z.string().optional(),
   industry: z.string().optional(),
-  liveUrl: z.string().url("Must be a valid URL").optional().or(z.literal("")),
+  liveUrl: z.httpUrl("Must be a valid URL").optional().or(z.literal("")),
   featuredImageId: z.string().optional(),
   status: z.enum(["draft", "published"]).default("draft"),
 })

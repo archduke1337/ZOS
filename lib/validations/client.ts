@@ -8,7 +8,7 @@ export const clientSchema = z.object({
   description: z.string().optional(),
   email: z.string().email("Invalid email address").optional().or(z.literal("")),
   phone: z.string().optional(),
-  website: z.string().url("Invalid URL").optional().or(z.literal("")),
+  website: z.httpUrl("Invalid URL").optional().or(z.literal("")),
   address: z.string().optional(),
   status: z.enum(["active", "inactive", "lead"]).default("active"),
 })

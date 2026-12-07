@@ -17,7 +17,7 @@ export const createInvoiceSchema = z.object({
   installmentId: z.string().optional(),
   invoiceNumber: z.string().min(1, "Invoice number is required"),
   items: z.array(invoiceItemSchema).min(1, "At least one item is required"),
-  taxRate: z.coerce.number().min(0).default(0),
+  taxRate: z.coerce.number().min(0).max(100).default(0),
   discount: z.coerce.number().min(0).default(0),
   issueDate: z.string().min(1, "Issue date is required"),
   dueDate: z.string().min(1, "Due date is required"),
@@ -29,6 +29,8 @@ export const updateInvoiceSchema = z.object({
   status: z.enum(["draft", "sent", "paid", "partially_paid", "overdue", "cancelled"]).optional(),
   notes: z.string().optional(),
   dueDate: z.string().optional(),
+  taxRate: z.coerce.number().min(0).max(100).optional(),
+  discount: z.coerce.number().min(0).optional(),
 })
 
 // ── Payment ─────────────────────────────────────────────────────────────

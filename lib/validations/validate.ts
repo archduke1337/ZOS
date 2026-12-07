@@ -36,6 +36,10 @@ export function assertUpdate(
   schema: z.ZodObject<Record<string, z.ZodType>>,
   data: Record<string, unknown>,
 ): Record<string, unknown> {
+  if (data === null || typeof data !== "object" || Array.isArray(data)) {
+    throw new AppError("invalid", "That request was not valid.")
+  }
+
   const fields = schema.shape
   const update: Record<string, unknown> = {}
   const values: Record<string, unknown> = {}

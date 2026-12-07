@@ -2,7 +2,7 @@
 import { z } from "zod"
 
 // Auth
-export { signupSchema, loginSchema, type SignupInput, type LoginInput } from "./auth"
+export { signupSchema, loginSchema, nameSchema, type SignupInput, type LoginInput } from "./auth"
 
 // Client
 export { clientSchema, clientUserSchema, type ClientInput, type ClientUserInput } from "./client"
@@ -21,9 +21,11 @@ export {
   taskSchema,
   taskStatusSchema,
   taskCommentSchema,
+  taskDependencySchema,
   timeLogSchema,
   type TaskInput,
   type TaskCommentInput,
+  type TaskDependencyInput,
   type TimeLogInput,
 } from "./task"
 
@@ -81,6 +83,7 @@ export {
 
 // Server-side helpers
 export { parseInput, assertInput, assertUpdate } from "./validate"
+export { idSchema, uuidSchema } from "./id"
 
 // Utility
 export function validateFormData<T extends z.ZodSchema>(
