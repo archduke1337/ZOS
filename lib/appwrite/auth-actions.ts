@@ -1,7 +1,7 @@
 "use server"
 
 import { logActionEvent } from "@/lib/action-events"
-import { ID, Query } from "node-appwrite"
+import { ID } from "node-appwrite"
 import {
   createAdminClient,
   createPublicClient,
@@ -14,7 +14,6 @@ import {
 import { redirect } from "next/navigation"
 import { revalidatePath } from "next/cache"
 import { currentSlot, workspaceDatabaseId } from "@/lib/workspaces/current"
-import { appwriteConfig } from "./config"
 import { findInvitation } from "@/lib/workspaces/invite-store"
 import { getSignupMode, verifySignupAllowed } from "@/lib/auth/signup-policy"
 import { loginSchema, nameSchema, signupSchema, emailSchema, passwordSchema } from "@/lib/validations"
@@ -25,7 +24,6 @@ export interface AuthResult {
 }
 
 
-const C = appwriteConfig.collections
 
 // ============================================================================
 // SIGN UP
@@ -215,29 +213,6 @@ export async function updateProfile(formData: FormData): Promise<AuthResult> {
     const { account } = await createSessionClient()
     await account.updateName({ name })
 
-    try {
-      const { databases } = await createAdminClient()
-      const databaseId = await workspaceDatabaseId()
-      let cursor: string | undefined
-      do {
-        const memberships = await databases.listRows({
-          databaseId,
-          tableId: C.teamMembers,
-          queries: [
-            Query.equal("userId", user.$id),
-            Query.limit(100),
-            ...(cursor ? [Query.cursorAfter(cursor)] : []),
-          ],
-        })
-        for (const membership of memberships.rows) {
-          await databases.updateRow({ databaseId, tableId: C.teamMembers, rowId: membership.$id, data: { userName: name } })
-        }
-        cursor = memberships.rows.length === 100 ? memberships.rows.at(-1)?.$id : undefined
-      } while (cursor)
-    } catch (syncError: unknown) {
-      console.error("[auth] team profile sync failed", syncError)
-      return { success: false, error: "Name updated, but team profile synchronization failed. Please try again." }
-    }
 
     revalidatePath("/profile")
     revalidatePath("/team")

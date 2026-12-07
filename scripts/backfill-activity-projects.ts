@@ -87,7 +87,6 @@ const context: ActivityProjectContext = {
       process.env.NEXT_PUBLIC_AMS_MILESTONES_COLLECTION_ID || "milestones",
     budgets: process.env.NEXT_PUBLIC_AMS_BUDGETS_COLLECTION_ID || "budgets",
     timeLogs: process.env.NEXT_PUBLIC_AMS_TIME_LOGS_COLLECTION_ID || "time_logs",
-    teams: process.env.NEXT_PUBLIC_AMS_TEAMS_COLLECTION_ID || "teams",
   },
 };
 

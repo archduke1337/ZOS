@@ -28,8 +28,6 @@ export const appwriteConfig = {
     // Project & Team Orchestration
     projects: process.env.NEXT_PUBLIC_AMS_PROJECTS_COLLECTION_ID || "projects",
     milestones: process.env.NEXT_PUBLIC_AMS_MILESTONES_COLLECTION_ID || "milestones",
-    teams: process.env.NEXT_PUBLIC_AMS_TEAMS_COLLECTION_ID || "teams",
-    teamMembers: process.env.NEXT_PUBLIC_AMS_TEAM_MEMBERS_COLLECTION_ID || "team_members",
 
     // Task Management & Time Tracking
     tasks: process.env.NEXT_PUBLIC_AMS_TASKS_COLLECTION_ID || "tasks",

@@ -18,7 +18,6 @@ export interface ActivityProjectContext {
     milestones: string
     budgets: string
     timeLogs: string
-    teams: string
   }
 }
 
@@ -74,10 +73,6 @@ export async function resolveActivityProjectId(
       case "budget": {
         const budget = await databases.getRow({ databaseId, tableId: collections.budgets, rowId: targetId })
         return relationId(budget.project)
-      }
-      case "team": {
-        const team = await databases.getRow({ databaseId, tableId: collections.teams, rowId: targetId })
-        return relationId(team.project)
       }
       case "time_log": {
         try {

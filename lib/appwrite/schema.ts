@@ -8,7 +8,7 @@ import { organizationsTable, slotsTable } from "../workspaces/resources";
  * Modules:
  * 1. Identity & Access Management  (roles, user_roles)
  * 2. Client Management             (clients, client_users)
- * 3. Project & Team Orchestration   (projects, milestones, teams, team_members)
+ * 3. Project Orchestration          (projects, milestones)
  * 4. Task Management & Time Tracking(tasks, task_dependencies, task_comments, time_logs)
  * 5. Financials & Billing           (budgets, budget_installments, expenses,
  *                                    quotations, quotation_items,
@@ -184,35 +184,6 @@ const milestones: CollDef = {
     { key: "dueDate", type: "datetime", required: false },
     { key: "sortOrder", type: "integer", required: false, defaultValue: 0, min: 0 },
     // 'project' is a relationship → projects
-  ],
-};
-
-const teams: CollDef = {
-  id: "teams",
-  name: "Teams",
-  attributes: [
-    { key: "name", type: "string", size: 200, required: true },
-    { key: "description", type: "string", size: 500, required: false },
-    // 'project' is a relationship → projects
-  ],
-};
-
-const teamMembers: CollDef = {
-  id: "team_members",
-  name: "Team Members",
-  attributes: [
-    { key: "userId", type: "string", size: 36, required: true },
-    { key: "userName", type: "string", size: 200, required: false },
-    { key: "userEmail", type: "email", required: false },
-    {
-      key: "role",
-      type: "enum",
-      elements: ["lead", "member", "observer"],
-      required: true,
-      defaultValue: "member",
-    },
-    { key: "joinedAt", type: "datetime", required: false },
-    // 'team' is a relationship → teams
   ],
 };
 
@@ -605,7 +576,6 @@ export const COLLECTIONS: CollDef[] = [
   userRoles,
   clientUsers,
   projects,
-  teams,
   deliverables,
   documentLinks,
   // Dependent on projects
@@ -614,7 +584,6 @@ export const COLLECTIONS: CollDef[] = [
   quotations,
   invoices,
   // Dependent on above
-  teamMembers,
   budgetInstallments,
   quotationItems,
   invoiceItems,
@@ -672,24 +641,6 @@ export const RELATIONSHIPS: RelDef[] = [
     twoWay: true,
     key: "project",
     twoWayKey: "milestones",
-    onDelete: "cascade",
-  },
-  {
-    from: "teams",
-    to: "projects",
-    type: "manyToOne",
-    twoWay: true,
-    key: "project",
-    twoWayKey: "teams",
-    onDelete: "cascade",
-  },
-  {
-    from: "team_members",
-    to: "teams",
-    type: "manyToOne",
-    twoWay: true,
-    key: "team",
-    twoWayKey: "members",
     onDelete: "cascade",
   },
   // Financials
@@ -801,7 +752,6 @@ export const INDEXES: IdxDef[] = [
   { collection: "milestones", key: "idx_status", type: "key", attributes: ["status"] },
 
   // Team Members
-  { collection: "team_members", key: "idx_userId", type: "key", attributes: ["userId"] },
 
   // Tasks
   { collection: "tasks", key: "idx_projectId", type: "key", attributes: ["projectId"] },
