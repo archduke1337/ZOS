@@ -23,7 +23,15 @@ export const workspaceResources = cache(async () => {
 })
 
 export async function workspaceDatabaseId() {
-  return (await workspaceResources()).databaseId
+  const { databaseId } = await workspaceResources()
+  // Fail loudly instead of querying an empty database ID, which otherwise
+  // surfaces as an opaque `unavailable` error on every read.
+  if (!databaseId) {
+    throw new Error(
+      "No Appwrite database configured. Set NEXT_PUBLIC_APPWRITE_DATABASE_ID (single workspace) or ZOS_WORKSPACE_DOMAIN (multi-workspace).",
+    )
+  }
+  return databaseId
 }
 
 export async function workspaceBucket(logicalId: string) {
