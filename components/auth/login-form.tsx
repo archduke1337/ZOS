@@ -6,13 +6,34 @@ import { zodResolver } from "@hookform/resolvers/zod"
 import Link from "next/link"
 import { signIn } from "@/lib/appwrite/auth-actions"
 import { loginSchema, type LoginInput } from "@/lib/validations/auth"
+import { safeRedirectPath } from "@/lib/validations/url"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Card, CardContent, CardHeader } from "@/components/ui/card"
 import { Loader2, AlertTriangle } from "lucide-react"
 
-export function LoginForm({ createOrganization, invitation, signInAvailable }: { createOrganization: boolean; invitation?: string; signInAvailable: boolean }) {
+function nextDestination({ invitation, createOrganization, redirectPath, fallback }: {
+  invitation?: string
+  createOrganization: boolean
+  redirectPath?: string
+  fallback: string
+}) {
+  if (invitation) return `/invite?token=${invitation}`
+  if (createOrganization) return "/organizations/new"
+  return safeRedirectPath(redirectPath, window.location.origin, fallback)
+}
+
+function signupHref({ invitation, createOrganization, redirectPath }: { invitation?: string; createOrganization: boolean; redirectPath?: string }) {
+  const params = new URLSearchParams()
+  if (invitation) params.set("invite", invitation)
+  else if (createOrganization) params.set("createOrganization", "1")
+  if (redirectPath) params.set("redirect", redirectPath)
+  const query = params.toString()
+  return query ? `/signup?${query}` : "/signup"
+}
+
+export function LoginForm({ createOrganization, invitation, signInAvailable, redirectPath }: { createOrganization: boolean; invitation?: string; signInAvailable: boolean; redirectPath?: string }) {
   const [error, setError] = useState<string | null>(null)
   const {
     register,
@@ -32,7 +53,7 @@ export function LoginForm({ createOrganization, invitation, signInAvailable }: {
     const result = await signIn(formData)
 
     if (result.success) {
-      window.location.replace(invitation ? `/invite?token=${invitation}` : createOrganization ? "/organizations/new" : "/access")
+      window.location.replace(nextDestination({ invitation, createOrganization, redirectPath, fallback: "/access" }))
     } else {
       setError(result.error || "Failed to sign in")
     }
@@ -45,11 +66,11 @@ export function LoginForm({ createOrganization, invitation, signInAvailable }: {
       </CardHeader>
       <CardContent>
         {!signInAvailable && (
-          <div className="mb-4 rounded-lg border border-neutral-500/50 bg-neutral-500/10 p-4 text-sm">
+          <div className="mb-4 rounded-lg border border-warning/50 bg-warning/10 p-4 text-sm">
             <div className="flex items-start gap-2">
-              <AlertTriangle className="h-5 w-5 text-neutral-500 shrink-0 mt-0.5" />
+              <AlertTriangle className="h-5 w-5 text-warning shrink-0 mt-0.5" aria-hidden="true" />
               <div>
-                <p className="font-medium text-neutral-500">Sign-in unavailable</p>
+                <p className="font-medium text-warning">Sign-in unavailable</p>
                 <p className="text-muted-foreground mt-1">Contact your workspace administrator to configure sign-in.</p>
               </div>
             </div>
@@ -58,7 +79,7 @@ export function LoginForm({ createOrganization, invitation, signInAvailable }: {
 
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
           {error && (
-            <div role="alert" className="rounded-md border p-3 text-sm">
+            <div role="alert" className="rounded-md border border-destructive/50 bg-destructive/10 p-3 text-sm text-destructive">
               {error}
             </div>
           )}
@@ -91,7 +112,7 @@ export function LoginForm({ createOrganization, invitation, signInAvailable }: {
         </form>
         <p className="mt-4 text-center text-sm text-muted-foreground">
           {"Don't have an account? "}
-          <Link href={invitation ? `/signup?invite=${invitation}` : createOrganization ? "/signup?createOrganization=1" : "/signup"} className="text-primary hover:underline">
+          <Link href={signupHref({ invitation, createOrganization, redirectPath })} className="text-primary hover:underline">
             Create an account
           </Link>
         </p>

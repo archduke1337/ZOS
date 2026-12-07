@@ -29,6 +29,21 @@ function safeEqual(a: string, b: string): boolean {
   return timingSafeEqual(left, right)
 }
 
+/**
+ * Whether an uninvited visitor can create an account right now.
+ *
+ * `open` always can. `invite` only when an invite code is configured; without
+ * one the form can never succeed, so the sign-up screen explains that instead
+ * of collecting details that will be rejected. `closed` never can. Invited
+ * visitors are unaffected: a valid workspace invitation does not need the code.
+ */
+export function selfServeSignupAvailable(): boolean {
+  const mode = getSignupMode()
+  if (mode === "open") return true
+  if (mode === "closed") return false
+  return Boolean((process.env.SIGNUP_INVITE_CODE ?? "").trim())
+}
+
 export type SignupDecision = { allowed: true } | { allowed: false; error: string }
 
 export function verifySignupAllowed(inviteCode: string | null | undefined): SignupDecision {
