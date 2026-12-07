@@ -12,6 +12,7 @@ import {
   Receipt,
   FileText,
   LogOut,
+  UserRound,
 } from "lucide-react"
 
 const portalNav = [
@@ -19,6 +20,7 @@ const portalNav = [
   { name: "Projects", href: "/portal/projects", icon: FolderKanban },
   { name: "Invoices", href: "/portal/invoices", icon: Receipt },
   { name: "Quotes", href: "/portal/quotes", icon: FileText },
+  { name: "Account", href: "/portal/account", icon: UserRound },
 ]
 
 export function PortalLayout({ children }: { children: React.ReactNode }) {
