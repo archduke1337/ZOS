@@ -12,8 +12,8 @@ import { Badge } from "@/components/ui/badge"
 import { Progress } from "@/components/ui/progress"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { ChartSkeleton } from "@/components/dashboard/loading-skeleton"
-import { useProjects, useClients, useTeam, useExpenses, useQuotes, useInvoices, useTasks, useWorkspacePayments } from "@/hooks/use-data"
-import type { Invoice, Expense, Task, Quotation, Project, Client, TeamMember } from "@/lib/appwrite/types"
+import { useProjects, useClients, useWorkspaceStaff, useExpenses, useQuotes, useInvoices, useTasks, useWorkspacePayments } from "@/hooks/use-data"
+import type { Invoice, Expense, Task, Quotation, Project, Client } from "@/lib/appwrite/types"
 import {
   Download, TrendingUp, Users, DollarSign,
   BarChart3, FileText, CheckCircle2, Calendar, Target, Wallet,
@@ -37,7 +37,7 @@ export function ReportsPage() {
 
   const { projects, isLoading: projectsLoading, isValidating: projectsValidating, refresh: refreshProjects } = useProjects()
   const { clients, isLoading: clientsLoading, isValidating: clientsValidating } = useClients()
-  const { team, isLoading: teamLoading, isValidating: teamValidating } = useTeam()
+  const { staff, isLoading: teamLoading, isValidating: teamValidating } = useWorkspaceStaff()
   const { expenses, isLoading: expensesLoading, isValidating: expensesValidating, refresh: refreshExpenses } = useExpenses()
   const { quotes, isLoading: quotesLoading, isValidating: quotesValidating } = useQuotes()
   const { invoices, isLoading: invoicesLoading, isValidating: invoicesValidating, refresh: refreshInvoices } = useInvoices()
@@ -211,20 +211,20 @@ export function ReportsPage() {
   // ── Team Workload ─────────────────────────────────────────────────────
 
   const teamWorkload = useMemo(() => {
-    return team.map((member: TeamMember) => {
-      const memberTasks = tasks.filter((t: Task) => t.assigneeId === member.userId)
+    return staff.map(person => {
+      const memberTasks = tasks.filter((t: Task) => t.assigneeId === person.userId)
       const completed = memberTasks.filter((t: Task) => t.status === "done").length
       const inProgress = memberTasks.filter((t: Task) => t.status === "in_progress" || t.status === "todo").length
 
       return {
-        name: (member.userName || "").split(" ")[0],
-        role: member.role,
+        name: person.name.split(" ")[0],
+        role: person.role,
         completed,
         inProgress,
         total: memberTasks.length,
       }
     }).filter(m => m.total > 0)
-  }, [team, tasks])
+  }, [staff, tasks])
 
   // ── Export ────────────────────────────────────────────────────────────
 

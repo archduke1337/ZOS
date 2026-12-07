@@ -10,20 +10,12 @@ import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Progress } from "@/components/ui/progress"
-import { Label } from "@/components/ui/label"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
 import { TableSkeleton } from "@/components/dashboard/loading-skeleton"
-import { useTeam, useTasks, useProjects, useTimeLogsForRange } from "@/hooks/use-data"
-import { updateTeamMember, updateTask } from "@/lib/appwrite/data-actions"
-import type { TeamMember, Task } from "@/lib/appwrite/types"
-import { Mail, AlertTriangle, ChevronLeft, ChevronRight, Users, Edit2, Save, X, Loader2 } from "lucide-react"
+import { useWorkspaceStaff, useTasks, useProjects, useTimeLogsForRange } from "@/hooks/use-data"
+import { updateTask } from "@/lib/appwrite/data-actions"
+import type { Task } from "@/lib/appwrite/types"
+import { Mail, AlertTriangle, ChevronLeft, ChevronRight, Users } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
 import { localDateKey, localDayBoundary } from "@/lib/dates"
 
@@ -52,14 +44,19 @@ const generateWeekCalendar = (weekOffset = 0) => {
 }
 
 export function TeamPage() {
-  const { team, isLoading, mutate } = useTeam()
+  const { staff, isLoading } = useWorkspaceStaff()
+
+  // The workload calendar only needs who people are and what they are assigned;
+  // staff access is the record that actually exists for both.
+  const team = React.useMemo(
+    () => staff.map(person => ({ $id: person.userId, userId: person.userId, userName: person.name, userEmail: person.email, role: person.role })),
+    [staff],
+  )
   const { tasks, mutate: mutateTasks } = useTasks()
   const { projects } = useProjects()
   const { toast } = useToast()
 
   const [weekOffset, setWeekOffset] = useState(0)
-  const [editingMember, setEditingMember] = useState<string | null>(null)
-  const [editRole, setEditRole] = useState<string>("member")
   const [isPending, startTransition] = useTransition()
   const [reassigningTask, setReassigningTask] = useState<Task | null>(null)
   const [draggedTask, setDraggedTask] = useState<Task | null>(null)
@@ -129,39 +126,13 @@ export function TeamPage() {
     })
   }
 
-  const handleEditStart = (member: TeamMember) => {
-    setEditingMember(member.$id)
-    setEditRole(member.role)
-  }
-
-  const handleSaveEdit = (memberId: string) => {
-    startTransition(async () => {
-      try {
-        await updateTeamMember(memberId, { role: editRole })
-        toast({ title: "Team member updated" })
-        setEditingMember(null)
-        mutate()
-      } catch (error) {
-        toast({
-          title: "Error",
-          description: error instanceof Error ? error.message : "Failed to update team member",
-          variant: "destructive",
-        })
-      }
-    })
-  }
-
-  const handleCancelEdit = () => {
-    setEditingMember(null)
-  }
-
   const getProjectName = (projectId: string) => {
     return projects.find((p) => p.$id === projectId)?.name || "Unknown"
   }
 
-  const getMemberDisplayName = (member: TeamMember) => member.userName || member.userEmail || "Unknown"
+  const getMemberDisplayName = (member: { userName?: string; userEmail?: string }) => member.userName || member.userEmail || "Unknown"
 
-  const getMemberInitials = (member: TeamMember) => {
+  const getMemberInitials = (member: { userName?: string; userEmail?: string }) => {
     const name = getMemberDisplayName(member)
     return name
       .split(" ")
@@ -199,9 +170,9 @@ export function TeamPage() {
           <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-primary/10">
             <Users className="h-6 w-6 text-primary" />
           </div>
-          <h3 className="text-lg font-semibold mb-2">No team members yet</h3>
+          <h3 className="text-lg font-semibold mb-2">Nobody has workspace access yet</h3>
           <p className="text-muted-foreground mb-4">
-            Team members are created when users sign up. Invite your team to get started.
+            Capacity and assignments come from staff access. Invite a teammate below; once they accept, they appear here and in every assignee picker.
           </p>
         </Card>
       </div>
@@ -303,7 +274,6 @@ export function TeamPage() {
             const weekHours = getMemberWeekHours(member.userId)
             const weeklyLoad = Math.min(100, (weekHours / WEEKLY_HOURS_TARGET) * 100)
             const isOverloaded = weekHours > WEEKLY_HOURS_TARGET
-            const isEditing = editingMember === member.$id
 
             return (
               <Card
@@ -350,55 +320,6 @@ export function TeamPage() {
                       <Progress value={weeklyLoad} className={`h-2 w-20 ${getLoadBg(weeklyLoad)}`} />
                     </div>
                   </div>
-
-                  {/* Edit Form */}
-                  {isEditing ? (
-                    <div className="space-y-3 mb-4 p-4 rounded-lg bg-muted/50 border">
-                      <div className="space-y-1.5">
-                        <Label className="text-xs">Role</Label>
-                        <Select value={editRole} onValueChange={setEditRole}>
-                          <SelectTrigger className="h-8 text-sm">
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="lead">Lead</SelectItem>
-                            <SelectItem value="member">Member</SelectItem>
-                            <SelectItem value="observer">Viewer</SelectItem>
-                          </SelectContent>
-                        </Select>
-                      </div>
-                      <div className="flex gap-2 pt-2">
-                        <Button
-                          size="sm"
-                          variant="default"
-                          onClick={() => handleSaveEdit(member.$id)}
-                          disabled={isPending}
-                          className="flex-1 h-8 text-xs"
-                        >
-                          {isPending ? (
-                            <>
-                              <Loader2 className="h-3 w-3 mr-1 animate-spin" />
-                              Saving...
-                            </>
-                          ) : (
-                            <>
-                              <Save className="h-3 w-3 mr-1" />
-                              Save
-                            </>
-                          )}
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={handleCancelEdit}
-                          className="flex-1 h-8 text-xs"
-                        >
-                          <X className="h-3 w-3 mr-1" />
-                          Cancel
-                        </Button>
-                      </div>
-                    </div>
-                  ) : null}
 
                   {/* Stats */}
                   <div className="flex items-center gap-4 text-sm text-muted-foreground mb-4 p-3 bg-muted/30 rounded-lg">
@@ -452,18 +373,6 @@ export function TeamPage() {
                     )}
                   </div>
 
-                  {/* Edit Button */}
-                  {!isEditing && (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => handleEditStart(member)}
-                      className="w-full h-8 text-xs"
-                    >
-                      <Edit2 className="h-3 w-3 mr-1" />
-                      Edit Role
-                    </Button>
-                  )}
                 </CardContent>
               </Card>
             )

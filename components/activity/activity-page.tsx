@@ -18,7 +18,7 @@ import {
   DropdownMenuCheckboxItem,
 } from "@/components/ui/dropdown-menu"
 import { TableSkeleton } from "@/components/dashboard/loading-skeleton"
-import { useActivities, useTeamMembers, useProjects } from "@/hooks/use-data"
+import { useActivities, useWorkspaceStaff, useProjects } from "@/hooks/use-data"
 import {
   Search,
   Filter,
@@ -62,7 +62,7 @@ const targetTypeColors: Record<string, string> = {
 
 export function ActivityPage() {
   const { activities, isLoading } = useActivities()
-  const { teamMembers } = useTeamMembers()
+  const { staff: teamMembers } = useWorkspaceStaff()
   const { projects } = useProjects()
 
   const [searchQuery, setSearchQuery] = useState("")
@@ -178,14 +178,14 @@ export function ActivityPage() {
             <DropdownMenuSeparator />
             {teamMembers.map((member) => (
               <DropdownMenuCheckboxItem
-                key={member.$id}
-                checked={filterUser.includes(member.userName || "")}
+                key={member.userId}
+                checked={filterUser.includes(member.name)}
                 onCheckedChange={(checked) => {
-                  const name = member.userName || ""
+                  const name = member.name
                   setFilterUser((prev) => (checked ? [...prev, name] : prev.filter((n) => n !== name)))
                 }}
               >
-                {member.userName || "Unknown"}
+                {member.name || "Unknown"}
               </DropdownMenuCheckboxItem>
             ))}
           </DropdownMenuContent>

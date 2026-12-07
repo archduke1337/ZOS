@@ -6,7 +6,6 @@ import {
   getProjects,
   getTasks,
   getTasksByProject,
-  getAllTeamMembers,
   getQuotations,
   getExpenses,
   getExpensesByProject,
@@ -24,7 +23,6 @@ import {
   getMyClient,
   getPortalProjects,
   getPortalInvoices,
-  getPortalFinancials,
   getPortalQuotations,
   getPortalOverview,
 } from "@/lib/appwrite/data-actions"
@@ -32,7 +30,6 @@ import type {
   Client,
   Project,
   Task,
-  TeamMember,
   Quotation,
   Expense,
   Invoice,
@@ -144,21 +141,6 @@ export function useTasks(projectId?: string, options = realtimeOptions) {
 }
 
 // ── Team Members ────────────────────────────────────────────────────────
-
-export function useTeamMembers(options = realtimeOptions) {
-  const { data, error, isLoading, mutate, isValidating } = useSWR<TeamMember[]>(
-    ["teamMembers"],
-    () => getAllTeamMembers(),
-    options,
-  )
-  return { teamMembers: data || [], isLoading, isValidating, isError: error, mutate, refresh: () => mutate() }
-}
-
-// Alias
-export function useTeam(options = realtimeOptions) {
-  const { teamMembers, isLoading, isValidating, isError, mutate, refresh } = useTeamMembers(options)
-  return { team: teamMembers, isLoading, isValidating, isError, mutate, refresh }
-}
 
 // ── Quotations ──────────────────────────────────────────────────────────
 
@@ -310,15 +292,6 @@ export function usePortalInvoices() {
     realtimeOptions,
   )
   return { invoices: data || [], isLoading, isError: error, mutate }
-}
-
-export function usePortalFinancials() {
-  const { data, error, isLoading } = useSWR(
-    ["portalFinancials"],
-    () => getPortalFinancials(),
-    realtimeOptions,
-  )
-  return { financials: data ?? { totalInvoiced: 0, totalPaid: 0, outstanding: 0, overdue: 0 }, isLoading, isError: error }
 }
 
 export function usePortalQuotations() {

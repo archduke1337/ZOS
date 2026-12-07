@@ -81,8 +81,6 @@ import {
   taskSchema,
   taskStatusSchema,
   idSchema,
-  teamMemberSchema,
-  teamSchema,
   timeLogSchema,
   updateInvoiceSchema,
 } from "@/lib/validations"
@@ -806,23 +804,6 @@ export async function getTeams(projectId: string): Promise<Team[]> {
   }
 }
 
-export async function createTeam(data: { projectId: string; name: string; description?: string }) {
-  return mutate("create team", async () => {
-  await requireStaff()
-  assertInput(teamSchema, data)
-  const { databases } = await createStaffClient()
-  const doc = await databases.createRow({ databaseId: await workspaceDatabaseId(), tableId: C.teams, rowId: ID.unique(), data: {
-    project: data.projectId,
-    name: data.name,
-    description: data.description || null,
-  } })
-  await logActivity("created", data.name, "team", "Team created", doc.$id)
-  revalidatePath("/projects")
-  revalidatePath("/team")
-  return plainAppwriteData(doc as unknown as Team)
-  })
-}
-
 export async function deleteTeam(id: string) {
   return mutate("delete team", async () => {
     await requireStaff()
@@ -838,18 +819,6 @@ export async function deleteTeam(id: string) {
 
 // ── Team Members ───────────────────────────────────────────────────────
 
-export async function getTeamMembers(teamId: string): Promise<TeamMember[]> {
-  try {
-    const { databases } = await createStaffClient()
-    return await listAllDocuments<TeamMember>(databases, C.teamMembers, [
-      Query.equal("team", teamId),
-      Query.orderAsc("$id"),
-    ])
-  } catch (error) {
-    throw toActionError(error)
-  }
-}
-
 export async function getAllTeamMembers(): Promise<TeamMember[]> {
   try {
     const { databases } = await createStaffClient()
@@ -860,60 +829,6 @@ export async function getAllTeamMembers(): Promise<TeamMember[]> {
   } catch (error) {
     throw toActionError(error)
   }
-}
-
-export async function addTeamMember(data: {
-  teamId: string
-  userId: string
-  userName: string
-  userEmail: string
-  role?: string
-}) {
-  return mutate("add team member", async () => {
-  await requireStaff()
-  assertInput(teamMemberSchema, data)
-  const { databases } = await createStaffClient()
-  const doc = await databases.createRow({ databaseId: await workspaceDatabaseId(), tableId: C.teamMembers, rowId: ID.unique(), data: {
-    team: data.teamId,
-    userId: data.userId,
-    userName: data.userName,
-    userEmail: data.userEmail,
-    role: data.role || "member",
-    joinedAt: new Date().toISOString(),
-  } })
-  await logActivity("created", data.userName, "team", "Member added to team", data.teamId)
-  revalidatePath("/team")
-  revalidatePath("/projects")
-  return plainAppwriteData(doc as unknown as TeamMember)
-  })
-}
-
-export async function updateTeamMember(id: string, data: Record<string, unknown>) {
-  return mutate("update team member", async () => {
-    await requireStaff()
-    assertInput(idSchema, id)
-    const update = assertUpdate(teamMemberSchema, data)
-    const { databases } = await createStaffClient()
-    const { teamId, ...fields } = update
-    const payload = teamId === undefined ? fields : { ...fields, team: teamId || null }
-    const doc = await databases.updateRow({ databaseId: await workspaceDatabaseId(), tableId: C.teamMembers, rowId: id, data: payload })
-    await logActivity("updated", doc.userName || "Member", "team", "Team member updated", relationId(doc.team) ?? id)
-    revalidatePath("/team")
-    return plainAppwriteData(doc as unknown as TeamMember)
-  })
-}
-
-export async function removeTeamMember(id: string) {
-  return mutate("remove team member", async () => {
-    await requireStaff()
-    assertInput(idSchema, id)
-    const { databases } = await createStaffClient()
-    const member = await databases.getRow({ databaseId: await workspaceDatabaseId(), tableId: C.teamMembers, rowId: id })
-    await databases.deleteRow({ databaseId: await workspaceDatabaseId(), tableId: C.teamMembers, rowId: id })
-    await logActivity("deleted", member.userName || "Member", "team", "Removed from team", relationId(member.team) ?? id)
-    revalidatePath("/team")
-    revalidatePath("/projects")
-  })
 }
 
 // ============================================================================
@@ -2394,33 +2309,6 @@ export async function getPortalProjects(): Promise<Pick<Project, "$id" | "name" 
 }
 
 /** Invoices for this client */
-export async function getPortalFinancials(): Promise<{ totalInvoiced: number; totalPaid: number; outstanding: number; overdue: number }> {
-  try {
-    const client = await getMyClient()
-    if (!client) return { totalInvoiced: 0, totalPaid: 0, outstanding: 0, overdue: 0 }
-    const { databases } = await createAdminClient()
-    const invoices = await listAllDocuments<Invoice>(databases, C.invoices, [
-      Query.equal("client", client.$id),
-      Query.notEqual("status", "draft"),
-      Query.orderDesc("$id"),
-    ])
-    const invoiceIds = invoices.map(invoice => invoice.$id)
-    const payments = invoiceIds.length === 0 ? [] : await listAllDocuments<InvoicePayment>(databases, C.invoicePayments, [
-      Query.equal("invoice", invoiceIds),
-      Query.orderAsc("$id"),
-    ])
-    const collections = summarizeCollections(invoices, payments)
-    return {
-      totalInvoiced: collections.invoiced,
-      totalPaid: collections.collected,
-      outstanding: collections.outstanding,
-      overdue: collections.overdue,
-    }
-  } catch (error) {
-    throw toActionError(error, "portal financials")
-  }
-}
-
 export async function getPortalInvoices(): Promise<Pick<Invoice, "$id" | "invoiceNumber" | "status" | "total" | "issueDate" | "dueDate">[]> {
   try {
     const client = await getMyClient()
