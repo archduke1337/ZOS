@@ -32,6 +32,10 @@ change risk was left alone, on purpose.
   impossible to get wrong. The real issue is that three destructive idioms
   coexist; picking one per risk class is a product decision, and migrating all
   14 calls for its own sake adds focus-trap risk.
+  _Update (2026-12): deletions now route through `confirmDelete` in
+  `lib/ui/confirm.ts` — one prompt shape for every destructive action, with
+  the two remaining bare confirms reserved for non-delete status changes
+  (invoice cancellation, portal quotation responses)._
 - **Optimistic concurrency.** Edit forms send explicit `null` for fields the
   operator cleared, which is correct for an explicit submit. Version columns on
   nine tables are not justified by any observed conflict.
