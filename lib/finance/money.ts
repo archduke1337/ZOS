@@ -1,3 +1,12 @@
+/** Compact Cr/L/K rendering for KPI cards and chart axes. */
+export function formatCompactCurrency(amount: number): string {
+  if (!Number.isFinite(amount)) return "₹0"
+  if (amount >= 10000000) return `₹${(amount / 10000000).toFixed(1)}Cr`
+  if (amount >= 100000) return `₹${(amount / 100000).toFixed(1)}L`
+  if (amount >= 1000) return `₹${(amount / 1000).toFixed(1)}K`
+  return `₹${amount}`
+}
+
 export function formatCurrency(amount: number, currency = "INR", locale = "en-IN"): string {
   const safeAmount = Number.isFinite(amount) ? amount : 0
   const candidate = typeof currency === "string" ? currency.trim().toUpperCase() : ""
