@@ -26,7 +26,9 @@ import {
   getPortalQuotations,
   getPortalOverview,
   getDashboardOverview,
+  getPaymentProviders,
 } from "@/lib/appwrite/data-actions"
+import type { PublicPaymentProvider } from "@/lib/payments/types"
 import type { DashboardOverviewData } from "@/lib/dashboard/overview"
 import type {
   Client,
@@ -316,6 +318,15 @@ export function usePortalQuotations() {
   return { quotations: data || [], isLoading, isError: error, mutate }
 }
 
+
+export function usePaymentProviders(options = realtimeOptions) {
+  const { data, error, isLoading, mutate } = useSWR<PublicPaymentProvider[]>(
+    ["paymentProviders"],
+    () => getPaymentProviders(),
+    options,
+  )
+  return { providers: data ?? [], isLoading, isError: error, refresh: () => mutate() }
+}
 
 export const workspacePaymentsKey = ["workspacePayments"] as const
 

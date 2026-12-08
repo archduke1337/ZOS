@@ -2,7 +2,8 @@
 
 import { PageHeading } from "@/components/ui/page-heading"
 
-import { usePortalInvoices } from "@/hooks/use-data"
+import { usePortalInvoices, usePaymentProviders } from "@/hooks/use-data"
+import { PaymentOptions } from "@/components/payments/payment-options"
 import { PortalLayout } from "./portal-layout"
 import { Card, CardContent } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
@@ -10,7 +11,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Input } from "@/components/ui/input"
 import { useState, useTransition } from "react"
-import { getPortalInvoiceDetail } from "@/lib/appwrite/data-actions"
+import { createPortalPaymentLink, getPortalInvoiceDetail } from "@/lib/appwrite/data-actions"
 import { formatCurrency } from "@/lib/finance/money"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
@@ -26,6 +27,7 @@ const statusVariant: Record<string, "default" | "secondary" | "destructive" | "o
 
 export function PortalInvoices() {
   const { invoices, isLoading } = usePortalInvoices()
+  const { providers } = usePaymentProviders()
   const [search, setSearch] = useState("")
   const [isPending, startTransition] = useTransition()
   const [detail, setDetail] = useState<Awaited<ReturnType<typeof getPortalInvoiceDetail>> | null>(null)
@@ -142,7 +144,15 @@ export function PortalInvoices() {
                 <div className="flex justify-between font-semibold"><dt>Total</dt><dd>{formatCurrency(detail.invoice.total)}</dd></div>
               </dl>
               {detail.invoice.notes && <p className="text-muted-foreground">{detail.invoice.notes}</p>}
-              {detail.invoice.upiId && <p className="text-muted-foreground">UPI: <span className="font-mono">{detail.invoice.upiId}</span></p>}
+              {detail.invoice.status !== "paid" && detail.invoice.status !== "cancelled" && (
+                <PaymentOptions
+                  invoiceNumber={detail.invoice.invoiceNumber}
+                  amount={detail.invoice.total}
+                  upiId={detail.invoice.upiId}
+                  providers={providers}
+                  onCreateLink={provider => createPortalPaymentLink(detail.invoice.$id, provider)}
+                />
+              )}
             </div>
           )}
           {detailError && <p role="alert" className="text-sm text-destructive">{detailError}</p>}

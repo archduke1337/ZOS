@@ -24,8 +24,9 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Textarea } from "@/components/ui/textarea"
 import { TableSkeleton } from "@/components/dashboard/loading-skeleton"
-import { useInvoices, useClients, useProjects, useWorkspacePayments } from "@/hooks/use-data"
-import { createInvoice, updateInvoice, deleteInvoice, recordPayment, getInvoice, getInvoiceItems } from "@/lib/appwrite/data-actions"
+import { useInvoices, useClients, useProjects, useWorkspacePayments, usePaymentProviders } from "@/hooks/use-data"
+import { PaymentOptions } from "@/components/payments/payment-options"
+import { createInvoice, createStaffPaymentLink, updateInvoice, deleteInvoice, recordPayment, getInvoice, getInvoiceItems } from "@/lib/appwrite/data-actions"
 import { useToast } from "@/hooks/use-toast"
 import { formatCurrency } from "@/lib/finance/money"
 import { LineItemsEditor as DocumentLineItemsEditor, type LineItem as DocumentLineItem } from "@/components/finance/line-items-editor"
@@ -187,6 +188,7 @@ export function InvoicesPage() {
   const { toast } = useToast()
 
   const { payments, isError: paymentsError, isLoading: paymentsLoading, refresh: refreshPayments } = useWorkspacePayments()
+  const { providers: paymentProviders } = usePaymentProviders()
 
   const [selectedStatus, setSelectedStatus] = useState<string>("all")
   const [selectedClient, setSelectedClient] = useState<string>("all")
@@ -711,6 +713,17 @@ export function InvoicesPage() {
                   <span className="text-muted-foreground">UPI ID</span>
                   <p className="font-mono mt-1">{viewInvoice.upiId}</p>
                 </div>
+              )}
+
+              {["sent", "partially_paid", "overdue"].includes(viewInvoice.status) && (
+                <PaymentOptions
+                  invoiceNumber={viewInvoice.invoiceNumber}
+                  amount={Math.max(0, viewInvoice.total - payments.filter(p => relationId(p.invoice) === viewInvoice.$id).reduce((sum, p) => sum + p.amount, 0))}
+                  upiId={viewInvoice.upiId}
+                  providers={paymentProviders}
+                  showUnconfigured
+                  onCreateLink={provider => createStaffPaymentLink(viewInvoice.$id, provider)}
+                />
               )}
 
               <div className="flex gap-2 pt-2">

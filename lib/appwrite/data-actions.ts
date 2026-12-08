@@ -4,7 +4,10 @@ import { z } from "zod"
 import { canChangeStaffAccess } from "@/lib/auth/access-policy"
 import { plainAppwriteData } from "./plain-data"
 import { ID, Query } from "node-appwrite"
-import { createAdminClient, getLoggedInUser } from "./server"
+import { createAdminClient, getLoggedInUser, siteOrigin } from "./server"
+import { publicPaymentProviders, readPaymentsConfig } from "@/lib/payments/config"
+import { createPaymentLink } from "@/lib/payments/create"
+import type { GatewayProviderId } from "@/lib/payments/types"
 import { summarizeCollections } from "@/lib/finance/collections"
 import { buildDashboardOverview } from "@/lib/dashboard/overview"
 import { calculateDocumentTotals, lineAmount } from "@/lib/finance/documents"
@@ -1776,6 +1779,44 @@ export async function getWorkspacePayments() {
 }
 
 
+const gatewayProviderSchema = z.enum(["razorpay", "easebuzz"])
+
+async function payableInvoiceBalance(databases: StaffDatabases, invoiceId: string) {
+  const invoice = await databases.getRow({ databaseId: await workspaceDatabaseId(), tableId: C.invoices, rowId: invoiceId }) as unknown as Invoice
+  if (invoice.status === "draft") throw new AppError("invalid", "Send the invoice before creating a payment link.")
+  if (invoice.status === "cancelled") throw new AppError("invalid", "A cancelled invoice cannot be paid.")
+  if (invoice.status === "paid") throw new AppError("invalid", "This invoice is already paid.")
+  const payments = await listAllDocuments<InvoicePayment>(databases, C.invoicePayments, [
+    Query.equal("invoice", invoiceId), Query.orderAsc("$id"),
+  ])
+  const remainingCents = toCents(invoice.total) - sumPaidCents(payments)
+  if (remainingCents <= 0) throw new AppError("invalid", "There is no balance left to pay on this invoice.")
+  return { invoice, amount: remainingCents / 100 }
+}
+
+/** Which payment providers this deployment has connected (names and on/off only, no credentials). */
+export async function getPaymentProviders() {
+  await requireUser()
+  return publicPaymentProviders(readPaymentsConfig())
+}
+
+export async function createStaffPaymentLink(invoiceId: string, provider: GatewayProviderId) {
+  return mutate("create payment link", async () => {
+    await requireFinanceWrite()
+    assertInput(idSchema, invoiceId)
+    assertInput(gatewayProviderSchema, provider)
+    const { databases } = await createStaffClient()
+    const { invoice, amount } = await payableInvoiceBalance(databases, invoiceId)
+    const link = await createPaymentLink(
+      provider,
+      { invoiceId, invoiceNumber: invoice.invoiceNumber, amount },
+      `${await siteOrigin()}/invoices`,
+    )
+    await logActivity("created", invoice.invoiceNumber, "invoice", "Payment link created", invoiceId)
+    return link
+  })
+}
+
 export async function recordPayment(data: {
   invoiceId: string
   amount: number
@@ -2430,6 +2471,30 @@ export async function getPortalInvoiceDetail(invoiceId: string) {
     }
   } catch (error) {
     throw toActionError(error, "portal invoice")
+  }
+}
+
+/** A client creating a payment link for their own issued invoice. */
+export async function createPortalPaymentLink(invoiceId: string, provider: GatewayProviderId) {
+  try {
+    await requireUser()
+    assertInput(idSchema, invoiceId)
+    assertInput(gatewayProviderSchema, provider)
+    const client = await requirePortalClient()
+    const { databases } = await createAdminClient()
+    const databaseId = await workspaceDatabaseId()
+    const invoice = await databases.getRow({ databaseId, tableId: C.invoices, rowId: invoiceId }) as unknown as Invoice
+    if (relationId(invoice.client) !== client.$id || invoice.status === "draft") {
+      throw new AppError("not_found")
+    }
+    const { amount } = await payableInvoiceBalance(databases as StaffDatabases, invoiceId)
+    return await createPaymentLink(
+      provider,
+      { invoiceId, invoiceNumber: invoice.invoiceNumber, amount },
+      `${await siteOrigin()}/portal/invoices`,
+    )
+  } catch (error) {
+    throw toActionError(error, "portal payment link")
   }
 }
 
