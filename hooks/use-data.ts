@@ -157,12 +157,6 @@ export function useQuotations(options = realtimeOptions) {
   return { quotations: data || [], isLoading, isValidating, isError: error, mutate, refresh: () => mutate() }
 }
 
-// Legacy alias
-export function useQuotes() {
-  const { quotations, ...rest } = useQuotations()
-  return { quotes: quotations, ...rest }
-}
-
 // ── Expenses ────────────────────────────────────────────────────────────
 
 export function useExpenses(projectId?: string, options = realtimeOptions) {

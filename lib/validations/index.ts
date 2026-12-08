@@ -1,5 +1,4 @@
 // Central export for all validation schemas
-import { z } from "zod"
 
 // Auth
 export { signupSchema, loginSchema, nameSchema, emailSchema, passwordSchema, type SignupInput, type LoginInput } from "./auth"
@@ -80,37 +79,5 @@ export {
 
 // Server-side helpers
 export { parseInput, assertInput, assertUpdate } from "./validate"
-export { idSchema, uuidSchema } from "./id"
+export { idSchema, uuidSchema, refId, optionalRefId } from "./id"
 export { dateTimeSchema, optionalDateTimeSchema, isValidDateTime } from "./dates"
-
-// Utility
-export function validateFormData<T extends z.ZodSchema>(
-  schema: T,
-  formData: FormData,
-): { success: true; data: z.infer<T> } | { success: false; errors: Record<string, string> } {
-  const data: Record<string, unknown> = {}
-
-  formData.forEach((value, key) => {
-    if (data[key]) {
-      if (Array.isArray(data[key])) {
-        (data[key] as unknown[]).push(value)
-      } else {
-        data[key] = [data[key], value]
-      }
-    } else {
-      data[key] = value
-    }
-  })
-
-  const result = schema.safeParse(data)
-  if (result.success) {
-    return { success: true, data: result.data }
-  }
-
-  const errors: Record<string, string> = {}
-  result.error.issues.forEach((err) => {
-    const key = err.path.join(".")
-    if (!errors[key]) errors[key] = err.message
-  })
-  return { success: false, errors }
-}

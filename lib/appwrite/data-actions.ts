@@ -85,6 +85,7 @@ import {
   taskSchema,
   taskStatusSchema,
   idSchema,
+  uuidSchema,
   timeLogSchema,
   updateInvoiceSchema,
 } from "@/lib/validations"
@@ -786,7 +787,7 @@ export async function getTasks(params?: ListParams): Promise<Task[]> {
 
 export async function getTasksByProject(projectId: string): Promise<Task[]> {
   try {
-    assertInput(z.string().min(1).max(36), projectId)
+    assertInput(idSchema, projectId)
     const { databases } = await createStaffClient()
     return await listAllDocuments<Task>(databases, C.tasks, [
       Query.equal("projectId", projectId),
@@ -1891,7 +1892,7 @@ export async function uploadDocument(formData: FormData) {
     const user = await requireStaff()
     const file = formData.get("file")
     const id = formData.get("uploadId")
-    if (!(file instanceof File) || typeof id !== "string" || !z.string().uuid().safeParse(id).success) {
+    if (!(file instanceof File) || typeof id !== "string" || !uuidSchema.safeParse(id).success) {
       throw new AppError("invalid", "Choose a file to upload.")
     }
     const issue = documentUploadError(file)
@@ -1963,7 +1964,7 @@ export async function uploadDocument(formData: FormData) {
 
 export async function deleteDocument(id: string) {
   try {
-    assertInput(z.string().min(1).max(36), id)
+    assertInput(idSchema, id)
     const { databases, storage } = await createStaffClient()
     const databaseId = await workspaceDatabaseId()
     const tableId = C.documents

@@ -1,4 +1,5 @@
 import { z } from "zod"
+import { refId } from "./id"
 
 // ── Client ──────────────────────────────────────────────────────────────
 
@@ -18,8 +19,8 @@ export type ClientInput = z.infer<typeof clientSchema>
 // ── Client User ─────────────────────────────────────────────────────────
 
 export const clientUserSchema = z.object({
-  clientId: z.string().trim().min(1, "Client is required").max(36),
-  userId: z.string().trim().min(1, "User is required").max(36),
+  clientId: refId("Client is required"),
+  userId: refId("User is required"),
   role: z.enum(["owner", "contact", "viewer"]).default("contact"),
 })
 

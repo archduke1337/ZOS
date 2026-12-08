@@ -1,4 +1,5 @@
 import { z } from "zod"
+import { refId, optionalRefId } from "./id"
 import { dateTimeSchema, optionalDateTimeSchema } from "./dates"
 
 // ── Invoice Item ────────────────────────────────────────────────────────
@@ -12,10 +13,10 @@ export const invoiceItemSchema = z.object({
 // ── Invoice ─────────────────────────────────────────────────────────────
 
 export const createInvoiceSchema = z.object({
-  clientId: z.string().trim().min(1, "Client is required").max(36),
-  projectId: z.string().trim().max(36).optional(),
-  quotationId: z.string().trim().max(36).optional(),
-  installmentId: z.string().trim().max(36).optional(),
+  clientId: refId("Client is required"),
+  projectId: optionalRefId(),
+  quotationId: optionalRefId(),
+  installmentId: optionalRefId(),
   invoiceNumber: z.string().trim().min(1, "Invoice number is required").max(50),
   items: z.array(invoiceItemSchema).min(1, "At least one item is required"),
   taxRate: z.coerce.number().min(0).max(100).default(0),
@@ -37,7 +38,7 @@ export const updateInvoiceSchema = z.object({
 // ── Payment ─────────────────────────────────────────────────────────────
 
 export const paymentSchema = z.object({
-  invoiceId: z.string().trim().min(1, "Invoice is required").max(36),
+  invoiceId: refId("Invoice is required"),
   amount: z.coerce.number().min(0.01, "Amount must be greater than 0"),
   paymentDate: dateTimeSchema,
   paymentMethod: z.enum(["bank_transfer", "upi", "cash", "cheque", "card", "other"]),

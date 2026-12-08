@@ -12,7 +12,7 @@ import { Badge } from "@/components/ui/badge"
 import { Progress } from "@/components/ui/progress"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { ChartSkeleton } from "@/components/dashboard/loading-skeleton"
-import { useProjects, useClients, useWorkspaceStaff, useExpenses, useQuotes, useInvoices, useTasks, useWorkspacePayments } from "@/hooks/use-data"
+import { useProjects, useClients, useWorkspaceStaff, useExpenses, useQuotations, useInvoices, useTasks, useWorkspacePayments } from "@/hooks/use-data"
 import type { Invoice, Expense, Task, Quotation, Project, Client } from "@/lib/appwrite/types"
 import {
   Download, TrendingUp, Users, DollarSign,
@@ -39,7 +39,7 @@ export function ReportsPage() {
   const { clients, isLoading: clientsLoading, isValidating: clientsValidating } = useClients()
   const { staff, isLoading: teamLoading, isValidating: teamValidating } = useWorkspaceStaff()
   const { expenses, isLoading: expensesLoading, isValidating: expensesValidating, refresh: refreshExpenses } = useExpenses()
-  const { quotes, isLoading: quotesLoading, isValidating: quotesValidating } = useQuotes()
+  const { quotations: quotes, isLoading: quotesLoading, isValidating: quotesValidating } = useQuotations()
   const { invoices, isLoading: invoicesLoading, isValidating: invoicesValidating, refresh: refreshInvoices } = useInvoices()
   const { payments, isLoading: paymentsLoading, isValidating: paymentsValidating, isError: paymentsError, refresh: refreshPayments } = useWorkspacePayments()
   const { tasks, isLoading: tasksLoading, isValidating: tasksValidating } = useTasks()
