@@ -24,6 +24,48 @@ const protectedRoutes = [
   "/portal",
 ]
 
+function appwriteConnectSrc(): string {
+  const endpoint = process.env.NEXT_PUBLIC_APPWRITE_ENDPOINT || ""
+  try {
+    const origin = new URL(endpoint).origin
+    return `${origin} ${origin.replace(/^http/, "ws")}`
+  } catch {
+    return ""
+  }
+}
+
+/**
+ * Per-request CSP with a script nonce. Next stamps the `x-nonce` request
+ * header value onto its own script tags; `'strict-dynamic'` then trusts
+ * scripts those load, so no 'unsafe-inline' is needed for scripts. Styles
+ * keep 'unsafe-inline' because HeroUI/React Aria emit inline styles.
+ */
+function contentSecurityPolicy(nonce: string): string {
+  const connectSrc = appwriteConnectSrc()
+  return [
+    "default-src 'self'",
+    `script-src 'nonce-${nonce}' 'strict-dynamic'`,
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob: https:",
+    "font-src 'self' data:",
+    `connect-src 'self'${connectSrc ? ` ${connectSrc}` : ""}`,
+    "worker-src 'self' blob:",
+    "frame-ancestors 'none'",
+    "form-action 'self'",
+    "base-uri 'self'",
+    "object-src 'none'",
+  ].join("; ")
+}
+
+function withSecurityHeaders(request: NextRequest): NextResponse {
+  const nonce = crypto.randomUUID()
+  const requestHeaders = new Headers(request.headers)
+  requestHeaders.set("x-nonce", nonce)
+  const response = NextResponse.next({ request: { headers: requestHeaders } })
+  response.headers.set("Content-Security-Policy", contentSecurityPolicy(nonce))
+  return response
+}
+
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl
   try {
@@ -38,7 +80,7 @@ export function proxy(request: NextRequest) {
 
   // Allow home page for everyone
   if (pathname === "/") {
-    return NextResponse.next()
+    return withSecurityHeaders(request)
   }
 
   // Check if trying to access a protected route without auth
@@ -52,7 +94,7 @@ export function proxy(request: NextRequest) {
     return NextResponse.redirect(loginUrl)
   }
 
-  return NextResponse.next()
+  return withSecurityHeaders(request)
 }
 
 export const config = {
