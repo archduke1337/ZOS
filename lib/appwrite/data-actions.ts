@@ -93,11 +93,6 @@ import { relationId, resolveActivityProjectId } from "./activity-project"
 
 const C = appwriteConfig.collections
 
-
-/** Get the role record for the current user */
-
-/** Check if user has one of the allowed roles */
-
 /** Standard pagination params */
 interface ListParams {
   limit?: number
@@ -599,9 +594,9 @@ export async function removeClientUser(id: string) {
 // ============================================================================
 
 function normalizeProject(row: Project): Project {
-  const { client, milestones, teams, budgets, ...project } = row
+  const { client, milestones, budgets, ...project } = row
   const ids = (links?: string[]) => links?.map(relationId).filter((value): value is string => value !== null)
-  return { ...project, client: relationId(client), milestones: ids(milestones), teams: ids(teams), budgets: ids(budgets) }
+  return { ...project, client: relationId(client), milestones: ids(milestones), budgets: ids(budgets) }
 }
 
 export async function getProjects(params?: ListParams): Promise<Project[]> {
@@ -768,15 +763,6 @@ export async function deleteMilestone(id: string) {
     revalidatePath("/projects")
   })
 }
-
-// ============================================================================
-// TEAMS & TEAM MEMBERS
-// ============================================================================
-
-
-
-// ── Team Members ───────────────────────────────────────────────────────
-
 
 // ============================================================================
 // TASKS

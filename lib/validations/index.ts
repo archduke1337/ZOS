@@ -53,9 +53,6 @@ export {
   type PaymentInput,
 } from "./invoice"
 
-// Team
-export { teamSchema, teamMemberSchema, type TeamInput, type TeamMemberInput } from "./team"
-
 // Service, Deliverable & Case Study
 export {
   serviceSchema,

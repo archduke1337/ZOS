@@ -142,7 +142,8 @@ export function TeamPage() {
   }
 
   const roleLabel = (role: string) => {
-    return role === "lead" ? "Lead" : role === "observer" ? "Viewer" : "Member"
+    if (!role) return "Member"
+    return role.replace(/_/g, " ").replace(/^./, (char) => char.toUpperCase())
   }
 
   if (isLoading) {

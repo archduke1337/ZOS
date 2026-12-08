@@ -2,7 +2,7 @@
 
 import { PageHeading } from "@/components/ui/page-heading"
 
-import { useTransition, useMemo, useEffect } from "react"
+import { useTransition, useEffect } from "react"
 import { useAuth } from "@/components/auth/auth-provider"
 import { useWorkspaceStaff } from "@/hooks/use-data"
 import { useForm } from "react-hook-form"
@@ -18,7 +18,7 @@ import { Badge } from "@/components/ui/badge"
 import { Separator } from "@/components/ui/separator"
 import { useToast } from "@/hooks/use-toast"
 import { updateProfile, updatePassword } from "@/lib/appwrite/auth-actions"
-import { User, Mail, Lock, Loader2, CheckCircle2, Users } from "lucide-react"
+import { User, Mail, Lock, Loader2, CheckCircle2 } from "lucide-react"
 
 const profileSchema = z.object({
   name: nameSchema,
@@ -42,10 +42,7 @@ export function ProfilePage() {
   const [isPendingProfile, startProfileTransition] = useTransition()
   const [isPendingPassword, startPasswordTransition] = useTransition()
 
-  // Find current user's team member record
-  const currentTeamMember = useMemo(() => {
-    return staff.find((member) => member.userId === user?.$id)
-  }, [staff, user?.$id])
+  const currentStaff = staff.find((member) => member.userId === user?.$id)
 
   const profileForm = useForm<z.infer<typeof profileSchema>>({
     resolver: zodResolver(profileSchema),
@@ -164,20 +161,11 @@ export function ProfilePage() {
                   Active
                 </Badge>
               </div>
-              {currentTeamMember && (
-                <>
-                  <div className="flex items-center justify-between">
-                    <span className="text-sm text-muted-foreground">Role</span>
-                    <Badge variant="outline">{currentTeamMember.role}</Badge>
-                  </div>
-                  <div className="flex items-center justify-between">
-                    <span className="text-sm text-muted-foreground">Team Member</span>
-                    <Badge variant="secondary" className="gap-1">
-                      <Users className="h-3 w-3" />
-                      Linked
-                    </Badge>
-                  </div>
-                </>
+              {currentStaff && (
+                <div className="flex items-center justify-between">
+                  <span className="text-sm text-muted-foreground">Role</span>
+                  <Badge variant="outline">{currentStaff.role.replace(/_/g, " ")}</Badge>
+                </div>
               )}
             </div>
           </CardContent>
@@ -192,15 +180,9 @@ export function ProfilePage() {
                     <User className="h-5 w-5" />
                     Profile Information
                   </CardTitle>
-                  {currentTeamMember && (
-                    <Badge variant="outline" className="gap-1 bg-neutral-500/10 text-neutral-700 border-neutral-500/20">
-                      <CheckCircle2 className="h-3 w-3" />
-                      Synced
-                    </Badge>
-                  )}
                 </div>
               </div>
-              <CardDescription>Update your personal information. Your name is synchronized with project team memberships.</CardDescription>
+              <CardDescription>Update your personal information.</CardDescription>
             </CardHeader>
             <CardContent>
               <form onSubmit={profileForm.handleSubmit(onProfileSubmit)} className="space-y-4">

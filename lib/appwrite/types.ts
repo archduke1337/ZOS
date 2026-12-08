@@ -20,7 +20,6 @@ export type ProjectStatus =
   | "cancelled";
 export type ProjectPriority = "low" | "medium" | "high" | "urgent";
 export type MilestoneStatus = "pending" | "in_progress" | "completed";
-export type TeamMemberRole = "lead" | "member" | "observer";
 
 // Tasks
 export type TaskStatus =
@@ -151,7 +150,7 @@ export interface ClientUser extends Models.Row {
 }
 
 // ============================================================================
-// 3. PROJECT & TEAM ORCHESTRATION
+// 3. PROJECT ORCHESTRATION
 // ============================================================================
 
 export interface Project extends Models.Row {
@@ -167,7 +166,6 @@ export interface Project extends Models.Row {
   client: string | null; // ID of related Client (setNull on delete)
   // Reverse relationships
   milestones?: string[];
-  teams?: string[];
   budgets?: string[];
 }
 
@@ -179,25 +177,6 @@ export interface Milestone extends Models.Row {
   sortOrder: number;
   // Relationship FK
   project: string; // ID of related Project
-}
-
-export interface Team extends Models.Row {
-  name: string;
-  description: string | null;
-  // Relationship FK
-  project: string; // ID of related Project
-  // Reverse relationship
-  members?: string[];
-}
-
-export interface TeamMember extends Models.Row {
-  userId: string;
-  userName: string | null;
-  userEmail: string | null;
-  role: TeamMemberRole;
-  joinedAt: string | null;
-  // Relationship FK
-  team: string; // ID of related Team
 }
 
 // ============================================================================
@@ -432,32 +411,4 @@ export interface AppwriteUser {
   status: boolean;
   labels: string[];
   prefs: Record<string, unknown>;
-}
-
-/** User with their role and team info */
-export interface UserWithRole {
-  user: AppwriteUser;
-  role: Role | null;
-  teamMemberships: TeamMember[];
-}
-
-/** Expanded project with loaded relationships */
-export interface ProjectExpanded extends Omit<Project, "client" | "milestones" | "teams" | "budgets"> {
-  client: Client | null;
-  milestones: Milestone[];
-  teams: Team[];
-  budgets: Budget[];
-}
-
-/** Expanded invoice with loaded relationships */
-export interface InvoiceExpanded extends Omit<Invoice, "client" | "items" | "payments"> {
-  client: Client | null;
-  items: InvoiceItem[];
-  payments: InvoicePayment[];
-}
-
-/** Expanded quotation with loaded relationships */
-export interface QuotationExpanded extends Omit<Quotation, "client" | "items"> {
-  client: Client | null;
-  items: QuotationItem[];
 }

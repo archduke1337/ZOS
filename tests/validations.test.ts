@@ -5,7 +5,6 @@ import { assertInput, assertUpdate, parseInput } from "../lib/validations/valida
 import { clientSchema } from "../lib/validations/client"
 import { milestoneSchema, projectSchema } from "../lib/validations/project"
 import { caseStudySchema } from "../lib/validations/service"
-import { teamMemberSchema } from "../lib/validations/team"
 import { taskSchema } from "../lib/validations/task"
 import { budgetSchema } from "../lib/validations/budget"
 import { isValidDateTime } from "../lib/validations/dates"
@@ -65,12 +64,6 @@ test("assertUpdate rejects non-object payloads with AppError", () => {
   for (const value of [null, undefined, [], "x", 1]) {
     assert.throws(() => assertUpdate(projectSchema, value as unknown as Record<string, unknown>), isInvalid)
   }
-})
-
-test("team member role uses observer rather than viewer", () => {
-  const member = { teamId: "team", userId: "user", userName: "User", userEmail: "user@example.com" }
-  assert.equal(teamMemberSchema.safeParse({ ...member, role: "observer" }).success, true)
-  assert.equal(teamMemberSchema.safeParse({ ...member, role: "viewer" }).success, false)
 })
 
 test("datetime fields accept bare dates and ISO datetimes but reject impossible dates", () => {
