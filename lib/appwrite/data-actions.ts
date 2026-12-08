@@ -140,6 +140,31 @@ async function listAllDocuments<T>(
 }
 
 /**
+ * The shared shape behind every params-aware list getter: no params reads all
+ * pages newest-first; params (or `paginated`) reads one page, defaulting to
+ * newest-first when the caller supplied no ordering.
+ */
+async function listCollection<T>(
+  databases: StaffDatabases,
+  tableId: string,
+  params?: ListParams,
+  options: { paginated?: boolean; fallbackOrder?: string; extraQueries?: string[] } = {},
+): Promise<T[]> {
+  if (!params && !options.paginated) {
+    return listAllDocuments<T>(databases, tableId, [Query.orderDesc("$createdAt"), Query.orderDesc("$id")])
+  }
+  const q = buildQueries({
+    ...params,
+    queries: [...(params?.queries ?? []), ...(options.extraQueries ?? [])],
+  })
+  if (!q.some((x) => x.includes("orderDesc") || x.includes("orderAsc"))) {
+    q.push(options.fallbackOrder ?? Query.orderDesc("$createdAt"))
+  }
+  const res = await databases.listRows({ databaseId: await workspaceDatabaseId(), tableId, queries: q })
+  return plainAppwriteData(res.rows as unknown as T[])
+}
+
+/**
  * Normalize failures for an action that has no other error handling, so every
  * mutation honours the `AppError` contract instead of surfacing a masked
  * framework error. Inner `.code` branching is untouched: this wraps the whole
@@ -272,12 +297,7 @@ async function logActivity(
 export async function getActivities(params?: ListParams): Promise<Activity[]> {
   try {
     const { databases } = await createStaffClient()
-    const q = buildQueries(params)
-    if (!q.some((x) => x.includes("orderDesc") || x.includes("orderAsc"))) {
-      q.push(Query.orderDesc("$createdAt"))
-    }
-    const res = await databases.listRows({ databaseId: await workspaceDatabaseId(), tableId: C.activities, queries: q })
-    return plainAppwriteData(res.rows as unknown as Activity[])
+    return await listCollection<Activity>(databases, C.activities, params, { paginated: true })
   } catch (error) {
     throw toActionError(error)
   }
@@ -482,15 +502,7 @@ export async function getWorkspaceAccessDirectory() {
 export async function getClients(params?: ListParams): Promise<Client[]> {
   try {
     const { databases } = await createStaffClient()
-    if (!params) return await listAllDocuments<Client>(databases, C.clients, [
-      Query.orderDesc("$createdAt"), Query.orderDesc("$id"),
-    ])
-    const q = buildQueries(params)
-    if (!q.some((x) => x.includes("orderDesc") || x.includes("orderAsc"))) {
-      q.push(Query.orderDesc("$createdAt"))
-    }
-    const res = await databases.listRows({ databaseId: await workspaceDatabaseId(), tableId: C.clients, queries: q })
-    return plainAppwriteData(res.rows as unknown as Client[])
+    return await listCollection<Client>(databases, C.clients, params)
   } catch (error) {
     throw toActionError(error)
   }
@@ -606,16 +618,8 @@ function normalizeProject(row: Project): Project {
 export async function getProjects(params?: ListParams): Promise<Project[]> {
   try {
     const { databases } = await createStaffClient()
-    if (!params) {
-      const rows = await listAllDocuments<Project>(databases, C.projects, [Query.orderDesc("$createdAt"), Query.orderDesc("$id")])
-      return rows.map(normalizeProject)
-    }
-    const q = buildQueries(params)
-    if (!q.some((x) => x.includes("orderDesc") || x.includes("orderAsc"))) {
-      q.push(Query.orderDesc("$createdAt"))
-    }
-    const res = await databases.listRows({ databaseId: await workspaceDatabaseId(), tableId: C.projects, queries: q })
-    return (res.rows as unknown as Project[]).map(normalizeProject)
+    const rows = await listCollection<Project>(databases, C.projects, params)
+    return rows.map(normalizeProject)
   } catch (error) {
     throw toActionError(error)
   }
@@ -775,15 +779,7 @@ export async function deleteMilestone(id: string) {
 export async function getTasks(params?: ListParams): Promise<Task[]> {
   try {
     const { databases } = await createStaffClient()
-    if (!params) return await listAllDocuments<Task>(databases, C.tasks, [
-      Query.orderDesc("$createdAt"), Query.orderDesc("$id"),
-    ])
-    const q = buildQueries(params)
-    if (!q.some((x) => x.includes("orderDesc") || x.includes("orderAsc"))) {
-      q.push(Query.orderDesc("$createdAt"))
-    }
-    const res = await databases.listRows({ databaseId: await workspaceDatabaseId(), tableId: C.tasks, queries: q })
-    return plainAppwriteData(res.rows as unknown as Task[])
+    return await listCollection<Task>(databases, C.tasks, params)
   } catch (error) {
     throw toActionError(error)
   }
@@ -1001,12 +997,11 @@ export async function getTimeLogs(params?: ListParams & { taskId?: string; userI
     const extraQueries: string[] = []
     if (params?.taskId) extraQueries.push(Query.equal("taskId", params.taskId))
     if (params?.userId) extraQueries.push(Query.equal("userId", params.userId))
-    const q = buildQueries({ ...params, queries: [...(params?.queries || []), ...extraQueries] })
-    if (!q.some((x) => x.includes("orderDesc") || x.includes("orderAsc"))) {
-      q.push(Query.orderDesc("logDate"))
-    }
-    const res = await databases.listRows({ databaseId: await workspaceDatabaseId(), tableId: C.timeLogs, queries: q })
-    return plainAppwriteData(res.rows as unknown as TimeLog[])
+    return await listCollection<TimeLog>(databases, C.timeLogs, params, {
+      paginated: true,
+      fallbackOrder: Query.orderDesc("logDate"),
+      extraQueries,
+    })
   } catch (error) {
     throw toActionError(error)
   }
@@ -1255,15 +1250,7 @@ export async function deleteInstallment(id: string) {
 export async function getExpenses(params?: ListParams): Promise<Expense[]> {
   try {
     const { databases } = await createStaffClient()
-    if (!params) return await listAllDocuments<Expense>(databases, C.expenses, [
-      Query.orderDesc("$createdAt"), Query.orderDesc("$id"),
-    ])
-    const q = buildQueries(params)
-    if (!q.some((x) => x.includes("orderDesc") || x.includes("orderAsc"))) {
-      q.push(Query.orderDesc("$createdAt"))
-    }
-    const res = await databases.listRows({ databaseId: await workspaceDatabaseId(), tableId: C.expenses, queries: q })
-    return plainAppwriteData(res.rows as unknown as Expense[])
+    return await listCollection<Expense>(databases, C.expenses, params)
   } catch (error) {
     throw toActionError(error)
   }
@@ -1342,15 +1329,7 @@ export async function deleteExpense(id: string) {
 export async function getQuotations(params?: ListParams): Promise<Quotation[]> {
   try {
     const { databases } = await createStaffClient()
-    if (!params) return await listAllDocuments<Quotation>(databases, C.quotations, [
-      Query.orderDesc("$createdAt"), Query.orderDesc("$id"),
-    ])
-    const q = buildQueries(params)
-    if (!q.some((x) => x.includes("orderDesc") || x.includes("orderAsc"))) {
-      q.push(Query.orderDesc("$createdAt"))
-    }
-    const res = await databases.listRows({ databaseId: await workspaceDatabaseId(), tableId: C.quotations, queries: q })
-    return plainAppwriteData(res.rows as unknown as Quotation[])
+    return await listCollection<Quotation>(databases, C.quotations, params)
   } catch (error) {
     throw toActionError(error)
   }
@@ -1540,15 +1519,7 @@ export async function deleteQuotationItem(id: string) {
 export async function getInvoices(params?: ListParams): Promise<Invoice[]> {
   try {
     const { databases } = await createStaffClient()
-    if (!params) return await listAllDocuments<Invoice>(databases, C.invoices, [
-      Query.orderDesc("$createdAt"), Query.orderDesc("$id"),
-    ])
-    const q = buildQueries(params)
-    if (!q.some((x) => x.includes("orderDesc") || x.includes("orderAsc"))) {
-      q.push(Query.orderDesc("$createdAt"))
-    }
-    const res = await databases.listRows({ databaseId: await workspaceDatabaseId(), tableId: C.invoices, queries: q })
-    return plainAppwriteData(res.rows as unknown as Invoice[])
+    return await listCollection<Invoice>(databases, C.invoices, params)
   } catch (error) {
     throw toActionError(error)
   }
@@ -1910,13 +1881,7 @@ export async function deletePayment(id: string) {
 export async function getDocuments(params?: ListParams): Promise<AMSDocument[]> {
   try {
     const { databases } = await createStaffClient()
-    if (!params) return await listAllDocuments<AMSDocument>(databases, C.documents, [Query.orderDesc("$createdAt"), Query.orderDesc("$id")])
-    const q = buildQueries(params)
-    if (!q.some((x) => x.includes("orderDesc") || x.includes("orderAsc"))) {
-      q.push(Query.orderDesc("$createdAt"))
-    }
-    const res = await databases.listRows({ databaseId: await workspaceDatabaseId(), tableId: C.documents, queries: q })
-    return plainAppwriteData(res.rows as unknown as AMSDocument[])
+    return await listCollection<AMSDocument>(databases, C.documents, params)
   } catch (error) {
     throw toActionError(error)
   }
@@ -2093,12 +2058,10 @@ export async function unlinkDocument(id: string) {
 export async function getServices(params?: ListParams): Promise<Service[]> {
   try {
     const { databases } = await createStaffClient()
-    const q = buildQueries(params)
-    if (!q.some((x) => x.includes("orderDesc") || x.includes("orderAsc"))) {
-      q.push(Query.orderAsc("name"))
-    }
-    const res = await databases.listRows({ databaseId: await workspaceDatabaseId(), tableId: C.services, queries: q })
-    return plainAppwriteData(res.rows as unknown as Service[])
+    return await listCollection<Service>(databases, C.services, params, {
+      paginated: true,
+      fallbackOrder: Query.orderAsc("name"),
+    })
   } catch (error) {
     throw toActionError(error)
   }
@@ -2210,12 +2173,7 @@ export async function deleteDeliverable(id: string) {
 export async function getCaseStudies(params?: ListParams): Promise<CaseStudy[]> {
   try {
     const { databases } = await createStaffClient()
-    const q = buildQueries(params)
-    if (!q.some((x) => x.includes("orderDesc") || x.includes("orderAsc"))) {
-      q.push(Query.orderDesc("$createdAt"))
-    }
-    const res = await databases.listRows({ databaseId: await workspaceDatabaseId(), tableId: C.caseStudies, queries: q })
-    return plainAppwriteData(res.rows as unknown as CaseStudy[])
+    return await listCollection<CaseStudy>(databases, C.caseStudies, params, { paginated: true })
   } catch (error) {
     throw toActionError(error)
   }
