@@ -21,7 +21,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { NONE_SELECT_VALUE, NoneSelectItem, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { TableSkeleton } from "@/components/dashboard/loading-skeleton"
 import { useExpenses, useProjects, useTasks } from "@/hooks/use-data"
@@ -210,10 +210,10 @@ export function ExpensesPage() {
                 </div>
                 <div className="space-y-2">
                   <Label>Task</Label>
-                  <Select value={form.taskId || "none"} onValueChange={(v) => setForm({ ...form, taskId: v === "none" ? "" : v })}>
+                  <Select value={form.taskId || "none"} onValueChange={(v) => setForm({ ...form, taskId: v === NONE_SELECT_VALUE ? "" : v })}>
                     <SelectTrigger><SelectValue placeholder="Optional" /></SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="none">None</SelectItem>
+                      <NoneSelectItem />
                       {projectTasks.map((t: Task) => (
                         <SelectItem key={t.$id} value={t.$id}>{t.name}</SelectItem>
                       ))}

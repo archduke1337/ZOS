@@ -47,6 +47,7 @@ import {
 import { useToast } from "@/hooks/use-toast"
 import { clientSchema } from "@/lib/validations/client"
 import { confirmDelete } from "@/lib/ui/confirm"
+import { actionErrorMessage } from "@/lib/ui/action-error"
 import { clientStatusClasses } from "@/lib/ui/status"
 
 export function ClientsPage() {
@@ -86,8 +87,8 @@ export function ClientsPage() {
         sentTo: created.emailed ? inviteEmail : undefined,
         error: created.emailed ? undefined : created.emailError,
       })
-    } catch {
-      setInviteResult({ error: "Couldn't create the invitation. Check your access and try again." })
+    } catch (error) {
+      setInviteResult({ error: actionErrorMessage(error, "Couldn't create the invitation. Check your access and try again.") })
     } finally {
       setInvitePending(false)
     }

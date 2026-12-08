@@ -13,6 +13,8 @@ import { Input } from "@/components/ui/input"
 import { Badge } from "@/components/ui/badge"
 import { Label } from "@/components/ui/label"
 import {
+  NONE_SELECT_VALUE,
+  NoneSelectItem,
   Select,
   SelectContent,
   SelectItem,
@@ -744,14 +746,14 @@ export function ProjectsPage() {
               <Select
                 value={editFormState.clientId || "none"}
                 onValueChange={(value) =>
-                  setEditFormState({ ...editFormState, clientId: value === "none" ? "" : value })
+                  setEditFormState({ ...editFormState, clientId: value === NONE_SELECT_VALUE ? "" : value })
                 }
               >
                 <SelectTrigger>
                   <SelectValue placeholder="No client" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="none">No Client</SelectItem>
+                  <NoneSelectItem>No Client</NoneSelectItem>
                   {clients.map((client) => (
                     <SelectItem key={client.$id} value={client.$id}>
                       {client.name}

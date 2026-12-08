@@ -144,6 +144,13 @@ function SelectScrollDownButton() {
   return null
 }
 
+/** Sentinel key for "no selection" options that need an explicit item. */
+export const NONE_SELECT_VALUE = "none"
+
+export function NoneSelectItem({ children = "None" }: { children?: React.ReactNode }) {
+  return <SelectItem value={NONE_SELECT_VALUE}>{children}</SelectItem>
+}
+
 export function SelectField({ label, options, ...props }: SelectProps & {
   label: string
   options: { value: string; label: string }[]

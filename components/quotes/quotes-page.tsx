@@ -33,7 +33,7 @@ import { DraftLineItemsEditor, LineItemsEditor as DocumentLineItemsEditor, type 
 import { calculateDocumentTotals } from "@/lib/finance/documents"
 import type { Quotation } from "@/lib/appwrite/types"
 import { useToast } from "@/hooks/use-toast"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { NONE_SELECT_VALUE, NoneSelectItem, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import {
   Plus,
   MoreHorizontal,
@@ -163,7 +163,7 @@ export function QuotesPage() {
       try {
         await createQuotation({
           clientId: selectedClientId,
-          projectId: selectedProjectId && selectedProjectId !== "none" ? selectedProjectId : undefined,
+          projectId: selectedProjectId && selectedProjectId !== NONE_SELECT_VALUE ? selectedProjectId : undefined,
           quotationNumber: qNum,
           items: validItems.map((item) => ({
             description: item.description,
@@ -283,7 +283,7 @@ export function QuotesPage() {
                       <SelectValue placeholder="Optional" />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="none">None</SelectItem>
+                      <NoneSelectItem />
                       {projects.map((p) => (
                         <SelectItem key={p.$id} value={p.$id}>
                           {p.name}

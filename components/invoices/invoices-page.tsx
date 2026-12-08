@@ -21,7 +21,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { NONE_SELECT_VALUE, NoneSelectItem, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Textarea } from "@/components/ui/textarea"
@@ -324,10 +324,10 @@ export function InvoicesPage() {
                 </div>
                 <div className="space-y-2">
                   <Label>Project</Label>
-                  <Select value={form.projectId || "none"} onValueChange={(v) => setForm({ ...form, projectId: v === "none" ? "" : v })}>
+                  <Select value={form.projectId || "none"} onValueChange={(v) => setForm({ ...form, projectId: v === NONE_SELECT_VALUE ? "" : v })}>
                     <SelectTrigger><SelectValue placeholder="No project" /></SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="none">None</SelectItem>
+                      <NoneSelectItem />
                       {(projects || []).map((p: Project) => (
                         <SelectItem key={p.$id} value={p.$id}>{p.name}</SelectItem>
                       ))}
