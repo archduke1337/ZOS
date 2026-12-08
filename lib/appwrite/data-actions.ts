@@ -67,6 +67,7 @@ import {
   invoiceItemSchema,
   milestoneSchema,
   milestoneStatusSchema,
+  optionalDateTimeSchema,
   parseInput,
   paymentSchema,
   projectSchema,
@@ -616,7 +617,7 @@ export async function updateProject(id: string, data: Record<string, unknown>) {
   return mutate("update project", async () => {
     await requireStaff()
     assertInput(idSchema, id)
-    const update = assertUpdate(projectSchema.extend({ actualEndDate: z.string().optional() }), data)
+    const update = assertUpdate(projectSchema.extend({ actualEndDate: optionalDateTimeSchema }), data)
     const { databases } = await createStaffClient()
     // The `client` attribute is a relationship; callers pass the friendlier `clientId`.
     const { clientId, ...rest } = update

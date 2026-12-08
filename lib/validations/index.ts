@@ -84,6 +84,7 @@ export {
 // Server-side helpers
 export { parseInput, assertInput, assertUpdate } from "./validate"
 export { idSchema, uuidSchema } from "./id"
+export { dateTimeSchema, optionalDateTimeSchema, isValidDateTime } from "./dates"
 
 // Utility
 export function validateFormData<T extends z.ZodSchema>(

@@ -1,9 +1,10 @@
 import { z } from "zod"
+import { dateTimeSchema, optionalDateTimeSchema } from "./dates"
 
 // ── Invoice Item ────────────────────────────────────────────────────────
 
 export const invoiceItemSchema = z.object({
-  description: z.string().min(1, "Description is required"),
+  description: z.string().trim().min(1, "Description is required").max(500),
   quantity: z.coerce.number().min(1, "Quantity must be at least 1"),
   unitPrice: z.coerce.number().min(0, "Unit price must be positive"),
 })
@@ -11,24 +12,24 @@ export const invoiceItemSchema = z.object({
 // ── Invoice ─────────────────────────────────────────────────────────────
 
 export const createInvoiceSchema = z.object({
-  clientId: z.string().min(1, "Client is required"),
-  projectId: z.string().optional(),
-  quotationId: z.string().optional(),
-  installmentId: z.string().optional(),
-  invoiceNumber: z.string().min(1, "Invoice number is required"),
+  clientId: z.string().trim().min(1, "Client is required").max(36),
+  projectId: z.string().trim().max(36).optional(),
+  quotationId: z.string().trim().max(36).optional(),
+  installmentId: z.string().trim().max(36).optional(),
+  invoiceNumber: z.string().trim().min(1, "Invoice number is required").max(50),
   items: z.array(invoiceItemSchema).min(1, "At least one item is required"),
   taxRate: z.coerce.number().min(0).max(100).default(0),
   discount: z.coerce.number().min(0).default(0),
-  issueDate: z.string().min(1, "Issue date is required"),
-  dueDate: z.string().min(1, "Due date is required"),
-  notes: z.string().optional(),
-  upiId: z.string().optional(),
+  issueDate: dateTimeSchema,
+  dueDate: dateTimeSchema,
+  notes: z.string().trim().max(10000).optional(),
+  upiId: z.string().trim().max(100).optional(),
 })
 
 export const updateInvoiceSchema = z.object({
   status: z.enum(["draft", "sent", "paid", "partially_paid", "overdue", "cancelled"]).optional(),
-  notes: z.string().optional(),
-  dueDate: z.string().optional(),
+  notes: z.string().trim().max(10000).optional(),
+  dueDate: optionalDateTimeSchema,
   taxRate: z.coerce.number().min(0).max(100).optional(),
   discount: z.coerce.number().min(0).optional(),
 })
@@ -36,12 +37,12 @@ export const updateInvoiceSchema = z.object({
 // ── Payment ─────────────────────────────────────────────────────────────
 
 export const paymentSchema = z.object({
-  invoiceId: z.string().min(1, "Invoice is required"),
+  invoiceId: z.string().trim().min(1, "Invoice is required").max(36),
   amount: z.coerce.number().min(0.01, "Amount must be greater than 0"),
-  paymentDate: z.string().min(1, "Payment date is required"),
+  paymentDate: dateTimeSchema,
   paymentMethod: z.enum(["bank_transfer", "upi", "cash", "cheque", "card", "other"]),
-  reference: z.string().optional(),
-  notes: z.string().optional(),
+  reference: z.string().trim().max(200).optional(),
+  notes: z.string().trim().max(500).optional(),
 })
 
 export type InvoiceItemInput = z.infer<typeof invoiceItemSchema>

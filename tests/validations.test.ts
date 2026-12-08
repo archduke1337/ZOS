@@ -8,6 +8,8 @@ import { caseStudySchema } from "../lib/validations/service"
 import { teamMemberSchema } from "../lib/validations/team"
 import { taskSchema } from "../lib/validations/task"
 import { budgetSchema } from "../lib/validations/budget"
+import { isValidDateTime } from "../lib/validations/dates"
+import { createInvoiceSchema, paymentSchema } from "../lib/validations/invoice"
 
 function isInvalid(error: unknown): boolean {
   return error instanceof AppError && error.code === "invalid"
@@ -68,6 +70,37 @@ test("team member role uses observer rather than viewer", () => {
   const member = { teamId: "team", userId: "user", userName: "User", userEmail: "user@example.com" }
   assert.equal(teamMemberSchema.safeParse({ ...member, role: "observer" }).success, true)
   assert.equal(teamMemberSchema.safeParse({ ...member, role: "viewer" }).success, false)
+})
+
+test("datetime fields accept bare dates and ISO datetimes but reject impossible dates", () => {
+  for (const value of ["2026-12-05", "2026-02-28", "2026-12-05T10:30:00Z", "2026-12-05T10:30:00.000Z", "2026-12-05T10:30:00+05:30", "2026-12-05 10:30"]) {
+    assert.equal(isValidDateTime(value), true, value)
+  }
+  for (const value of ["2026-02-30", "2026-13-01", "2026-00-10", "2026-12-32", "2026-12-05T25:00:00Z", "2026-12-05T10:61:00Z", "banana", "05-12-2026", "2026/12/05", ""]) {
+    assert.equal(isValidDateTime(value), false, value)
+  }
+  assert.equal(milestoneSchema.safeParse({ projectId: "p", name: "Milestone", dueDate: "2026-02-30" }).success, false)
+  assert.equal(milestoneSchema.safeParse({ projectId: "p", name: "Milestone", dueDate: "2026-12-05" }).success, true)
+  assert.equal(milestoneSchema.safeParse({ projectId: "p", name: "Milestone", dueDate: "" }).success, true)
+  const invoice = { clientId: "c", invoiceNumber: "INV-1", items: [{ description: "Work", quantity: 1, unitPrice: 10 }], issueDate: "2026-12-01", dueDate: "2026-12-31" }
+  assert.equal(createInvoiceSchema.safeParse(invoice).success, true)
+  assert.equal(createInvoiceSchema.safeParse({ ...invoice, dueDate: "not-a-date" }).success, false)
+  assert.equal(paymentSchema.safeParse({ invoiceId: "i", amount: 1, paymentDate: "2026-12-01T00:00:00.000Z", paymentMethod: "cash" }).success, true)
+  assert.equal(paymentSchema.safeParse({ invoiceId: "i", amount: 1, paymentDate: "2026-02-29", paymentMethod: "cash" }).success, false)
+})
+
+test("names and text are trimmed and bounded to the stored sizes", () => {
+  assert.equal(clientSchema.safeParse({ name: "   " }).success, false)
+  assert.equal(clientSchema.safeParse({ name: "  Acme  " }).success, true)
+  assert.equal(parseInput(clientSchema, { name: "  Acme  " }).name, "Acme")
+  assert.equal(clientSchema.safeParse({ name: "x".repeat(201) }).success, false)
+  assert.equal(clientSchema.safeParse({ name: "Acme", phone: "1".repeat(21) }).success, false)
+  assert.equal(taskSchema.safeParse({ projectId: "p", name: "Task", description: "x".repeat(10001) }).success, false)
+})
+
+test("reference ids are bounded to 36 characters", () => {
+  assert.equal(taskSchema.safeParse({ projectId: "x".repeat(37), name: "Task" }).success, false)
+  assert.equal(budgetSchema.safeParse({ projectId: "x".repeat(37), totalAmount: 1 }).success, false)
 })
 
 test("URL fields accept HTTP(S) and reject executable or local schemes", () => {
