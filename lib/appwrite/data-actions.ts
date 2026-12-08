@@ -416,7 +416,6 @@ export async function revokeWorkspaceStaff(id: string) {
  */
 export async function getWorkspaceStaff(): Promise<{ userId: string; name: string; email: string; role: string }[]> {
   try {
-    await requireStaff()
     const { databases, users } = await createStaffClient()
     const [links, roles] = await Promise.all([
       listAllDocuments<UserRole>(databases, C.userRoles, [Query.orderAsc("$id")]),
@@ -2258,7 +2257,6 @@ export async function deleteCaseStudy(id: string) {
  */
 export async function getDashboardOverview() {
   try {
-    await requireStaff()
     const { databases } = await createStaffClient()
     const paymentsAttempt = listAllDocuments<InvoicePayment>(databases, C.invoicePayments, [
       Query.orderAsc("$id"),
