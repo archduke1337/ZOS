@@ -211,6 +211,25 @@ async function requireExistingRow(
   }
 }
 
+/**
+ * Document numbers are client-suggested and unique-indexed, so a collision
+ * (likely with the builders' short random suffixes) must not fail the whole
+ * create: keep the suggested number when free, otherwise derive a fresh one.
+ */
+async function uniqueDocumentNumber(databases: StaffDatabases, tableId: string, field: string, base: string): Promise<string> {
+  const databaseId = await workspaceDatabaseId()
+  let candidate = base
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const existing = await databases.listRows({
+      databaseId, tableId, queries: [Query.equal(field, candidate), Query.limit(1)],
+    })
+    if (existing.rows.length === 0) return candidate
+    const suffix = Date.now().toString(36).slice(-4).toUpperCase()
+    candidate = `${base.slice(0, 44)}-${suffix}`
+  }
+  throw new AppError("conflict", "That document number is already in use. Change it and try again.")
+}
+
 async function budgetInstallmentCents(databases: StaffDatabases, budgetId: string, transactionId?: string, excludeId?: string) {
   const installments = await listAllDocuments<BudgetInstallment>(databases, C.budgetInstallments, [
     Query.equal("budget", budgetId), Query.orderAsc("$id"),
@@ -1367,12 +1386,13 @@ export async function createQuotation(data: {
     await requireExistingRow(databases, C.services, serviceId, "Service")
   }
   const totals = calculateDocumentTotals(data.items, data.taxRate || 0, data.discount || 0)
+  const quotationNumber = await uniqueDocumentNumber(databases, C.quotations, "quotationNumber", data.quotationNumber)
 
   const doc = await withTransaction(databases, async transactionId => {
     const quotation = await databases.createRow({ databaseId, tableId: C.quotations, rowId: ID.unique(), data: {
       client: data.clientId,
       projectId: data.projectId || null,
-      quotationNumber: data.quotationNumber,
+      quotationNumber,
       status: "draft",
       subtotal: totals.subtotal,
       taxRate: data.taxRate || 0,
@@ -1399,7 +1419,7 @@ export async function createQuotation(data: {
     return quotation
   })
 
-  await logActivity("created", data.quotationNumber, "quotation", `₹${totals.total.toLocaleString()} quotation created`, doc.$id)
+  await logActivity("created", quotationNumber, "quotation", `₹${totals.total.toLocaleString()} quotation created`, doc.$id)
   revalidatePath("/quotes")
   revalidatePath("/dashboard")
   return plainAppwriteData(doc as unknown as Quotation)
@@ -1565,6 +1585,7 @@ export async function createInvoice(data: {
     if (relationId(quotation.client) !== data.clientId) throw new AppError("invalid", "Quotation does not belong to this client.")
   }
   const totals = calculateDocumentTotals(data.items, data.taxRate || 0, data.discount || 0)
+  const invoiceNumber = await uniqueDocumentNumber(databases, C.invoices, "invoiceNumber", data.invoiceNumber)
 
   const doc = await withTransaction(databases, async (transactionId) => {
     const invoice = await databases.createRow({ databaseId, tableId: C.invoices, rowId: ID.unique(), data: {
@@ -1572,7 +1593,7 @@ export async function createInvoice(data: {
       projectId: data.projectId || null,
       quotationId: data.quotationId || null,
       installmentId: data.installmentId || null,
-      invoiceNumber: data.invoiceNumber,
+      invoiceNumber,
       status: "draft",
       subtotal: totals.subtotal,
       taxRate: data.taxRate || 0,
@@ -1600,7 +1621,7 @@ export async function createInvoice(data: {
     return invoice
   })
 
-  await logActivity("created", data.invoiceNumber, "invoice", `₹${totals.total.toLocaleString()} invoice created`, doc.$id)
+  await logActivity("created", invoiceNumber, "invoice", `₹${totals.total.toLocaleString()} invoice created`, doc.$id)
   revalidatePath("/invoices")
   revalidatePath("/dashboard")
   return plainAppwriteData(doc as unknown as Invoice)
