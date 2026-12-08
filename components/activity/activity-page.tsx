@@ -1,7 +1,7 @@
 "use client"
 
 import { initials } from "@/lib/ui/names"
-import { formatDate } from "@/lib/ui/dates"
+import { formatDate } from "@/lib/dates"
 import { PageHeading } from "@/components/ui/page-heading"
 
 import type React from "react"

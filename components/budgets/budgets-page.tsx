@@ -1,7 +1,7 @@
 "use client"
 
 import { actionErrorMessage } from "@/lib/ui/action-error"
-import { formatDate } from "@/lib/ui/dates"
+import { formatDate } from "@/lib/dates"
 import { relationId } from "@/lib/appwrite/activity-project"
 import { formatCurrency } from "@/lib/finance/money"
 import { PageHeading } from "@/components/ui/page-heading"

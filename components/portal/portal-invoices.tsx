@@ -1,6 +1,6 @@
 "use client"
 
-import { formatDate } from "@/lib/ui/dates"
+import { formatDate } from "@/lib/dates"
 import { PageHeading } from "@/components/ui/page-heading"
 
 import { usePortalInvoices, usePaymentProviders } from "@/hooks/use-data"

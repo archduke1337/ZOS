@@ -1,6 +1,6 @@
 "use client"
 
-import { formatDate } from "@/lib/ui/dates"
+import { formatDate } from "@/lib/dates"
 import { formatCurrency } from "@/lib/finance/money"
 import { PageHeading } from "@/components/ui/page-heading"
 

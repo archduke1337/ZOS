@@ -1,10 +1,15 @@
 /**
- * Local-day helpers shared by the delivery and time-tracking screens.
+ * Shared date helpers for the whole app.
  *
- * Appwrite stores `logDate` as an ISO date-time in UTC. Grouping or filtering by
- * calendar day in the user's own timezone needs the local day, not the UTC day,
- * or a log entered after 05:30 IST lands on the previous day.
+ * Local-day grouping (time logs, team capacity) needs the user's own
+ * timezone: Appwrite stores datetimes in UTC, so grouping by UTC day puts a
+ * log entered after 05:30 IST on the previous day. Display parsing has the
+ * mirror problem: date-only strings (`2026-12-05`, exactly what
+ * `<input type="date">` hands us) parsed by `new Date()` land on UTC
+ * midnight, rendering as the 4th west of UTC — parse those at local noon.
  */
+
+const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/
 
 /** `YYYY-MM-DD` for the current local day. */
 export function localToday(now = new Date()): string {
@@ -15,10 +20,10 @@ export function localToday(now = new Date()): string {
 }
 
 /** `YYYY-MM-DD` for a stored value, read in the local timezone. */
-export function localDateKey(value: string | null | undefined): string {
+export function localDateKey(value: string | Date | null | undefined): string {
   if (!value) return ""
-  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value
-  const date = new Date(value)
+  if (typeof value === "string" && DATE_ONLY.test(value.trim())) return value.trim()
+  const date = value instanceof Date ? value : new Date(value)
   if (Number.isNaN(date.getTime())) return ""
   return localToday(date)
 }
@@ -35,4 +40,32 @@ export function localDayBoundary(day: string, endOfDay: boolean): string {
     endOfDay ? 59 : 0,
     endOfDay ? 999 : 0,
   ).toISOString()
+}
+
+/** Parse a stored date/datetime for display; date-only values land at local noon. */
+export function parseDateValue(value: string | Date | null | undefined): Date | null {
+  if (value === null || value === undefined) return null
+  if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value
+  const trimmed = value.trim()
+  if (!trimmed) return null
+  const date = DATE_ONLY.test(trimmed) ? new Date(`${trimmed}T12:00:00`) : new Date(trimmed)
+  return Number.isNaN(date.getTime()) ? null : date
+}
+
+export function formatDate(
+  value: string | Date | null | undefined,
+  locale?: string,
+  options?: Intl.DateTimeFormatOptions,
+): string {
+  const date = parseDateValue(value)
+  return date ? date.toLocaleDateString(locale, options) : "—"
+}
+
+export function formatDateTime(
+  value: string | Date | null | undefined,
+  locale?: string,
+  options?: Intl.DateTimeFormatOptions,
+): string {
+  const date = parseDateValue(value)
+  return date ? date.toLocaleString(locale, options) : "—"
 }

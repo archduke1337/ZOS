@@ -1,6 +1,6 @@
 "use client"
 
-import { formatDate } from "@/lib/ui/dates"
+import { formatDate } from "@/lib/dates"
 import { BoardChangeDialog } from "@/components/delivery/board-change-dialog"
 import { relationId } from "@/lib/appwrite/activity-project"
 import { PageHeading } from "@/components/ui/page-heading"

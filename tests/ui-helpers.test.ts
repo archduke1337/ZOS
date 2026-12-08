@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { formatDate, formatDateTime, localDateKey, parseDateValue, todayKey } from "../lib/ui/dates"
+import { formatDate, formatDateTime, localDateKey, localToday, parseDateValue } from "../lib/dates"
 import { formatCompactCurrency } from "../lib/finance/money"
 import { initials } from "../lib/ui/names"
 import { clientNameFor, getStatusMeta, invoiceStatusConfig } from "../lib/ui/status"
@@ -22,8 +22,8 @@ test("invalid and empty dates format as an em dash", () => {
   assert.equal(parseDateValue(""), null)
 })
 
-test("todayKey and localDateKey use local calendar days", () => {
-  assert.equal(todayKey(new Date(2026, 11, 5, 23, 30)), "2026-12-05")
+test("localToday and localDateKey use local calendar days", () => {
+  assert.equal(localToday(new Date(2026, 11, 5, 23, 30)), "2026-12-05")
   assert.equal(localDateKey("2026-12-05"), "2026-12-05")
   assert.equal(localDateKey("2026-12-05T00:00:00.000Z"), localDateKey(new Date("2026-12-05T00:00:00.000Z")))
   assert.equal(localDateKey("banana"), "")

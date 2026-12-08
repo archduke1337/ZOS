@@ -2,7 +2,7 @@
 
 import { actionErrorMessage } from "@/lib/ui/action-error"
 import { initials } from "@/lib/ui/names"
-import { formatDate, formatDateTime } from "@/lib/ui/dates"
+import { formatDate, formatDateTime } from "@/lib/dates"
 import { BoardChangeDialog } from "@/components/delivery/board-change-dialog"
 import { PageHeading } from "@/components/ui/page-heading"
 

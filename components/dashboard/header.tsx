@@ -1,6 +1,6 @@
 "use client"
 import { initials } from "@/lib/ui/names"
-import { formatDate } from "@/lib/ui/dates"
+import { formatDate } from "@/lib/dates"
 import { useTransition } from "react"
 import { Button } from "@/components/ui/button"
 import {

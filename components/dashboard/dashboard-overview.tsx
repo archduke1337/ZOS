@@ -1,7 +1,7 @@
 "use client"
 
 import { initials } from "@/lib/ui/names"
-import { formatDate } from "@/lib/ui/dates"
+import { formatDate } from "@/lib/dates"
 import { formatCompactCurrency } from "@/lib/finance/money"
 import { projectStatusClasses } from "@/lib/ui/status"
 import { PageHeading } from "@/components/ui/page-heading"
