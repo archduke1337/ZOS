@@ -262,9 +262,9 @@ export function QuotesPage() {
               {/* Client & Project */}
               <div className="grid grid-cols-2 gap-4">
                 <div className="grid gap-2">
-                  <Label>Client *</Label>
+                  <Label htmlFor="quote-client">Client *</Label>
                   <Select value={selectedClientId} onValueChange={setSelectedClientId}>
-                    <SelectTrigger>
+                    <SelectTrigger id="quote-client">
                       <SelectValue placeholder="Select client" />
                     </SelectTrigger>
                     <SelectContent>
@@ -277,9 +277,9 @@ export function QuotesPage() {
                   </Select>
                 </div>
                 <div className="grid gap-2">
-                  <Label>Project</Label>
+                  <Label htmlFor="quote-project">Project</Label>
                   <Select value={selectedProjectId} onValueChange={setSelectedProjectId}>
-                    <SelectTrigger>
+                    <SelectTrigger id="quote-project">
                       <SelectValue placeholder="Optional" />
                     </SelectTrigger>
                     <SelectContent>
@@ -297,12 +297,12 @@ export function QuotesPage() {
               {/* Quotation Number & Valid Until */}
               <div className="grid grid-cols-2 gap-4">
                 <div className="grid gap-2">
-                  <Label>Quotation Number</Label>
-                  <Input value={quotationNumber} onChange={(e) => setQuotationNumber(e.target.value)} />
+                  <Label htmlFor="quote-number">Quotation Number</Label>
+                  <Input id="quote-number" value={quotationNumber} onChange={(e) => setQuotationNumber(e.target.value)} />
                 </div>
                 <div className="grid gap-2">
-                  <Label>Valid Until</Label>
-                  <Input type="date" value={validUntil} onChange={(e) => setValidUntil(e.target.value)} />
+                  <Label htmlFor="quote-valid-until">Valid Until</Label>
+                  <Input id="quote-valid-until" type="date" value={validUntil} onChange={(e) => setValidUntil(e.target.value)} />
                 </div>
               </div>
 
@@ -312,8 +312,9 @@ export function QuotesPage() {
               {/* Tax & Discount */}
               <div className="grid grid-cols-2 gap-4">
                 <div className="grid gap-2">
-                  <Label>Tax Rate (%)</Label>
+                  <Label htmlFor="quote-tax-rate">Tax Rate (%)</Label>
                   <Input
+                    id="quote-tax-rate"
                     type="number"
                     placeholder="e.g., 18"
                     value={taxRate}
@@ -321,8 +322,9 @@ export function QuotesPage() {
                   />
                 </div>
                 <div className="grid gap-2">
-                  <Label>Discount (₹)</Label>
+                  <Label htmlFor="quote-discount">Discount (₹)</Label>
                   <Input
+                    id="quote-discount"
                     type="number"
                     placeholder="0"
                     value={discount}
@@ -333,8 +335,9 @@ export function QuotesPage() {
 
               {/* Notes */}
               <div className="grid gap-2">
-                <Label>Notes</Label>
+                <Label htmlFor="quote-notes">Notes</Label>
                 <textarea
+                  id="quote-notes"
                   placeholder="Additional notes..."
                   className="w-full px-3 py-2 border rounded-md text-sm resize-none bg-transparent"
                   rows={2}

@@ -212,9 +212,9 @@ export function BudgetsPage() {
       <Card>
         <CardContent className="pt-6">
           <div className="flex items-center gap-4">
-            <Label>Project</Label>
+            <Label htmlFor="budget-project-filter">Project</Label>
             <Select value={selectedProject} onValueChange={v => { setSelectedProject(v); setSelectedBudget(null); setInstallments([]) }}>
-              <SelectTrigger className="w-[300px]">
+              <SelectTrigger id="budget-project-filter" className="w-[300px]">
                 <SelectValue placeholder="Select a project" />
               </SelectTrigger>
               <SelectContent>
@@ -233,10 +233,10 @@ export function BudgetsPage() {
                   </DialogHeader>
                   <div className="space-y-4">
                     <div className="grid grid-cols-2 gap-4">
-                      <div><Label>Total Amount *</Label><Input type="number" value={form.totalAmount} onChange={e => setForm(f => ({ ...f, totalAmount: e.target.value }))} /></div>
-                      <div><Label>Currency</Label><Input value={form.currency} onChange={e => setForm(f => ({ ...f, currency: e.target.value }))} placeholder="INR" /></div>
+                      <div><Label htmlFor="budget-total-amount">Total Amount *</Label><Input type="number" id="budget-total-amount" value={form.totalAmount} onChange={e => setForm(f => ({ ...f, totalAmount: e.target.value }))} /></div>
+                      <div><Label htmlFor="budget-currency">Currency</Label><Input id="budget-currency" value={form.currency} onChange={e => setForm(f => ({ ...f, currency: e.target.value }))} placeholder="INR" /></div>
                     </div>
-                    <div><Label>Notes</Label><Textarea value={form.notes} onChange={e => setForm(f => ({ ...f, notes: e.target.value }))} /></div>
+                    <div><Label htmlFor="budget-notes">Notes</Label><Textarea id="budget-notes" value={form.notes} onChange={e => setForm(f => ({ ...f, notes: e.target.value }))} /></div>
                   </div>
                   <DialogFooter>
                     <Button variant="outline" onClick={() => setCreateOpen(false)}>Cancel</Button>
@@ -323,10 +323,10 @@ export function BudgetsPage() {
                         </DialogHeader>
                         <div className="space-y-4">
                           <div className="grid grid-cols-2 gap-4">
-                            <div><Label>Amount *</Label><Input type="number" value={installmentForm.amount} onChange={e => setInstallmentForm(f => ({ ...f, amount: e.target.value }))} /></div>
-                            <div><Label>Due Date *</Label><Input type="date" value={installmentForm.dueDate} onChange={e => setInstallmentForm(f => ({ ...f, dueDate: e.target.value }))} /></div>
+                            <div><Label htmlFor="inst-amount">Amount *</Label><Input id="inst-amount" type="number" value={installmentForm.amount} onChange={e => setInstallmentForm(f => ({ ...f, amount: e.target.value }))} /></div>
+                            <div><Label htmlFor="inst-due-date">Due Date *</Label><Input id="inst-due-date" type="date" value={installmentForm.dueDate} onChange={e => setInstallmentForm(f => ({ ...f, dueDate: e.target.value }))} /></div>
                           </div>
-                          <div><Label>Notes</Label><Textarea value={installmentForm.notes} onChange={e => setInstallmentForm(f => ({ ...f, notes: e.target.value }))} /></div>
+                          <div><Label htmlFor="inst-notes">Notes</Label><Textarea id="inst-notes" value={installmentForm.notes} onChange={e => setInstallmentForm(f => ({ ...f, notes: e.target.value }))} /></div>
                         </div>
                         <DialogFooter>
                           <Button variant="outline" onClick={() => setAddInstallmentOpen(false)}>Cancel</Button>
@@ -411,10 +411,10 @@ export function BudgetsPage() {
           </DialogHeader>
           <div className="space-y-4">
             <div className="grid grid-cols-2 gap-4">
-              <div><Label>Total Amount *</Label><Input type="number" value={form.totalAmount} onChange={e => setForm(f => ({ ...f, totalAmount: e.target.value }))} /></div>
-              <div><Label>Currency</Label><Input value={form.currency} onChange={e => setForm(f => ({ ...f, currency: e.target.value }))} /></div>
+              <div><Label htmlFor="budget-edit-total-amount">Total Amount *</Label><Input type="number" id="budget-edit-total-amount" value={form.totalAmount} onChange={e => setForm(f => ({ ...f, totalAmount: e.target.value }))} /></div>
+              <div><Label htmlFor="budget-edit-currency">Currency</Label><Input id="budget-edit-currency" value={form.currency} onChange={e => setForm(f => ({ ...f, currency: e.target.value }))} /></div>
             </div>
-            <div><Label>Notes</Label><Textarea value={form.notes} onChange={e => setForm(f => ({ ...f, notes: e.target.value }))} /></div>
+            <div><Label htmlFor="budget-edit-notes">Notes</Label><Textarea id="budget-edit-notes" value={form.notes} onChange={e => setForm(f => ({ ...f, notes: e.target.value }))} /></div>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => { setEditingBudget(null); setForm({ ...emptyBudgetForm }) }}>Cancel</Button>

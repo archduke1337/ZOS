@@ -304,9 +304,9 @@ export function InvoicesPage() {
               {/* Client + Project */}
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
-                  <Label>Client *</Label>
+                  <Label htmlFor="inv-client">Client *</Label>
                   <Select value={form.clientId} onValueChange={(v) => setForm({ ...form, clientId: v })}>
-                    <SelectTrigger><SelectValue placeholder="Select client" /></SelectTrigger>
+                    <SelectTrigger id="inv-client"><SelectValue placeholder="Select client" /></SelectTrigger>
                     <SelectContent>
                       {(clients || []).map((c: Client) => (
                         <SelectItem key={c.$id} value={c.$id}>{c.name}</SelectItem>
@@ -315,9 +315,9 @@ export function InvoicesPage() {
                 </Select>
                 </div>
                 <div className="space-y-2">
-                  <Label>Project</Label>
+                  <Label htmlFor="inv-project">Project</Label>
                   <Select value={form.projectId || "none"} onValueChange={(v) => setForm({ ...form, projectId: v === NONE_SELECT_VALUE ? "" : v })}>
-                    <SelectTrigger><SelectValue placeholder="No project" /></SelectTrigger>
+                    <SelectTrigger id="inv-project"><SelectValue placeholder="No project" /></SelectTrigger>
                     <SelectContent>
                       <NoneSelectItem />
                       {(projects || []).map((p: Project) => (
@@ -331,16 +331,16 @@ export function InvoicesPage() {
               {/* Invoice Number + Dates */}
               <div className="grid grid-cols-3 gap-4">
                 <div className="space-y-2">
-                  <Label>Invoice # *</Label>
-                  <Input value={form.invoiceNumber} onChange={(e) => setForm({ ...form, invoiceNumber: e.target.value })} />
+                  <Label htmlFor="inv-number">Invoice # *</Label>
+                  <Input id="inv-number" value={form.invoiceNumber} onChange={(e) => setForm({ ...form, invoiceNumber: e.target.value })} />
                 </div>
                 <div className="space-y-2">
-                  <Label>Issue Date *</Label>
-                  <Input type="date" value={form.issueDate} onChange={(e) => setForm({ ...form, issueDate: e.target.value })} />
+                  <Label htmlFor="inv-issue-date">Issue Date *</Label>
+                  <Input id="inv-issue-date" type="date" value={form.issueDate} onChange={(e) => setForm({ ...form, issueDate: e.target.value })} />
                 </div>
                 <div className="space-y-2">
-                  <Label>Due Date *</Label>
-                  <Input type="date" value={form.dueDate} onChange={(e) => setForm({ ...form, dueDate: e.target.value })} />
+                  <Label htmlFor="inv-due-date">Due Date *</Label>
+                  <Input id="inv-due-date" type="date" value={form.dueDate} onChange={(e) => setForm({ ...form, dueDate: e.target.value })} />
                 </div>
               </div>
 
@@ -353,8 +353,9 @@ export function InvoicesPage() {
               {/* Tax, Discount, Total */}
               <div className="grid grid-cols-3 gap-4">
                 <div className="space-y-2">
-                  <Label>Tax Rate (%)</Label>
+                  <Label htmlFor="inv-tax-rate">Tax Rate (%)</Label>
                   <Input
+                    id="inv-tax-rate"
                     type="number"
                     min={0}
                     max={100}
@@ -363,8 +364,9 @@ export function InvoicesPage() {
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label>Discount (₹)</Label>
+                  <Label htmlFor="inv-discount">Discount (₹)</Label>
                   <Input
+                    id="inv-discount"
                     type="number"
                     min={0}
                     value={form.discount}
@@ -381,8 +383,9 @@ export function InvoicesPage() {
               {/* Notes & UPI */}
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
-                  <Label>Notes</Label>
+                  <Label htmlFor="inv-notes">Notes</Label>
                   <Textarea
+                    id="inv-notes"
                     value={form.notes}
                     onChange={(e) => setForm({ ...form, notes: e.target.value })}
                     placeholder="Payment terms, thank you note, etc."
@@ -390,10 +393,11 @@ export function InvoicesPage() {
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label>UPI ID</Label>
+                  <Label htmlFor="inv-upi">UPI ID</Label>
                   <Input
                     value={form.upiId}
                     onChange={(e) => setForm({ ...form, upiId: e.target.value })}
+                    id="inv-upi"
                     placeholder="yourname@upi"
                   />
                 </div>
@@ -729,7 +733,7 @@ export function InvoicesPage() {
               />
             </div>
             <div className="space-y-2">
-              <Label>Notes</Label>
+              <Label htmlFor="inv-notes">Notes</Label>
               <Textarea
                 value={paymentForm.notes}
                 onChange={(e) => setPaymentForm({ ...paymentForm, notes: e.target.value })}

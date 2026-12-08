@@ -198,9 +198,9 @@ export function ExpensesPage() {
               {/* Project + Task */}
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
-                  <Label>Project *</Label>
+                  <Label htmlFor="exp-project">Project *</Label>
                   <Select value={form.projectId} onValueChange={(v) => setForm({ ...form, projectId: v, taskId: "" })}>
-                    <SelectTrigger><SelectValue placeholder="Select project" /></SelectTrigger>
+                    <SelectTrigger id="exp-project"><SelectValue placeholder="Select project" /></SelectTrigger>
                     <SelectContent>
                       {(projects || []).map((p: Project) => (
                         <SelectItem key={p.$id} value={p.$id}>{p.name}</SelectItem>
@@ -209,9 +209,9 @@ export function ExpensesPage() {
                   </Select>
                 </div>
                 <div className="space-y-2">
-                  <Label>Task</Label>
+                  <Label htmlFor="exp-task">Task</Label>
                   <Select value={form.taskId || "none"} onValueChange={(v) => setForm({ ...form, taskId: v === NONE_SELECT_VALUE ? "" : v })}>
-                    <SelectTrigger><SelectValue placeholder="Optional" /></SelectTrigger>
+                    <SelectTrigger id="exp-task"><SelectValue placeholder="Optional" /></SelectTrigger>
                     <SelectContent>
                       <NoneSelectItem />
                       {projectTasks.map((t: Task) => (
@@ -225,9 +225,9 @@ export function ExpensesPage() {
               {/* Category + Amount */}
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
-                  <Label>Category *</Label>
+                  <Label htmlFor="exp-category">Category *</Label>
                   <Select value={form.category} onValueChange={(v) => setForm({ ...form, category: v })}>
-                    <SelectTrigger><SelectValue placeholder="Select category" /></SelectTrigger>
+                    <SelectTrigger id="exp-category"><SelectValue placeholder="Select category" /></SelectTrigger>
                     <SelectContent>
                       {categories.map((cat) => (
                         <SelectItem key={cat.value} value={cat.value}>{cat.label}</SelectItem>
@@ -236,10 +236,11 @@ export function ExpensesPage() {
                   </Select>
                 </div>
                 <div className="space-y-2">
-                  <Label>Amount (₹) *</Label>
+                  <Label htmlFor="exp-amount">Amount (₹) *</Label>
                   <div className="relative">
                     <DollarSign className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                     <Input
+                      id="exp-amount"
                       type="number"
                       min={0.01}
                       step={0.01}
@@ -254,8 +255,9 @@ export function ExpensesPage() {
 
               {/* Date */}
               <div className="space-y-2">
-                <Label>Expense Date</Label>
+                <Label htmlFor="exp-date">Expense Date</Label>
                 <Input
+                  id="exp-date"
                   type="date"
                   value={form.expenseDate}
                   onChange={(e) => setForm({ ...form, expenseDate: e.target.value })}
@@ -264,8 +266,9 @@ export function ExpensesPage() {
 
               {/* Description */}
               <div className="space-y-2">
-                <Label>Description</Label>
+                <Label htmlFor="exp-description">Description</Label>
                 <Textarea
+                  id="exp-description"
                   value={form.description}
                   onChange={(e) => setForm({ ...form, description: e.target.value })}
                   placeholder="Notes about this expense..."
