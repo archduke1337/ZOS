@@ -3,7 +3,7 @@
 import useSWR from "swr"
 import useSWRInfinite from "swr/infinite"
 import { useEffect, useRef } from "react"
-import { Client as AppwriteClient } from "appwrite"
+import { Channel, Client as AppwriteClient, Realtime } from "appwrite"
 import { appwriteConfig } from "@/lib/appwrite/config"
 import {
   getClients,
@@ -109,10 +109,18 @@ function useRealtimeRows(collectionId: string | undefined, onEvent: () => void) 
       if (cancelled || !databaseId) return
       realtimeClient ??= new AppwriteClient().setEndpoint(appwriteConfig.endpoint).setProject(appwriteConfig.projectId)
       try {
-        unsubscribe = realtimeClient.subscribe(
-          `databases.${databaseId}.collections.${collectionId}.rows`,
+        const realtime = new Realtime(realtimeClient)
+        const subscription = realtime.subscribe(
+          Channel.tablesdb(databaseId).table(collectionId).row(),
           () => onEventRef.current(),
         )
+        void Promise.resolve(subscription).then(resolved => {
+          if (cancelled) {
+            void resolved.unsubscribe().catch(() => undefined)
+          } else {
+            unsubscribe = () => { void resolved.unsubscribe().catch(() => undefined) }
+          }
+        }).catch(() => undefined)
       } catch {
         unsubscribe = undefined
       }
