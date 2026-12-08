@@ -238,7 +238,7 @@ export function ReportsPage() {
               <YAxis tick={{ fill: "var(--muted-foreground)", fontSize: 12 }} tickFormatter={(v) => formatCompactCurrency(v)} />
               <Tooltip
                 contentStyle={{ backgroundColor: "var(--card)", border: "1px solid var(--border)", borderRadius: "8px" }}
-                formatter={(value: number, name: string) => [formatCurrency(value), name]}
+                formatter={(value: number | undefined, name: string | undefined) => [formatCurrency(value ?? 0), name ?? ""]}
               />
               <Legend />
               <Area type="monotone" dataKey="revenue" name="Payments received" stroke="#555555" fillOpacity={1} fill="url(#colorRevenue)" strokeWidth={2} />
@@ -271,7 +271,7 @@ export function ReportsPage() {
                     </Pie>
                     <Tooltip
                       contentStyle={{ backgroundColor: "var(--card)", border: "1px solid var(--border)", borderRadius: "8px" }}
-                      formatter={(value: number) => formatCurrency(value)}
+                      formatter={(value: number | undefined) => formatCurrency(value ?? 0)}
                     />
                   </PieChart>
                 </ResponsiveContainer>

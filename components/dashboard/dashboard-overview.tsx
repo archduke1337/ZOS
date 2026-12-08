@@ -362,7 +362,7 @@ export function DashboardOverview() {
                     border: "1px solid var(--border)",
                     borderRadius: "8px",
                   }}
-                  formatter={(value: number) => [formatCompactCurrency(value), ""]}
+                  formatter={(value: number | undefined) => [formatCompactCurrency(value ?? 0), ""]}
                 />
                 <Area
                   type="monotone"

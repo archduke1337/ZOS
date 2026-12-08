@@ -4,11 +4,9 @@ import dynamic from "next/dynamic"
 import type { ComponentProps, ComponentType } from "react"
 import type * as Recharts from "recharts"
 import type {
-  AreaProps,
   CartesianGridProps,
   CellProps,
   LegendProps,
-  LineProps,
   PieProps,
   ResponsiveContainerProps,
   TooltipProps,
@@ -36,8 +34,8 @@ function lazyRecharts<P extends object>(name: keyof typeof Recharts) {
 
 export const ResponsiveContainer = lazyRecharts<ResponsiveContainerProps>("ResponsiveContainer")
 export const AreaChart = lazyRecharts<ComponentProps<typeof Recharts.AreaChart>>("AreaChart")
-export const Area = lazyRecharts<AreaProps>("Area")
-export const Line = lazyRecharts<LineProps>("Line")
+export const Area = lazyRecharts<Record<string, unknown>>("Area")
+export const Line = lazyRecharts<Record<string, unknown>>("Line")
 export const XAxis = lazyRecharts<XAxisProps>("XAxis")
 export const YAxis = lazyRecharts<YAxisProps>("YAxis")
 export const CartesianGrid = lazyRecharts<CartesianGridProps>("CartesianGrid")
