@@ -2,8 +2,6 @@
 
 import { PageHeading } from "@/components/ui/page-heading"
 
-import { summarizeCollections } from "@/lib/finance/collections"
-import { useMemo } from "react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -11,7 +9,7 @@ import { Progress } from "@/components/ui/progress"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { KPICardSkeleton, TableSkeleton } from "./loading-skeleton"
 import { FirstRunChecklist } from "./first-run-checklist"
-import { useProjects, useTasks, useClients, useExpenses, useInvoices, useQuotations, useAllBudgets, useWorkspacePayments, useWorkspaceStaff, overviewOptions } from "@/hooks/use-data"
+import { useDashboardOverview } from "@/hooks/use-data"
 import {
   FolderKanban,
   AlertTriangle,
@@ -43,32 +41,10 @@ import {
 } from "recharts"
 
 export function DashboardOverview() {
-  const { projects, isLoading: projectsLoading, isValidating: projectsValidating, refresh: refreshProjects } = useProjects(overviewOptions)
-  const { tasks, isLoading: tasksLoading, isValidating: tasksValidating, refresh: refreshTasks } = useTasks(undefined, overviewOptions)
-  const { staff, isLoading: teamLoading, isValidating: teamValidating } = useWorkspaceStaff(overviewOptions)
-  const { clients, isLoading: clientsLoading, isValidating: clientsValidating } = useClients(overviewOptions)
-  const { expenses, isLoading: expensesLoading, isValidating: expensesValidating } = useExpenses(undefined, overviewOptions)
-  const { invoices, isLoading: invoicesLoading, isValidating: invoicesValidating, refresh: refreshInvoices } = useInvoices(overviewOptions)
-  const { quotations, isLoading: quotesLoading, isValidating: quotesValidating } = useQuotations(overviewOptions)
-  const { budgets } = useAllBudgets(overviewOptions)
-  const { payments, isLoading: paymentsLoading, isValidating: paymentsValidating, isError: paymentsError, refresh: refreshPayments } = useWorkspacePayments(overviewOptions)
-
-  const loading = projectsLoading || tasksLoading || teamLoading || clientsLoading || expensesLoading || invoicesLoading || quotesLoading || paymentsLoading
-  const isValidating = projectsValidating || tasksValidating || teamValidating || clientsValidating || expensesValidating || invoicesValidating || quotesValidating || paymentsValidating
-
-  // Derived from the newest document timestamp so it stays render-pure.
-  const lastUpdated = useMemo(() => {
-    const timestamps = [...projects, ...tasks, ...invoices, ...expenses, ...quotations]
-      .map((doc) => new Date(doc.$updatedAt ?? doc.$createdAt).getTime())
-      .filter((time) => Number.isFinite(time))
-    return timestamps.length > 0 ? new Date(Math.max(...timestamps)) : null
-  }, [projects, tasks, invoices, expenses, quotations])
+  const { overview, isLoading: loading, isValidating, isError, refresh } = useDashboardOverview()
 
   const handleRefresh = () => {
-    refreshProjects()
-    refreshTasks()
-    refreshInvoices()
-    refreshPayments()
+    refresh()
   }
 
   const formatCurrency = (amount: number) => {
@@ -78,106 +54,20 @@ export function DashboardOverview() {
     return `₹${amount}`
   }
 
-  const stats = useMemo(() => {
-    const activeProjects = projects.filter((p) => p.status === "active" || p.status === "on_hold").length
-    const completedProjects = projects.filter((p) => p.status === "completed").length
-    const overdueTasks = tasks.filter(
-      (t) => t.dueDate && new Date(t.dueDate) < new Date() && t.status !== "done" && t.status !== "cancelled",
-    ).length
-    const completedTasks = tasks.filter((t) => t.status === "done").length
-    const totalTasks = tasks.length
+  const stats = overview?.stats
+  const paymentsError = overview ? !overview.paymentsAvailable : false
+  const billingTrend = overview?.billingTrend ?? []
+  const upcomingDeadlines = overview?.upcomingDeadlines ?? []
+  const recentProjects = overview?.recentProjects ?? []
+  const lastUpdated = overview?.lastUpdated ? new Date(overview.lastUpdated) : null
 
-    const { collected: totalRevenue, outstanding: pendingRevenue } = summarizeCollections(invoices, payments)
-    const totalExpenses = expenses.reduce((acc, e) => acc + e.amount, 0)
-    const netProfit = totalRevenue - totalExpenses
-
-    const totalBudget = budgets.reduce((sum, budget) => sum + budget.totalAmount, 0)
-    const totalSpent = totalExpenses
-
-    const acceptedQuotes = quotations.filter(q => q.status === "accepted").length
-    const pendingQuotes = quotations.filter(q => q.status === "sent" || q.status === "draft").length
-    const quoteConversion = quotations.length > 0 ? (acceptedQuotes / quotations.length) * 100 : 0
-
-    return {
-      activeProjects,
-      completedProjects,
-      overdueTasks,
-      completedTasks,
-      totalTasks,
-      taskCompletion: totalTasks > 0 ? (completedTasks / totalTasks) * 100 : 0,
-      totalRevenue,
-      pendingRevenue,
-      totalExpenses,
-      netProfit,
-      totalBudget,
-      totalSpent,
-      budgetUtilization: totalBudget > 0 ? (totalSpent / totalBudget) * 100 : 0,
-      acceptedQuotes,
-      pendingQuotes,
-      quoteConversion,
-    }
-  }, [projects, tasks, expenses, invoices, quotations, budgets, payments])
-
-  // Sum of all budgets attached to each project.
-  const budgetByProject = useMemo(() => {
-    const totals = new Map<string, number>()
-    for (const budget of budgets) {
-      const projectId = typeof budget.project === "object" && budget.project !== null
-        ? (budget.project as unknown as { $id: string }).$id
-        : budget.project
-      if (!projectId) continue
-      totals.set(projectId, (totals.get(projectId) ?? 0) + (budget.totalAmount || 0))
-    }
-    return totals
-  }, [budgets])
-
-  const billingTrend = useMemo(() => {
-    const days = new Map<string, number>()
-    const today = new Date()
-    for (let offset = 6; offset >= 0; offset--) {
-      const date = new Date(today)
-      date.setUTCDate(date.getUTCDate() - offset)
-      days.set(date.toISOString().slice(0, 10), 0)
-    }
-    for (const invoice of invoices) {
-      const date = invoice.issueDate?.slice(0, 10)
-      if (days.has(date) && invoice.status !== "draft" && invoice.status !== "cancelled") {
-        days.set(date, (days.get(date) ?? 0) + invoice.total)
-      }
-    }
-    return Array.from(days, ([date, billed]) => ({ day: date.slice(5), billed }))
-  }, [invoices])
-
-  // Task distribution
-  const taskDistribution = useMemo(() => {
-    const backlog = tasks.filter(t => t.status === "backlog").length
-    const todo = tasks.filter(t => t.status === "todo").length
-    const inProgress = tasks.filter(t => t.status === "in_progress").length
-    const inReview = tasks.filter(t => t.status === "in_review").length
-    const done = tasks.filter(t => t.status === "done").length
-
-    return [
-      { name: "Backlog", value: backlog, fill: "#555555" },
-      { name: "To Do", value: todo, fill: "#999999" },
-      { name: "In Progress", value: inProgress, fill: "#777777" },
-      { name: "In Review", value: inReview, fill: "#bbbbbb" },
-      { name: "Done", value: done, fill: "#444444" },
-    ].filter(item => item.value > 0)
-  }, [tasks])
-
-  const upcomingDeadlines = useMemo(() => {
-    const today = new Date()
-    return projects
-      .filter(p => p.expectedEndDate && new Date(p.expectedEndDate) >= today && p.status !== "completed" && p.status !== "cancelled")
-      .sort((a, b) => new Date(a.expectedEndDate!).getTime() - new Date(b.expectedEndDate!).getTime())
-      .slice(0, 5)
-      .map(p => ({
-        ...p,
-        daysLeft: Math.ceil((new Date(p.expectedEndDate!).getTime() - today.getTime()) / (1000 * 60 * 60 * 24)),
-      }))
-  }, [projects])
-
-  const recentProjects = useMemo(() => projects.slice(0, 5), [projects])
+  const taskDistribution = overview ? [
+    { name: "Backlog", value: overview.taskCounts.backlog, fill: "#555555" },
+    { name: "To Do", value: overview.taskCounts.todo, fill: "#999999" },
+    { name: "In Progress", value: overview.taskCounts.in_progress, fill: "#777777" },
+    { name: "In Review", value: overview.taskCounts.in_review, fill: "#bbbbbb" },
+    { name: "Done", value: overview.taskCounts.done, fill: "#444444" },
+  ].filter(item => item.value > 0) : []
 
   const getStatusColor = (status: string) => {
     switch (status) {
@@ -192,12 +82,6 @@ export function DashboardOverview() {
       default:
         return "bg-muted text-muted-foreground border-border"
     }
-  }
-
-  const getClientName = (clientId: string | null) => {
-    if (!clientId) return "No Client"
-    const client = clients.find((c) => c.$id === clientId)
-    return client?.name || "Unknown Client"
   }
 
   const getPriorityColor = (priority: string) => {
@@ -233,7 +117,28 @@ export function DashboardOverview() {
     )
   }
 
-  if (projects.length === 0 && clients.length === 0) {
+  if (!overview || !stats) {
+    return (
+      <div className="space-y-6">
+        <div>
+          <PageHeading title="Overview" description="Project delivery, billing, and team activity." />
+        </div>
+        <Card>
+          <CardContent className="py-12 text-center space-y-4">
+            <p className="text-muted-foreground">{isError ? "The overview could not be loaded. Please try again." : "Loading overview…"}</p>
+            {isError && (
+              <Button variant="outline" size="sm" onClick={handleRefresh}>
+                <RefreshCw className="h-4 w-4 mr-2" />
+                Retry
+              </Button>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+    )
+  }
+
+  if (overview.counts.projects === 0 && overview.counts.clients === 0) {
     return (
       <div className="space-y-6">
         <div>
@@ -241,11 +146,11 @@ export function DashboardOverview() {
         </div>
 
         <FirstRunChecklist counts={{
-          clients: clients.length,
-          projects: projects.length,
-          tasks: tasks.length,
-          invoices: invoices.length,
-          staff: staff.length,
+          clients: overview.counts.clients,
+          projects: overview.counts.projects,
+          tasks: overview.counts.tasks,
+          invoices: overview.counts.invoices,
+          staff: overview.counts.staff,
           portalClients: 0,
         }} />
       </div>
@@ -430,7 +335,7 @@ export function DashboardOverview() {
                 </div>
                 <div>
                   <p className="text-sm text-muted-foreground">Total Clients</p>
-                  <p className="text-lg font-bold">{clients.length}</p>
+                  <p className="text-lg font-bold">{overview.counts.clients}</p>
                 </div>
               </div>
               <Button variant="ghost" size="sm" asChild>
@@ -494,7 +399,7 @@ export function DashboardOverview() {
         <Card>
           <CardHeader className="pb-2">
             <CardTitle className="text-base">Task Status</CardTitle>
-            <CardDescription>{tasks.length} total tasks</CardDescription>
+            <CardDescription>{overview.counts.tasks} total tasks</CardDescription>
           </CardHeader>
           <CardContent>
             {taskDistribution.length > 0 ? (
@@ -573,7 +478,7 @@ export function DashboardOverview() {
                       <tr key={project.$id} className="border-b border-border/50 hover:bg-muted/50 transition-colors">
                         <td className="py-3 px-2">
                           <div className="font-medium text-foreground">{project.name}</div>
-                          <div className="text-xs text-muted-foreground">{getClientName(project.client)}</div>
+                          <div className="text-xs text-muted-foreground">{project.clientName}</div>
                         </td>
                         <td className="py-3 px-2">
                           <Badge variant="outline" className={`${project.priority === 'urgent' ? 'text-neutral-500' : project.priority === 'high' ? 'text-neutral-500' : project.priority === 'medium' ? 'text-neutral-500' : 'text-neutral-500'}`}>
@@ -587,8 +492,8 @@ export function DashboardOverview() {
                         </td>
                         <td className="py-3 px-2 text-right">
                           <div className="text-sm font-medium">
-                            {budgetByProject.has(project.$id)
-                              ? formatCurrency(budgetByProject.get(project.$id) ?? 0)
+                            {project.budgetTotal !== null
+                              ? formatCurrency(project.budgetTotal)
                               : "—"}
                           </div>
                         </td>
@@ -612,7 +517,7 @@ export function DashboardOverview() {
                     <div className="flex items-start justify-between mb-2">
                       <div>
                         <div className="font-medium text-foreground">{project.name}</div>
-                        <div className="text-xs text-muted-foreground">{getClientName(project.client)}</div>
+                        <div className="text-xs text-muted-foreground">{project.clientName}</div>
                       </div>
                       <Badge variant="outline" className={getStatusColor(project.status)}>
                         {project.status.replace("_", " ")}
@@ -647,7 +552,7 @@ export function DashboardOverview() {
                   <div key={project.$id} className="flex items-center justify-between p-3 rounded-lg bg-muted/50 hover:bg-muted transition-colors">
                     <div className="flex-1 min-w-0">
                       <p className="font-medium text-sm truncate">{project.name}</p>
-                      <p className="text-xs text-muted-foreground">{getClientName(project.client)}</p>
+                      <p className="text-xs text-muted-foreground">{project.clientName}</p>
                     </div>
                     <Badge
                       variant="outline"
@@ -679,11 +584,10 @@ export function DashboardOverview() {
               </div>
             </CardHeader>
             <CardContent className="space-y-4">
-              {staff.length > 0 ? (
-                staff.slice(0, 4).map((member) => {
-                  const memberTasks = tasks.filter((t) => t.assigneeId === member.userId)
-                  const activeTasks = memberTasks.filter(t => t.status !== "done" && t.status !== "cancelled").length
-                  const displayName = member.name || member.email || "Unknown"
+              {overview.teamWorkload.length > 0 ? (
+                overview.teamWorkload.map((member) => {
+                  const activeTasks = member.activeTasks
+                  const displayName = member.displayName
 
                   return (
                     <div key={member.userId} className="flex items-center gap-3">

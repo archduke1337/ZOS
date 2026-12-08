@@ -25,7 +25,9 @@ import {
   getPortalInvoices,
   getPortalQuotations,
   getPortalOverview,
+  getDashboardOverview,
 } from "@/lib/appwrite/data-actions"
+import type { DashboardOverviewData } from "@/lib/dashboard/overview"
 import type {
   Client,
   Project,
@@ -245,6 +247,17 @@ export function useWorkspaceStaff(options = realtimeOptions) {
     options,
   )
   return { staff: data || [], isLoading, isValidating, isError: error, mutate }
+}
+
+// ── Staff dashboard overview (single aggregated server read) ────────────
+
+export function useDashboardOverview(options = overviewOptions) {
+  const { data, error, isLoading, isValidating, mutate } = useSWR<DashboardOverviewData>(
+    ["dashboardOverview"],
+    () => getDashboardOverview(),
+    options,
+  )
+  return { overview: data, isLoading, isValidating, isError: error, refresh: () => mutate() }
 }
 
 // ── Portal (Client-facing) ──────────────────────────────────────────────

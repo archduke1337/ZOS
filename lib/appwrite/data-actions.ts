@@ -6,6 +6,7 @@ import { plainAppwriteData } from "./plain-data"
 import { ID, Query } from "node-appwrite"
 import { createAdminClient, getLoggedInUser } from "./server"
 import { summarizeCollections } from "@/lib/finance/collections"
+import { buildDashboardOverview } from "@/lib/dashboard/overview"
 import { calculateDocumentTotals, lineAmount } from "@/lib/finance/documents"
 import {
   assertInvoiceTotalsEditable,
@@ -2239,6 +2240,64 @@ export async function deleteCaseStudy(id: string) {
     revalidatePath("/dashboard")
     revalidatePath("/case-studies")
   })
+}
+
+// ============================================================================
+// STAFF DASHBOARD OVERVIEW — one aggregated server read
+// ============================================================================
+
+/**
+ * Everything the staff overview renders, in one round trip.
+ *
+ * The page used to fire nine collection actions and aggregate in the browser,
+ * so every workspace (and every polling tick) transferred each full
+ * collection. Aggregation now happens server-side in
+ * `lib/dashboard/overview.ts`; the browser receives counts, KPIs, the trend,
+ * and the top-five lists only. A payments failure degrades to
+ * `paymentsAvailable: false` instead of failing the whole overview, matching
+ * the previous behaviour where only the money cards showed "Unavailable".
+ */
+export async function getDashboardOverview() {
+  try {
+    await requireStaff()
+    const { databases } = await createStaffClient()
+    const paymentsAttempt = listAllDocuments<InvoicePayment>(databases, C.invoicePayments, [
+      Query.orderAsc("$id"),
+    ]).then(
+      payments => ({ available: true as const, payments }),
+      () => ({ available: false as const, payments: [] as InvoicePayment[] }),
+    )
+    const [projects, tasks, clients, expenses, invoices, quotations, budgets, staff, paymentsResult] = await Promise.all([
+      listAllDocuments<Project>(databases, C.projects, [Query.orderDesc("$createdAt"), Query.orderDesc("$id")]),
+      listAllDocuments<Task>(databases, C.tasks, [Query.orderDesc("$createdAt"), Query.orderDesc("$id")]),
+      listAllDocuments<Client>(databases, C.clients, [
+        Query.select(["name"]), Query.orderAsc("$id"),
+      ]),
+      listAllDocuments<Expense>(databases, C.expenses, [Query.orderDesc("$createdAt"), Query.orderDesc("$id")]),
+      listAllDocuments<Invoice>(databases, C.invoices, [Query.orderDesc("$createdAt"), Query.orderDesc("$id")]),
+      listAllDocuments<Quotation>(databases, C.quotations, [Query.orderDesc("$createdAt"), Query.orderDesc("$id")]),
+      listAllDocuments<Budget>(databases, C.budgets, [
+        Query.select(["totalAmount", "project"]), Query.orderAsc("$id"),
+      ]),
+      getWorkspaceStaff(),
+      paymentsAttempt,
+    ])
+
+    return buildDashboardOverview({
+      projects,
+      tasks,
+      clients: clients.map(client => ({ $id: client.$id, name: client.name })),
+      expenses,
+      invoices,
+      quotations,
+      budgets,
+      staff,
+      payments: paymentsResult.payments.map(({ $id, amount, paymentDate, invoice }) => ({ $id, amount, paymentDate, invoice })),
+      paymentsAvailable: paymentsResult.available,
+    })
+  } catch (error) {
+    throw toActionError(error, "dashboard overview")
+  }
 }
 
 // ============================================================================
