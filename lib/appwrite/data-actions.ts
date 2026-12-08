@@ -2348,6 +2348,12 @@ export async function getDashboardOverview() {
 
 const reportsRangeSchema = z.enum(["7d", "30d", "90d", "365d", "all"])
 
+/** Database id for browser realtime subscriptions (workspace slots differ per host). */
+export async function getRealtimeDatabaseId(): Promise<string> {
+  await requireUser()
+  return workspaceDatabaseId()
+}
+
 /**
  * Everything the reports screen renders for one range, aggregated server-side
  * (see `lib/reports/overview.ts`). Replaces eight client collection hooks

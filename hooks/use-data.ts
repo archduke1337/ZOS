@@ -2,6 +2,9 @@
 
 import useSWR from "swr"
 import useSWRInfinite from "swr/infinite"
+import { useEffect, useRef } from "react"
+import { Client as AppwriteClient } from "appwrite"
+import { appwriteConfig } from "@/lib/appwrite/config"
 import {
   getClients,
   getProjects,
@@ -30,6 +33,7 @@ import {
   getReportsOverview,
   getInvoiceStats,
   getPaymentProviders,
+  getRealtimeDatabaseId,
 } from "@/lib/appwrite/data-actions"
 import type { PublicPaymentProvider } from "@/lib/payments/types"
 import type { DashboardOverviewData } from "@/lib/dashboard/overview"
@@ -82,11 +86,52 @@ const OVERVIEW_INTERVAL = REFRESH_INTERVAL === 0 ? 0 : Math.max(REFRESH_INTERVAL
 
 export const overviewOptions = { ...realtimeOptions, refreshInterval: OVERVIEW_INTERVAL }
 
+/**
+ * Realtime row-event subscription for one collection. Rows are written with
+ * the API key and no per-row user permissions, so Appwrite may filter some
+ * events out for browser subscribers — polling stays on as the fallback and
+ * realtime simply makes permitted events instant.
+ */
+let realtimeClient: AppwriteClient | null = null
+let realtimeDatabaseIdPromise: Promise<string> | null = null
+
+function useRealtimeRows(collectionId: string | undefined, onEvent: () => void) {
+  const onEventRef = useRef(onEvent)
+  useEffect(() => {
+    onEventRef.current = onEvent
+  })
+  useEffect(() => {
+    if (!collectionId || !appwriteConfig.endpoint || !appwriteConfig.projectId) return
+    let unsubscribe: (() => void) | undefined
+    let cancelled = false
+    realtimeDatabaseIdPromise ??= getRealtimeDatabaseId().catch(() => "")
+    void realtimeDatabaseIdPromise.then(databaseId => {
+      if (cancelled || !databaseId) return
+      realtimeClient ??= new AppwriteClient().setEndpoint(appwriteConfig.endpoint).setProject(appwriteConfig.projectId)
+      try {
+        unsubscribe = realtimeClient.subscribe(
+          `databases.${databaseId}.collections.${collectionId}.rows`,
+          () => onEventRef.current(),
+        )
+      } catch {
+        unsubscribe = undefined
+      }
+    })
+    return () => {
+      cancelled = true
+      unsubscribe?.()
+    }
+  }, [collectionId])
+}
+
 /** Shared shape behind every list hook: SWR state plus a `refresh` alias for `mutate`. */
-function useList<T>(key: readonly (string | number)[] | null, fetcher: () => Promise<T[]>, options = realtimeOptions) {
+function useList<T>(key: readonly (string | number)[] | null, fetcher: () => Promise<T[]>, options = realtimeOptions, collectionId?: string) {
   const { data, error, isLoading, isValidating, mutate } = useSWR<T[]>(key, fetcher, options)
+  useRealtimeRows(collectionId, () => { void mutate() })
   return { data: data || [], isLoading, isValidating, isError: error, mutate, refresh: () => mutate() }
 }
+
+const C = appwriteConfig.collections
 
 // ── Budgets ─────────────────────────────────────────────────────────────
 
@@ -96,26 +141,27 @@ export function useTimeLogsForRange(startDate: string, endDate: string) {
   const { data, isLoading, isError } = useList<TimeLog>(
     ["timeLogs", "range", startDate, endDate],
     () => getTimeLogsForRange(startDate, endDate),
+    realtimeOptions, C.timeLogs,
   )
   return { timeLogs: data, isLoading, isError }
 }
 
 export function useAllBudgets(options = realtimeOptions) {
-  const { data, ...rest } = useList<Budget>(["budgets", "all"], () => getAllBudgets(), options)
+  const { data, ...rest } = useList<Budget>(["budgets", "all"], () => getAllBudgets(), options, C.budgets)
   return { budgets: data, ...rest }
 }
 
 // ── Clients ─────────────────────────────────────────────────────────────
 
 export function useClients(options = realtimeOptions) {
-  const { data, ...rest } = useList<Client>(["clients"], () => getClients(), options)
+  const { data, ...rest } = useList<Client>(["clients"], () => getClients(), options, C.clients)
   return { clients: data, ...rest }
 }
 
 // ── Projects ────────────────────────────────────────────────────────────
 
 export function useProjects(options = realtimeOptions) {
-  const { data, ...rest } = useList<Project>(["projects"], () => getProjects(), options)
+  const { data, ...rest } = useList<Project>(["projects"], () => getProjects(), options, C.projects)
   return { projects: data, ...rest }
 }
 
@@ -125,6 +171,7 @@ export function useMilestones(projectId: string | undefined) {
   const { data, ...rest } = useList<Milestone>(
     projectId ? ["milestones", projectId] : null,
     () => getMilestones(projectId!),
+    realtimeOptions, C.milestones,
   )
   return { milestones: data, ...rest }
 }
@@ -135,7 +182,7 @@ export function useTasks(projectId?: string, options = realtimeOptions) {
   const { data, ...rest } = useList<Task>(
     ["tasks", projectId || "all"],
     () => projectId ? getTasksByProject(projectId) : getTasks(),
-    options,
+    options, C.tasks,
   )
   return { tasks: data, ...rest }
 }
@@ -145,7 +192,7 @@ export function useTasks(projectId?: string, options = realtimeOptions) {
 // ── Quotations ──────────────────────────────────────────────────────────
 
 export function useQuotations(options = realtimeOptions) {
-  const { data, ...rest } = useList<Quotation>(["quotations"], () => getQuotations(), options)
+  const { data, ...rest } = useList<Quotation>(["quotations"], () => getQuotations(), options, C.quotations)
   return { quotations: data, ...rest }
 }
 
@@ -155,7 +202,7 @@ export function useExpenses(projectId?: string, options = realtimeOptions) {
   const { data, ...rest } = useList<Expense>(
     ["expenses", projectId || "all"],
     () => projectId ? getExpensesByProject(projectId) : getExpenses(),
-    options,
+    options, C.expenses,
   )
   return { expenses: data, ...rest }
 }
@@ -163,7 +210,7 @@ export function useExpenses(projectId?: string, options = realtimeOptions) {
 // ── Invoices ────────────────────────────────────────────────────────────
 
 export function useInvoices(options = realtimeOptions) {
-  const { data, ...rest } = useList<Invoice>(["invoices"], () => getInvoices(), options)
+  const { data, ...rest } = useList<Invoice>(["invoices"], () => getInvoices(), options, C.invoices)
   return { invoices: data, ...rest }
 }
 
@@ -209,21 +256,21 @@ export function useInvoiceStats(options = realtimeOptions) {
 }
 
 export function useActivities(limit = 50) {
-  const { data, ...rest } = useList<Activity>(["activities", limit], () => getActivities({ limit }))
+  const { data, ...rest } = useList<Activity>(["activities", limit], () => getActivities({ limit }), realtimeOptions, C.activities)
   return { activities: data, ...rest }
 }
 
 // ── Services ────────────────────────────────────────────────────────────
 
 export function useServices() {
-  const { data, ...rest } = useList<Service>(["services"], () => getServices())
+  const { data, ...rest } = useList<Service>(["services"], () => getServices(), realtimeOptions, C.services)
   return { services: data, ...rest }
 }
 
 // ── Case Studies ────────────────────────────────────────────────────────
 
 export function useCaseStudies() {
-  const { data, ...rest } = useList<CaseStudy>(["caseStudies"], () => getCaseStudies())
+  const { data, ...rest } = useList<CaseStudy>(["caseStudies"], () => getCaseStudies(), realtimeOptions, C.caseStudies)
   return { caseStudies: data, ...rest }
 }
 
@@ -233,6 +280,7 @@ export function useTimeLogs(taskId?: string) {
   const { data, ...rest } = useList<TimeLog>(
     taskId ? ["timeLogs", taskId] : null,
     () => getTimeLogs({ taskId }),
+    realtimeOptions, C.timeLogs,
   )
   return { timeLogs: data, ...rest }
 }
@@ -243,6 +291,7 @@ export function useBudgets(projectId: string | undefined) {
   const { data, ...rest } = useList<Budget>(
     projectId ? ["budgets", projectId] : null,
     () => getBudgets(projectId!),
+    realtimeOptions, C.budgets,
   )
   return { budgets: data, ...rest }
 }
@@ -253,7 +302,7 @@ export function useWorkspaceStaff(options = realtimeOptions) {
   const { data, ...rest } = useList<{ userId: string; name: string; email: string; role: string }>(
     ["workspaceStaff"],
     () => getWorkspaceStaff(),
-    options,
+    options, C.userRoles,
   )
   return { staff: data, ...rest }
 }
