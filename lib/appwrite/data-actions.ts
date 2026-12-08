@@ -10,6 +10,7 @@ import { createPaymentLink } from "@/lib/payments/create"
 import type { GatewayProviderId } from "@/lib/payments/types"
 import { summarizeCollections } from "@/lib/finance/collections"
 import { buildDashboardOverview } from "@/lib/dashboard/overview"
+import { buildReportsOverview, type ReportsRange } from "@/lib/reports/overview"
 import { calculateDocumentTotals, lineAmount } from "@/lib/finance/documents"
 import {
   assertInvoiceTotalsEditable,
@@ -2299,6 +2300,61 @@ export async function getDashboardOverview() {
     })
   } catch (error) {
     throw toActionError(error, "dashboard overview")
+  }
+}
+
+const reportsRangeSchema = z.enum(["7d", "30d", "90d", "365d", "all"])
+
+/**
+ * Everything the reports screen renders for one range, aggregated server-side
+ * (see `lib/reports/overview.ts`). Replaces eight client collection hooks
+ * polling every 30s. A payments failure degrades to
+ * `paymentsAvailable: false`, matching the previous "Unavailable" cards.
+ */
+export async function getReportsOverview(range: ReportsRange) {
+  try {
+    assertInput(reportsRangeSchema, range)
+    const { databases } = await createStaffClient()
+    const paymentsAttempt = listAllDocuments<InvoicePayment>(databases, C.invoicePayments, [
+      Query.orderAsc("$id"),
+    ]).then(
+      payments => ({ available: true as const, payments }),
+      () => ({ available: false as const, payments: [] as InvoicePayment[] }),
+    )
+    const [projects, clients, staff, expenses, invoices, quotations, tasks, paymentsResult] = await Promise.all([
+      listAllDocuments<Project>(databases, C.projects, [
+        Query.select(["status", "client"]), Query.orderAsc("$id"),
+      ]),
+      listAllDocuments<Client>(databases, C.clients, [
+        Query.select(["name"]), Query.orderAsc("$id"),
+      ]),
+      getWorkspaceStaff(),
+      listAllDocuments<Expense>(databases, C.expenses, [Query.orderDesc("$createdAt"), Query.orderDesc("$id")]),
+      listAllDocuments<Invoice>(databases, C.invoices, [
+        Query.select(["status", "total", "issueDate", "client"]), Query.orderAsc("$id"),
+      ]),
+      listAllDocuments<Quotation>(databases, C.quotations, [
+        Query.select(["status", "total"]), Query.orderAsc("$id"),
+      ]),
+      listAllDocuments<Task>(databases, C.tasks, [
+        Query.select(["status", "dueDate", "assigneeId"]), Query.orderAsc("$id"),
+      ]),
+      paymentsAttempt,
+    ])
+
+    return buildReportsOverview({
+      projects,
+      clients: clients.map(client => ({ $id: client.$id, name: client.name })),
+      staff,
+      expenses,
+      invoices,
+      quotations,
+      tasks,
+      payments: paymentsResult.payments.map(({ $id, amount, paymentDate, invoice }) => ({ $id, amount, paymentDate, invoice })),
+      paymentsAvailable: paymentsResult.available,
+    }, range)
+  } catch (error) {
+    throw toActionError(error, "reports overview")
   }
 }
 

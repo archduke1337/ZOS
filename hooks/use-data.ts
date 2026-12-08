@@ -26,10 +26,12 @@ import {
   getPortalQuotations,
   getPortalOverview,
   getDashboardOverview,
+  getReportsOverview,
   getPaymentProviders,
 } from "@/lib/appwrite/data-actions"
 import type { PublicPaymentProvider } from "@/lib/payments/types"
 import type { DashboardOverviewData } from "@/lib/dashboard/overview"
+import type { ReportsOverviewData, ReportsRange } from "@/lib/reports/overview"
 import type {
   Client,
   Project,
@@ -221,6 +223,15 @@ export function useDashboardOverview(options = overviewOptions) {
   const { data, error, isLoading, isValidating, mutate } = useSWR<DashboardOverviewData>(
     ["dashboardOverview"],
     () => getDashboardOverview(),
+    options,
+  )
+  return { overview: data, isLoading, isValidating, isError: error, refresh: () => mutate() }
+}
+
+export function useReportsOverview(range: ReportsRange, options = overviewOptions) {
+  const { data, error, isLoading, isValidating, mutate } = useSWR<ReportsOverviewData>(
+    ["reportsOverview", range],
+    () => getReportsOverview(range),
     options,
   )
   return { overview: data, isLoading, isValidating, isError: error, refresh: () => mutate() }

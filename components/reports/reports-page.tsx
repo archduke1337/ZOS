@@ -1,19 +1,17 @@
 "use client"
 
-import { collectionChange } from "@/lib/finance/collections"
 import { formatCurrency, formatCompactCurrency } from "@/lib/finance/money"
-import { relationId } from "@/lib/appwrite/activity-project"
 import { PageHeading } from "@/components/ui/page-heading"
 
-import { useState, useMemo } from "react"
+import { useState } from "react"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Progress } from "@/components/ui/progress"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { ChartSkeleton } from "@/components/dashboard/loading-skeleton"
-import { useProjects, useClients, useWorkspaceStaff, useExpenses, useQuotations, useInvoices, useTasks, useWorkspacePayments } from "@/hooks/use-data"
-import type { Invoice, Expense, Task, Quotation, Project, Client } from "@/lib/appwrite/types"
+import { useReportsOverview } from "@/hooks/use-data"
+import type { ReportsRange } from "@/lib/reports/overview"
 import {
   Download, TrendingUp, Users, DollarSign,
   BarChart3, FileText, CheckCircle2, Calendar, Target, Wallet,
@@ -25,209 +23,34 @@ import {
   AreaChart, Area, Legend,
 } from "recharts"
 
-type DateRange = "7d" | "30d" | "90d" | "365d" | "all"
-
-function filterByDate<T extends { $createdAt?: string }>(items: T[], dateFilter: Date | null): T[] {
-  if (!dateFilter) return items
-  return items.filter(item => item.$createdAt && new Date(item.$createdAt) >= dateFilter)
-}
+const expenseCategoryColors = ["#555555", "#999999", "#777777", "#bbbbbb", "#444444", "#aaaaaa", "#888888"]
 
 export function ReportsPage() {
-  const [dateRange, setDateRange] = useState<DateRange>("30d")
+  const [dateRange, setDateRange] = useState<ReportsRange>("30d")
+  const { overview, isLoading, isValidating, isError, refresh } = useReportsOverview(dateRange)
 
-  const { projects, isLoading: projectsLoading, isValidating: projectsValidating, refresh: refreshProjects } = useProjects()
-  const { clients, isLoading: clientsLoading, isValidating: clientsValidating } = useClients()
-  const { staff, isLoading: teamLoading, isValidating: teamValidating } = useWorkspaceStaff()
-  const { expenses, isLoading: expensesLoading, isValidating: expensesValidating, refresh: refreshExpenses } = useExpenses()
-  const { quotations: quotes, isLoading: quotesLoading, isValidating: quotesValidating } = useQuotations()
-  const { invoices, isLoading: invoicesLoading, isValidating: invoicesValidating, refresh: refreshInvoices } = useInvoices()
-  const { payments, isLoading: paymentsLoading, isValidating: paymentsValidating, isError: paymentsError, refresh: refreshPayments } = useWorkspacePayments()
-  const { tasks, isLoading: tasksLoading, isValidating: tasksValidating } = useTasks()
+  const paymentsError = overview ? !overview.paymentsAvailable : false
+  const overviewMetrics = overview?.overviewMetrics
+  const expensesByCategory = overview?.expensesByCategory ?? []
+  const clientRevenue = overview?.clientRevenue ?? []
+  const monthlyTrend = overview?.monthlyTrend ?? []
+  const invoiceStatus = overview?.invoiceStatus ?? []
+  const taskMetrics = overview?.taskMetrics
+  const teamWorkload = overview?.teamWorkload ?? []
+  const lastUpdated = overview?.lastUpdated ? new Date(overview.lastUpdated) : null
 
-  const isLoading = projectsLoading || clientsLoading || teamLoading || expensesLoading || quotesLoading || invoicesLoading || tasksLoading || paymentsLoading
-  const isValidating = projectsValidating || clientsValidating || teamValidating || expensesValidating || quotesValidating || invoicesValidating || tasksValidating || paymentsValidating
-
-  // Derived from the newest document timestamp so it stays render-pure.
-  const lastUpdated = useMemo(() => {
-    const timestamps = [...projects, ...invoices, ...expenses, ...quotes, ...tasks]
-      .map((doc) => new Date(doc.$updatedAt ?? doc.$createdAt).getTime())
-      .filter((time) => Number.isFinite(time))
-    return timestamps.length > 0 ? new Date(Math.max(...timestamps)) : null
-  }, [projects, invoices, expenses, quotes, tasks])
-
-  const handleRefresh = () => { refreshProjects(); refreshExpenses(); refreshInvoices(); refreshPayments() }
-
-  const period = useMemo(() => {
-    if (dateRange === "all") return null
-    const days = Number.parseInt(dateRange)
-    const end = new Date()
-    end.setUTCHours(0, 0, 0, 0)
-    end.setUTCDate(end.getUTCDate() + 1)
-    const start = new Date(end)
-    start.setUTCDate(start.getUTCDate() - days)
-    const previousStart = new Date(start)
-    previousStart.setUTCDate(previousStart.getUTCDate() - days)
-    return { start, end, previousStart }
-  }, [dateRange])
-
-  const dateFilter = period?.start ?? null
-  const filteredExpenses = useMemo(() => expenses.filter(expense => !period
-    || (new Date(expense.expenseDate || expense.$createdAt) >= period.start && new Date(expense.expenseDate || expense.$createdAt) < period.end)), [expenses, period])
-  const filteredInvoices = useMemo(() => invoices.filter(invoice => !period
-    || (new Date(invoice.issueDate) >= period.start && new Date(invoice.issueDate) < period.end)), [invoices, period])
-  const filteredQuotes = useMemo(() => filterByDate(quotes, dateFilter), [quotes, dateFilter])
-  const filteredTasks = useMemo(() => filterByDate(tasks, dateFilter), [tasks, dateFilter])
-  const filteredPayments = useMemo(() => payments.filter(payment => !period || (
-    new Date(payment.paymentDate) >= period.start && new Date(payment.paymentDate) < period.end
-  )), [payments, period])
-
-  // ── Overview Metrics ──────────────────────────────────────────────────
-
-  const overviewMetrics = useMemo(() => {
-    const totalRevenue = filteredPayments.reduce((sum, payment) => sum + Math.round(payment.amount * 100), 0) / 100
-    const totalExpenses = filteredExpenses.reduce((sum: number, e: Expense) => sum + (e.amount || 0), 0)
-    const quotesValue = filteredQuotes.reduce((sum: number, q: Quotation) => sum + (q.total || 0), 0)
-    const acceptedQuotesValue = filteredQuotes
-      .filter((q: Quotation) => q.status === "accepted")
-      .reduce((sum: number, q: Quotation) => sum + (q.total || 0), 0)
-
-    const previousPeriodRevenue = period ? payments.reduce((sum, payment) => {
-      const date = new Date(payment.paymentDate)
-      return date >= period.previousStart && date < period.start ? sum + Math.round(payment.amount * 100) : sum
-    }, 0) / 100 : 0
-    const revenueTrend = collectionChange(totalRevenue, previousPeriodRevenue)
-
-    return {
-      totalRevenue,
-      totalExpenses,
-      netProfit: totalRevenue - totalExpenses,
-      profitMargin: totalRevenue > 0 ? ((totalRevenue - totalExpenses) / totalRevenue) * 100 : 0,
-      quotesValue,
-      acceptedQuotesValue,
-      conversionRate: filteredQuotes.length > 0
-        ? (filteredQuotes.filter((q: Quotation) => q.status === "accepted").length / filteredQuotes.length) * 100
-        : 0,
-      revenueTrend,
-      activeProjects: projects.filter((p: Project) => p.status === "active").length,
-      completedProjects: projects.filter((p: Project) => p.status === "completed").length,
-    }
-  }, [projects, filteredExpenses, filteredPayments, filteredQuotes, payments, period])
-
-  // ── Expense Breakdown ─────────────────────────────────────────────────
-
-  const expensesByCategory = useMemo(() => {
-    const categories: Record<string, number> = {}
-    filteredExpenses.forEach((expense: Expense) => {
-      const category = expense.category || "other"
-      categories[category] = (categories[category] || 0) + expense.amount
-    })
-    return Object.entries(categories)
-      .map(([name, value]) => ({ name, value }))
-      .sort((a, b) => b.value - a.value)
-  }, [filteredExpenses])
-
-  const expenseCategoryColors = ["#555555", "#999999", "#777777", "#bbbbbb", "#444444", "#aaaaaa", "#888888"]
-
-  // ── Client Revenue ────────────────────────────────────────────────────
-
-  const clientRevenue = useMemo(() => {
-    const revenue: Record<string, { name: string; revenue: number; projects: number }> = {}
-
-    const invoicesById = new Map(invoices.map(invoice => [invoice.$id, invoice]))
-    for (const payment of filteredPayments) {
-      const invoiceId = relationId(payment.invoice)
-      const clientId = relationId(invoiceId && invoicesById.get(invoiceId)?.client)
-      if (!clientId) continue
-      const client = clients.find((c: Client) => c.$id === clientId)
-      if (!revenue[clientId]) revenue[clientId] = { name: client?.name ?? "Client unavailable", revenue: 0, projects: 0 }
-      revenue[clientId].revenue += payment.amount
-    }
-
-    projects.forEach((project: Project) => {
-      const clientId = relationId(project.client)
-      if (clientId && revenue[clientId]) {
-        revenue[clientId].projects++
-      }
-    })
-
-    return Object.values(revenue).sort((a, b) => b.revenue - a.revenue).slice(0, 5)
-  }, [filteredPayments, invoices, clients, projects])
-
-  // ── Monthly Trend ─────────────────────────────────────────────────────
-
-  const monthlyTrend = useMemo(() => {
-    const months: Record<string, { month: string; revenue: number; expenses: number; profit: number }> = {}
-    const now = new Date()
-
-    for (let i = 5; i >= 0; i--) {
-      const date = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - i, 1))
-      const key = date.toLocaleDateString("en-US", { month: "short", year: "2-digit", timeZone: "UTC" })
-      months[key] = { month: key, revenue: 0, expenses: 0, profit: 0 }
-    }
-
-    payments.forEach(payment => {
-      const date = new Date(payment.paymentDate)
-      const key = date.toLocaleDateString("en-US", { month: "short", year: "2-digit", timeZone: "UTC" })
-      if (months[key]) months[key].revenue += payment.amount
-    })
-
-    expenses.forEach((expense: Expense) => {
-      const date = new Date(expense.expenseDate || expense.$createdAt)
-      const key = date.toLocaleDateString("en-US", { month: "short", year: "2-digit", timeZone: "UTC" })
-      if (months[key]) months[key].expenses += expense.amount || 0
-    })
-
-    Object.values(months).forEach(m => { m.profit = m.revenue - m.expenses })
-    return Object.values(months)
-  }, [payments, expenses])
-
-  // ── Task Metrics ──────────────────────────────────────────────────────
-
-  const taskMetrics = useMemo(() => {
-    const completed = filteredTasks.filter((t: Task) => t.status === "done").length
-    const inProgress = filteredTasks.filter((t: Task) => t.status === "in_progress").length
-    const todo = filteredTasks.filter((t: Task) => t.status === "todo").length
-    const overdue = filteredTasks.filter((t: Task) =>
-      t.dueDate && new Date(t.dueDate) < new Date() && t.status !== "done" && t.status !== "cancelled"
-    ).length
-
-    return {
-      completed,
-      inProgress,
-      todo,
-      overdue,
-      total: filteredTasks.length,
-      completionRate: filteredTasks.length > 0 ? (completed / filteredTasks.length) * 100 : 0,
-    }
-  }, [filteredTasks])
-
-  // ── Team Workload ─────────────────────────────────────────────────────
-
-  const teamWorkload = useMemo(() => {
-    return staff.map(person => {
-      const memberTasks = tasks.filter((t: Task) => t.assigneeId === person.userId)
-      const completed = memberTasks.filter((t: Task) => t.status === "done").length
-      const inProgress = memberTasks.filter((t: Task) => t.status === "in_progress" || t.status === "todo").length
-
-      return {
-        name: person.name.split(" ")[0],
-        role: person.role,
-        completed,
-        inProgress,
-        total: memberTasks.length,
-      }
-    }).filter(m => m.total > 0)
-  }, [staff, tasks])
+  const handleRefresh = () => { refresh() }
 
   // ── Export ────────────────────────────────────────────────────────────
 
   const exportReport = () => {
+    if (!overview) return
     const reportData = {
       generatedAt: new Date().toISOString(),
       dateRange,
-      overview: overviewMetrics,
-      expenses: expensesByCategory,
-      tasks: taskMetrics,
+      overview: overview.overviewMetrics,
+      expenses: overview.expensesByCategory,
+      tasks: overview.taskMetrics,
     }
     const blob = new Blob([JSON.stringify(reportData, null, 2)], { type: "application/json" })
     const url = URL.createObjectURL(blob)
@@ -260,6 +83,27 @@ export function ReportsPage() {
     )
   }
 
+  if (!overview || !overviewMetrics || !taskMetrics) {
+    return (
+      <div className="space-y-6">
+        <div>
+          <PageHeading title="Reports" description="Billing, expenses, and project activity." />
+        </div>
+        <Card>
+          <CardContent className="py-12 text-center space-y-4">
+            <p className="text-muted-foreground">{isError ? "Reports could not be loaded. Please try again." : "Loading reports…"}</p>
+            {isError && (
+              <Button variant="outline" size="sm" onClick={handleRefresh}>
+                <RefreshCw className="h-4 w-4 mr-2" aria-hidden="true" />
+                Retry
+              </Button>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+    )
+  }
+
   // ── Render ────────────────────────────────────────────────────────────
 
   return (
@@ -284,7 +128,7 @@ export function ReportsPage() {
           <Button variant="outline" size="sm" onClick={handleRefresh} disabled={isValidating}>
             <RefreshCw className={`h-4 w-4 mr-2 ${isValidating ? "animate-spin" : ""}`} /> Refresh
           </Button>
-          <Select value={dateRange} onValueChange={(v) => setDateRange(v as DateRange)}>
+          <Select value={dateRange} onValueChange={(v) => setDateRange(v as ReportsRange)}>
             <SelectTrigger className="w-36">
               <Calendar className="h-4 w-4 mr-2" /><SelectValue />
             </SelectTrigger>
@@ -348,7 +192,7 @@ export function ReportsPage() {
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">{formatCurrency(overviewMetrics.totalExpenses)}</div>
-            <p className="text-xs text-muted-foreground mt-1">{filteredExpenses.length} transactions</p>
+            <p className="text-xs text-muted-foreground mt-1">{overview.expenseTransactions} transactions</p>
           </CardContent>
         </Card>
 
@@ -491,11 +335,7 @@ export function ReportsPage() {
           </CardHeader>
           <CardContent>
             <div className="space-y-3">
-              {(["paid", "sent", "partially_paid", "overdue", "draft", "cancelled"] as const).map((status) => {
-                const count = filteredInvoices.filter((i: Invoice) => i.status === status).length
-                const total = filteredInvoices.filter((i: Invoice) => i.status === status)
-                  .reduce((s: number, i: Invoice) => s + i.total, 0)
-                if (count === 0) return null
+              {invoiceStatus.map(({ status, count, total }) => {
                 const colors: Record<string, string> = {
                   paid: "bg-neutral-500", sent: "bg-neutral-500", partially_paid: "bg-neutral-500",
                   overdue: "bg-neutral-500", draft: "bg-gray-400", cancelled: "bg-gray-300",
@@ -598,7 +438,7 @@ export function ReportsPage() {
         <CardContent>
           <div className="grid gap-4 md:grid-cols-4">
             <div className="text-center p-4 rounded-lg bg-muted/50">
-              <p className="text-3xl font-bold text-primary">{projects.length}</p>
+              <p className="text-3xl font-bold text-primary">{overview.projectsTotal}</p>
               <p className="text-sm text-muted-foreground">Total Projects</p>
             </div>
             <div className="text-center p-4 rounded-lg bg-neutral-500/10">
@@ -610,7 +450,7 @@ export function ReportsPage() {
               <p className="text-sm text-muted-foreground">Completed</p>
             </div>
             <div className="text-center p-4 rounded-lg bg-neutral-500/10">
-              <p className="text-3xl font-bold text-neutral-500">{clients.length}</p>
+              <p className="text-3xl font-bold text-neutral-500">{overview.clientsTotal}</p>
               <p className="text-sm text-muted-foreground">Total Clients</p>
             </div>
           </div>
