@@ -19,6 +19,7 @@ import type { Task } from "@/lib/appwrite/types"
 import { Mail, AlertTriangle, ChevronLeft, ChevronRight, Users } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
 import { localDateKey, localDayBoundary } from "@/lib/dates"
+import { actionErrorMessage } from "@/lib/ui/action-error"
 
 const weekDays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 const WEEKLY_HOURS_TARGET = 40
@@ -121,8 +122,8 @@ export function TeamPage() {
     startTransition(async () => {
       try {
         await reassignTask(task, userId)
-      } catch {
-        toast({ title: "Could not reassign task", variant: "destructive" })
+      } catch (error) {
+        toast({ title: "Could not reassign task", description: actionErrorMessage(error, "Could not reassign task"), variant: "destructive" })
       }
     })
   }

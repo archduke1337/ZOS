@@ -1,5 +1,6 @@
 "use client"
 
+import { actionErrorMessage } from "@/lib/ui/action-error"
 import { formatDate } from "@/lib/ui/dates"
 import { PageHeading } from "@/components/ui/page-heading"
 
@@ -85,8 +86,8 @@ export function MilestonesPage() {
         setCreateOpen(false)
         setForm({ ...emptyForm })
         mutate()
-      } catch {
-        toast({ title: "Error", description: "Failed to create milestone", variant: "destructive" })
+      } catch (error) {
+        toast({ title: "Error", description: actionErrorMessage(error, "Failed to create milestone"), variant: "destructive" })
       }
     })
   }
@@ -106,8 +107,8 @@ export function MilestonesPage() {
         setEditingMilestone(null)
         setForm({ ...emptyForm })
         mutate()
-      } catch {
-        toast({ title: "Error", description: "Failed to update milestone", variant: "destructive" })
+      } catch (error) {
+        toast({ title: "Error", description: actionErrorMessage(error, "Failed to update milestone"), variant: "destructive" })
       }
     })
   }
@@ -119,8 +120,8 @@ export function MilestonesPage() {
         await deleteMilestone(id)
         toast({ title: "Deleted", description: "Milestone removed" })
         mutate()
-      } catch {
-        toast({ title: "Error", description: "Failed to delete milestone", variant: "destructive" })
+      } catch (error) {
+        toast({ title: "Error", description: actionErrorMessage(error, "Failed to delete milestone"), variant: "destructive" })
       }
     })
   }

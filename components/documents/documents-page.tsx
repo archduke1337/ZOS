@@ -1,5 +1,6 @@
 "use client"
 
+import { actionErrorMessage } from "@/lib/ui/action-error"
 import { formatDate } from "@/lib/ui/dates"
 import { PageHeading } from "@/components/ui/page-heading"
 
@@ -82,8 +83,8 @@ export function DocumentsPage() {
         setUploadOpen(false)
         setSelection(null)
         await mutate()
-      } catch {
-        toast({ title: "Upload failed", description: "Retry the upload or select the file again.", variant: "destructive" })
+      } catch (error) {
+        toast({ title: "Upload failed", description: actionErrorMessage(error, "Retry the upload or select the file again."), variant: "destructive" })
       }
     })
   }
@@ -96,8 +97,8 @@ export function DocumentsPage() {
         setDeleteTarget(null)
         await mutate()
         toast({ title: "Document removed" })
-      } catch {
-        toast({ title: "Could not remove document", description: "Retry to finish removing this file.", variant: "destructive" })
+      } catch (error) {
+        toast({ title: "Could not remove document", description: actionErrorMessage(error, "Retry to finish removing this file."), variant: "destructive" })
       }
     })
   }
@@ -107,8 +108,8 @@ export function DocumentsPage() {
       const url = await getDocumentDownloadUrl(doc.$id)
       if (!url) throw new Error("No download URL")
       window.location.assign(url)
-    } catch {
-      toast({ title: "Download unavailable", description: "Refresh the document list and try again.", variant: "destructive" })
+    } catch (error) {
+      toast({ title: "Download unavailable", description: actionErrorMessage(error, "Refresh the document list and try again."), variant: "destructive" })
     }
   }
 

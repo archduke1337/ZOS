@@ -1,5 +1,6 @@
 "use client"
 
+import { actionErrorMessage } from "@/lib/ui/action-error"
 import { initials } from "@/lib/ui/names"
 import { formatDate, formatDateTime } from "@/lib/ui/dates"
 import { BoardChangeDialog } from "@/components/delivery/board-change-dialog"
@@ -222,10 +223,10 @@ export function TasksPage() {
         await deleteTask(taskId)
         await mutate()
         toast({ title: "Task deleted" })
-      } catch {
+      } catch (error) {
         toast({
           title: "Error",
-          description: "Failed to delete task",
+          description: actionErrorMessage(error, "Failed to delete task"),
           variant: "destructive",
         })
       }
@@ -279,8 +280,8 @@ export function TasksPage() {
       try {
         await removeTaskDependency(id)
         loadDependencies(viewingTask.$id)
-      } catch {
-        toast({ title: "Could not remove the dependency", variant: "destructive" })
+      } catch (error) {
+        toast({ title: "Could not remove the dependency", description: actionErrorMessage(error, "Could not remove the dependency"), variant: "destructive" })
       }
     })
   }
@@ -317,8 +318,8 @@ export function TasksPage() {
         await addTaskComment(viewingTask.$id, content)
         setCommentText("")
         openComments(viewingTask.$id)
-      } catch {
-        toast({ title: "Could not add the comment", variant: "destructive" })
+      } catch (error) {
+        toast({ title: "Could not add the comment", description: actionErrorMessage(error, "Could not add the comment"), variant: "destructive" })
       }
     })
   }
@@ -329,8 +330,8 @@ export function TasksPage() {
       try {
         await deleteTaskComment(commentId)
         openComments(viewingTask.$id)
-      } catch {
-        toast({ title: "Could not delete the comment", variant: "destructive" })
+      } catch (error) {
+        toast({ title: "Could not delete the comment", description: actionErrorMessage(error, "Could not delete the comment"), variant: "destructive" })
       }
     })
   }

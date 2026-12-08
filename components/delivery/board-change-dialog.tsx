@@ -4,6 +4,7 @@ import { useState, type FormEvent } from "react"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { SelectField } from "@/components/ui/select"
+import { actionErrorMessage } from "@/lib/ui/action-error"
 
 export function BoardChangeDialog<T extends string>({ title, itemName, label, options, onApply, onClose }: {
   title: string
@@ -26,8 +27,8 @@ export function BoardChangeDialog<T extends string>({ title, itemName, label, op
     try {
       await onApply(option.value)
       onClose()
-    } catch {
-      setError("The change could not be saved. Try again.")
+    } catch (error) {
+      setError(actionErrorMessage(error, "The change could not be saved. Try again."))
     } finally {
       setBusy(false)
     }

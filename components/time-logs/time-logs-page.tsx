@@ -1,5 +1,6 @@
 "use client"
 
+import { actionErrorMessage } from "@/lib/ui/action-error"
 import { PageHeading } from "@/components/ui/page-heading"
 
 import { useState, useTransition, useMemo } from "react"
@@ -83,8 +84,8 @@ export function TimeLogsPage() {
         setCreateOpen(false)
         setForm({ ...emptyForm, logDate: localToday() })
         mutate()
-      } catch {
-        toast({ title: "Error", description: "Failed to log time", variant: "destructive" })
+      } catch (error) {
+        toast({ title: "Error", description: actionErrorMessage(error, "Failed to log time"), variant: "destructive" })
       }
     })
   }
@@ -96,8 +97,8 @@ export function TimeLogsPage() {
         await deleteTimeLog(id)
         toast({ title: "Deleted", description: "Time log removed" })
         mutate()
-      } catch {
-        toast({ title: "Error", description: "Failed to delete", variant: "destructive" })
+      } catch (error) {
+        toast({ title: "Error", description: actionErrorMessage(error, "Failed to delete"), variant: "destructive" })
       }
     })
   }

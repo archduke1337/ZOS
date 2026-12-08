@@ -1,5 +1,6 @@
 "use client"
 
+import { actionErrorMessage } from "@/lib/ui/action-error"
 import { formatDate } from "@/lib/ui/dates"
 import { PageHeading } from "@/components/ui/page-heading"
 
@@ -150,8 +151,8 @@ export function ExpensesPage() {
         await deleteExpense(id)
         toast({ title: "Deleted", description: "Expense removed" })
         mutate()
-      } catch {
-        toast({ title: "Error", description: "Failed to delete expense", variant: "destructive" })
+      } catch (error) {
+        toast({ title: "Error", description: actionErrorMessage(error, "Failed to delete expense"), variant: "destructive" })
       }
     })
   }

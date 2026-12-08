@@ -1,5 +1,6 @@
 "use client"
 
+import { actionErrorMessage } from "@/lib/ui/action-error"
 import { PageHeading } from "@/components/ui/page-heading"
 
 import { useState, useTransition, useMemo } from "react"
@@ -100,8 +101,8 @@ export function ServicesPage() {
         setCreateOpen(false)
         setForm({ ...emptyServiceForm })
         mutate()
-      } catch {
-        toast({ title: "Error", description: "Failed to create service", variant: "destructive" })
+      } catch (error) {
+        toast({ title: "Error", description: actionErrorMessage(error, "Failed to create service"), variant: "destructive" })
       }
     })
   }
@@ -120,8 +121,8 @@ export function ServicesPage() {
         setEditingService(null)
         setForm({ ...emptyServiceForm })
         mutate()
-      } catch {
-        toast({ title: "Error", description: "Failed to update service", variant: "destructive" })
+      } catch (error) {
+        toast({ title: "Error", description: actionErrorMessage(error, "Failed to update service"), variant: "destructive" })
       }
     })
   }
@@ -134,8 +135,8 @@ export function ServicesPage() {
         toast({ title: "Deleted", description: "Service removed" })
         if (selectedService?.$id === id) { setSelectedService(null); setDeliverables([]) }
         mutate()
-      } catch {
-        toast({ title: "Error", description: "Failed to delete service", variant: "destructive" })
+      } catch (error) {
+        toast({ title: "Error", description: actionErrorMessage(error, "Failed to delete service"), variant: "destructive" })
       }
     })
   }
@@ -157,8 +158,8 @@ export function ServicesPage() {
         setAddDeliverableOpen(false)
         setDeliverableForm({ ...emptyDeliverableForm })
         loadDeliverables(selectedService)
-      } catch {
-        toast({ title: "Error", description: "Failed to add deliverable", variant: "destructive" })
+      } catch (error) {
+        toast({ title: "Error", description: actionErrorMessage(error, "Failed to add deliverable"), variant: "destructive" })
       }
     })
   }
@@ -170,8 +171,8 @@ export function ServicesPage() {
         await deleteDeliverable(id)
         toast({ title: "Deleted", description: "Deliverable removed" })
         if (selectedService) loadDeliverables(selectedService)
-      } catch {
-        toast({ title: "Error", description: "Failed to delete deliverable", variant: "destructive" })
+      } catch (error) {
+        toast({ title: "Error", description: actionErrorMessage(error, "Failed to delete deliverable"), variant: "destructive" })
       }
     })
   }

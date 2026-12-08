@@ -56,6 +56,7 @@ import {
   Pencil,
 } from "lucide-react"
 import { confirmDelete } from "@/lib/ui/confirm"
+import { actionErrorMessage } from "@/lib/ui/action-error"
 import { clientNameFor } from "@/lib/ui/status"
 
 type ProjectStatus = "draft" | "active" | "on_hold" | "completed" | "cancelled"
@@ -134,8 +135,8 @@ export function ProjectsPage() {
     startTransition(async () => {
       try {
         await moveProject(id, status)
-      } catch {
-        toast({ title: "Could not move project", variant: "destructive" })
+      } catch (error) {
+        toast({ title: "Could not move project", description: actionErrorMessage(error, "Could not move project"), variant: "destructive" })
       }
     })
   }

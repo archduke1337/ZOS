@@ -1,5 +1,6 @@
 "use client"
 
+import { actionErrorMessage } from "@/lib/ui/action-error"
 import { formatDate } from "@/lib/ui/dates"
 import { PageHeading } from "@/components/ui/page-heading"
 
@@ -97,8 +98,8 @@ export function CaseStudiesPage() {
         setCreateOpen(false)
         setForm({ ...emptyForm })
         mutate()
-      } catch {
-        toast({ title: "Error", description: "Failed to create case study", variant: "destructive" })
+      } catch (error) {
+        toast({ title: "Error", description: actionErrorMessage(error, "Failed to create case study"), variant: "destructive" })
       }
     })
   }
@@ -119,8 +120,8 @@ export function CaseStudiesPage() {
         setEditingStudy(null)
         setForm({ ...emptyForm })
         mutate()
-      } catch {
-        toast({ title: "Error", description: "Failed to update case study", variant: "destructive" })
+      } catch (error) {
+        toast({ title: "Error", description: actionErrorMessage(error, "Failed to update case study"), variant: "destructive" })
       }
     })
   }
@@ -132,8 +133,8 @@ export function CaseStudiesPage() {
         await deleteCaseStudy(id)
         toast({ title: "Deleted", description: "Case study removed" })
         mutate()
-      } catch {
-        toast({ title: "Error", description: "Failed to delete", variant: "destructive" })
+      } catch (error) {
+        toast({ title: "Error", description: actionErrorMessage(error, "Failed to delete"), variant: "destructive" })
       }
     })
   }

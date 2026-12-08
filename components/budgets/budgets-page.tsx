@@ -1,5 +1,6 @@
 "use client"
 
+import { actionErrorMessage } from "@/lib/ui/action-error"
 import { formatDate } from "@/lib/ui/dates"
 import { relationId } from "@/lib/appwrite/activity-project"
 import { formatCurrency } from "@/lib/finance/money"
@@ -112,8 +113,8 @@ export function BudgetsPage() {
         setCreateOpen(false)
         setForm({ ...emptyBudgetForm })
         mutate()
-      } catch {
-        toast({ title: "Error", description: "Failed to create budget", variant: "destructive" })
+      } catch (error) {
+        toast({ title: "Error", description: actionErrorMessage(error, "Failed to create budget"), variant: "destructive" })
       }
     })
   }
@@ -131,8 +132,8 @@ export function BudgetsPage() {
         setEditingBudget(null)
         setForm({ ...emptyBudgetForm })
         mutate()
-      } catch {
-        toast({ title: "Error", description: "Failed to update budget", variant: "destructive" })
+      } catch (error) {
+        toast({ title: "Error", description: actionErrorMessage(error, "Failed to update budget"), variant: "destructive" })
       }
     })
   }
@@ -145,8 +146,8 @@ export function BudgetsPage() {
         toast({ title: "Deleted", description: "Budget removed" })
         if (selectedBudget?.$id === id) { setSelectedBudget(null); setInstallments([]) }
         mutate()
-      } catch {
-        toast({ title: "Error", description: "Failed to delete budget", variant: "destructive" })
+      } catch (error) {
+        toast({ title: "Error", description: actionErrorMessage(error, "Failed to delete budget"), variant: "destructive" })
       }
     })
   }
@@ -168,8 +169,8 @@ export function BudgetsPage() {
         setAddInstallmentOpen(false)
         setInstallmentForm({ ...emptyInstallmentForm })
         loadInstallments(selectedBudget)
-      } catch {
-        toast({ title: "Error", description: "Failed to add installment", variant: "destructive" })
+      } catch (error) {
+        toast({ title: "Error", description: actionErrorMessage(error, "Failed to add installment"), variant: "destructive" })
       }
     })
   }
@@ -180,8 +181,8 @@ export function BudgetsPage() {
         await updateInstallment(inst.$id, { status: "paid", paidDate: new Date().toISOString() })
         toast({ title: "Marked as paid" })
         if (selectedBudget) loadInstallments(selectedBudget)
-      } catch {
-        toast({ title: "Error", description: "Failed to update installment", variant: "destructive" })
+      } catch (error) {
+        toast({ title: "Error", description: actionErrorMessage(error, "Failed to update installment"), variant: "destructive" })
       }
     })
   }
@@ -193,8 +194,8 @@ export function BudgetsPage() {
         await deleteInstallment(id)
         toast({ title: "Deleted" })
         if (selectedBudget) loadInstallments(selectedBudget)
-      } catch {
-        toast({ title: "Error", description: "Failed to delete", variant: "destructive" })
+      } catch (error) {
+        toast({ title: "Error", description: actionErrorMessage(error, "Failed to delete"), variant: "destructive" })
       }
     })
   }

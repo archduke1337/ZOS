@@ -1,5 +1,6 @@
 "use client"
 
+import { actionErrorMessage } from "@/lib/ui/action-error"
 import { formatDate } from "@/lib/ui/dates"
 import { summarizeCollections } from "@/lib/finance/collections"
 import { relationId } from "@/lib/appwrite/activity-project"
@@ -280,8 +281,8 @@ export function InvoicesPage() {
         await updateInvoice(invoice.$id, { status })
         toast({ title: "Status updated", description: `${invoice.invoiceNumber} → ${statusConfig[status]?.label || status}` })
         mutate()
-      } catch {
-        toast({ title: "Error", description: "Failed to update status", variant: "destructive" })
+      } catch (error) {
+        toast({ title: "Error", description: actionErrorMessage(error, "Failed to update status"), variant: "destructive" })
       }
     })
   }
@@ -293,8 +294,8 @@ export function InvoicesPage() {
         await deleteInvoice(invoice.$id)
         toast({ title: "Deleted", description: `${invoice.invoiceNumber} deleted` })
         mutate()
-      } catch {
-        toast({ title: "Error", description: "Failed to delete invoice", variant: "destructive" })
+      } catch (error) {
+        toast({ title: "Error", description: actionErrorMessage(error, "Failed to delete invoice"), variant: "destructive" })
       }
     })
   }
@@ -321,8 +322,8 @@ export function InvoicesPage() {
         setPaymentForm({ amount: 0, paymentDate: new Date().toISOString().split("T")[0], paymentMethod: "bank_transfer", reference: "", notes: "" })
         mutate()
         refreshPayments()
-      } catch {
-        toast({ title: "Error", description: "Failed to record payment", variant: "destructive" })
+      } catch (error) {
+        toast({ title: "Error", description: actionErrorMessage(error, "Failed to record payment"), variant: "destructive" })
       }
     })
   }
