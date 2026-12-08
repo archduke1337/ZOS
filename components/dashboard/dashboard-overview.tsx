@@ -133,7 +133,7 @@ export function DashboardOverview() {
           tasks: overview.counts.tasks,
           invoices: overview.counts.invoices,
           staff: overview.counts.staff,
-          portalClients: 0,
+          portalClients: overview.counts.portalClients,
         }} />
       </div>
     )

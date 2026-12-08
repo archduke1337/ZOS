@@ -2265,7 +2265,7 @@ export async function getDashboardOverview() {
       payments => ({ available: true as const, payments }),
       () => ({ available: false as const, payments: [] as InvoicePayment[] }),
     )
-    const [projects, tasks, clients, expenses, invoices, quotations, budgets, staff, paymentsResult] = await Promise.all([
+    const [projects, tasks, clients, expenses, invoices, quotations, budgets, staff, clientUsers, paymentsResult] = await Promise.all([
       listAllDocuments<Project>(databases, C.projects, [Query.orderDesc("$createdAt"), Query.orderDesc("$id")]),
       listAllDocuments<Task>(databases, C.tasks, [Query.orderDesc("$createdAt"), Query.orderDesc("$id")]),
       listAllDocuments<Client>(databases, C.clients, [
@@ -2278,6 +2278,9 @@ export async function getDashboardOverview() {
         Query.select(["totalAmount", "project"]), Query.orderAsc("$id"),
       ]),
       getWorkspaceStaff(),
+      listAllDocuments<ClientUser>(databases, C.clientUsers, [
+        Query.select(["userId"]), Query.orderAsc("$id"),
+      ]),
       paymentsAttempt,
     ])
 
@@ -2292,6 +2295,7 @@ export async function getDashboardOverview() {
       staff,
       payments: paymentsResult.payments.map(({ $id, amount, paymentDate, invoice }) => ({ $id, amount, paymentDate, invoice })),
       paymentsAvailable: paymentsResult.available,
+      portalClients: clientUsers.length,
     })
   } catch (error) {
     throw toActionError(error, "dashboard overview")

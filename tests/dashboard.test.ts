@@ -51,12 +51,13 @@ function baseInput(): DashboardOverviewInput {
       { $id: "pay1", amount: 200, paymentDate: "2026-12-04", invoice: "i2" },
     ],
     paymentsAvailable: true,
+    portalClients: 1,
   }
 }
 
 test("dashboard stats mirror the previous client-side definitions", () => {
   const overview = buildDashboardOverview(baseInput(), now)
-  assert.deepEqual(overview.counts, { clients: 2, projects: 3, tasks: 5, invoices: 5, staff: 2 })
+  assert.deepEqual(overview.counts, { clients: 2, projects: 3, tasks: 5, invoices: 5, staff: 2, portalClients: 1 })
   assert.equal(overview.stats.activeProjects, 2)
   assert.equal(overview.stats.completedProjects, 1)
   assert.equal(overview.stats.overdueTasks, 1)
@@ -120,9 +121,9 @@ test("unavailable payments zeroes collected revenue but keeps the flag for the U
 
 test("empty workspace produces zeroed stats and an empty trend skeleton", () => {
   const overview = buildDashboardOverview({
-    projects: [], tasks: [], clients: [], expenses: [], invoices: [], quotations: [], budgets: [], staff: [], payments: [], paymentsAvailable: true,
+    projects: [], tasks: [], clients: [], expenses: [], invoices: [], quotations: [], budgets: [], staff: [], payments: [], paymentsAvailable: true, portalClients: 0,
   }, now)
-  assert.deepEqual(overview.counts, { clients: 0, projects: 0, tasks: 0, invoices: 0, staff: 0 })
+  assert.deepEqual(overview.counts, { clients: 0, projects: 0, tasks: 0, invoices: 0, staff: 0, portalClients: 0 })
   assert.equal(overview.lastUpdated, null)
   assert.equal(overview.billingTrend.length, 7)
   assert.ok(overview.billingTrend.every(day => day.billed === 0))

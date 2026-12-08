@@ -65,10 +65,11 @@ export type DashboardOverviewInput = {
   staff: OverviewStaffMember[]
   payments: OverviewPayment[]
   paymentsAvailable: boolean
+  portalClients: number
 }
 
 export type DashboardOverviewData = {
-  counts: { clients: number; projects: number; tasks: number; invoices: number; staff: number }
+  counts: { clients: number; projects: number; tasks: number; invoices: number; staff: number; portalClients: number }
   lastUpdated: string | null
   paymentsAvailable: boolean
   stats: {
@@ -205,6 +206,7 @@ export function buildDashboardOverview(input: DashboardOverviewInput, now = new 
       tasks: tasks.length,
       invoices: invoices.length,
       staff: staff.length,
+      portalClients: input.portalClients,
     },
     lastUpdated: lastUpdatedMs === null ? null : new Date(lastUpdatedMs).toISOString(),
     paymentsAvailable: input.paymentsAvailable,
