@@ -435,6 +435,35 @@ export async function revokeWorkspaceStaff(id: string) {
  * so a newly invited staff member never appeared in the assignee picker. Staff
  * access is what actually exists, so that is what the pickers read.
  */
+type StaffUsers = Awaited<ReturnType<typeof createStaffClient>>["users"]
+
+/** Batch-fetch Appwrite accounts by id (8 at a time); deleted accounts are skipped. */
+async function fetchAccountsById(users: StaffUsers, ids: string[], context: string) {
+  const byId = new Map<string, { name: string; email: string }>()
+  const uniqueIds = [...new Set(ids)]
+  for (let offset = 0; offset < uniqueIds.length; offset += 8) {
+    await Promise.all(uniqueIds.slice(offset, offset + 8).map(async userId => {
+      try {
+        const account = await users.get({ userId })
+        byId.set(userId, { name: account.name, email: account.email })
+      } catch (error) {
+        if (!isNotFoundError(error)) throw toActionError(error, context)
+      }
+    }))
+  }
+  return byId
+}
+
+/** Payments read that degrades instead of failing aggregate screens. */
+async function fetchPaymentsAttempt(databases: StaffDatabases) {
+  try {
+    const payments = await listAllDocuments<InvoicePayment>(databases, C.invoicePayments, [Query.orderAsc("$id")])
+    return { available: true as const, payments }
+  } catch {
+    return { available: false as const, payments: [] as InvoicePayment[] }
+  }
+}
+
 export async function getWorkspaceStaff(): Promise<{ userId: string; name: string; email: string; role: string }[]> {
   try {
     const { databases, users } = await createStaffClient()
@@ -443,22 +472,17 @@ export async function getWorkspaceStaff(): Promise<{ userId: string; name: strin
       getRoles(),
     ])
     const roleNames = new Map(roles.map(role => [role.$id, role.name]))
-    const rows: { userId: string; name: string; email: string; role: string }[] = []
-    for (let offset = 0; offset < links.length; offset += 8) {
-      await Promise.all(links.slice(offset, offset + 8).map(async link => {
-        try {
-          const account = await users.get({ userId: link.userId })
-          rows.push({
-            userId: link.userId,
-            name: account.name || account.email,
-            email: account.email,
-            role: roleNames.get(relationId(link.role) ?? "") ?? "member",
-          })
-        } catch (error) {
-          if (!isNotFoundError(error)) throw toActionError(error, "workspace staff")
-        }
-      }))
-    }
+    const accounts = await fetchAccountsById(users, links.map(link => link.userId), "workspace staff")
+    const rows = links.flatMap(link => {
+      const account = accounts.get(link.userId)
+      if (!account) return []
+      return [{
+        userId: link.userId,
+        name: account.name || account.email,
+        email: account.email,
+        role: roleNames.get(relationId(link.role) ?? "") ?? "member",
+      }]
+    })
     return rows.sort((a, b) => a.name.localeCompare(b.name))
   } catch (error) {
     throw toActionError(error, "workspace staff")
@@ -474,18 +498,7 @@ export async function getWorkspaceAccessDirectory() {
     getRoles(),
     getClients(),
   ])
-  const usersById = new Map<string, { name: string; email: string }>()
-  const ids = [...new Set([...staff, ...links].map(link => link.userId))]
-  for (let offset = 0; offset < ids.length; offset += 8) {
-    await Promise.all(ids.slice(offset, offset + 8).map(async userId => {
-      try {
-        const account = await users.get({ userId })
-        usersById.set(userId, { name: account.name, email: account.email })
-      } catch (error) {
-        if (!isNotFoundError(error)) throw toActionError(error, "workspace account")
-      }
-    }))
-  }
+  const usersById = await fetchAccountsById(users, [...staff, ...links].map(link => link.userId), "workspace account")
 
   const rolesById = new Map(roles.map(role => [role.$id, role.name]))
   const clientsById = new Map(clients.map(client => [client.$id, client.name]))
@@ -2303,12 +2316,7 @@ export async function deleteCaseStudy(id: string) {
 export async function getDashboardOverview() {
   try {
     const { databases } = await createStaffClient()
-    const paymentsAttempt = listAllDocuments<InvoicePayment>(databases, C.invoicePayments, [
-      Query.orderAsc("$id"),
-    ]).then(
-      payments => ({ available: true as const, payments }),
-      () => ({ available: false as const, payments: [] as InvoicePayment[] }),
-    )
+    const paymentsAttempt = fetchPaymentsAttempt(databases)
     const [projects, tasks, clients, expenses, invoices, quotations, budgets, staff, clientUsers, paymentsResult] = await Promise.all([
       listAllDocuments<Project>(databases, C.projects, [Query.orderDesc("$createdAt"), Query.orderDesc("$id")]),
       listAllDocuments<Task>(databases, C.tasks, [Query.orderDesc("$createdAt"), Query.orderDesc("$id")]),
@@ -2364,12 +2372,7 @@ export async function getReportsOverview(range: ReportsRange) {
   try {
     assertInput(reportsRangeSchema, range)
     const { databases } = await createStaffClient()
-    const paymentsAttempt = listAllDocuments<InvoicePayment>(databases, C.invoicePayments, [
-      Query.orderAsc("$id"),
-    ]).then(
-      payments => ({ available: true as const, payments }),
-      () => ({ available: false as const, payments: [] as InvoicePayment[] }),
-    )
+    const paymentsAttempt = fetchPaymentsAttempt(databases)
     const [projects, clients, staff, expenses, invoices, quotations, tasks, paymentsResult] = await Promise.all([
       listAllDocuments<Project>(databases, C.projects, [
         Query.select(["status", "client"]), Query.orderAsc("$id"),
