@@ -7,23 +7,23 @@ The review covers application routes, shared UI primitives, feature components, 
 | Surface | Findings and decisions |
 | --- | --- |
 | Homepage | The previous homepage described a broad product through a billing slogan. The revised page identifies the audience and explains client management, delivery, staffing and billing. The primary action follows the deployment’s signup policy. |
-| Login, signup, access, invitations, organization registration | Each screen represents a step in the account lifecycle. Signup creates an account. Organization registration, administrator assignment or an invitation provides workspace access. The invitation survives sign-in and signup navigation. |
+| Login, signup, access, invitations, organization registration, password recovery | Each screen represents a step in the account lifecycle. Signup creates an account. Organization registration, administrator assignment or an invitation provides workspace access. The invitation survives sign-in and signup navigation. A recovery request always reports success so it cannot be used to discover registered addresses, and completing a reset revokes every existing session. |
 | Workspace navigation and search | The flat sidebar used different desktop and mobile markup. A shared navigation component now groups destinations by responsibility and identifies the current page. Profile is available from the account menu. |
 | Overview, activity and reports | These pages share their hierarchy and use specific descriptions. Payment reporting uses recorded amounts and dates. See Financial reporting definitions below. |
 | Clients, projects, tasks and milestones | Clients and delivery have separate navigation groups. Status changes and task reassignment support keyboard and touch. |
-| Team and time logs | Team shows task allocation against a 40-hour weekly capacity. Workspace access and project staffing are separate. Per-person schedules and holidays are absent from the capacity calculation. |
+| Team and time logs | Team shows task allocation for workspace staff against a 40-hour weekly capacity. There is no separate project-team roster: assignees are drawn from the workspace staff list. Per-person schedules and holidays are absent from the capacity calculation. |
 | Services and case studies | Services include deliverables. Case studies record project outcomes. Both live in the agency group. |
-| Quotes, invoices, budgets and expenses | Staff and portal terminology now align. Check partial payments, cancellations, and retries against staging transactions. Historical UPI notes describe logo, QR and PDF features absent from the current invoice component. |
+| Quotes, invoices, budgets and expenses | Staff and portal terminology now align. Payment, status-transition and document-total rules live in tested pure functions under `lib/finance/` and run inside Appwrite transactions with the parent row staged, so competing writes conflict instead of double-applying. Installments may not exceed their budget total. Historical UPI notes in `docs/historical/` describe logo, QR and PDF features absent from the current invoice component. |
 | Documents | Workspace buckets use expiring file links. Uploads can retry with the same ID. Interrupted uploads with no document row can still need storage reconciliation. |
-| Client portal | Mobile navigation retains text labels. Queries scope data to the linked client, exclude drafts, and return fields used by the screens. |
+| Client portal | Mobile navigation retains text labels. Queries scope data to the linked client, exclude drafts, and return fields used by the screens. Clients can read an issued invoice's lines and totals, accept or decline an issued quotation (only while it is still `sent`), and manage their own password from the portal account screen. |
 | Assets and components | Removed two unused logo assets and the unused PWA manifest. HeroUI powers buttons, inputs, cards, tables, dialogs, drawers, menus, and selectors. |
 
 ## Backend and operations
 
 - Next.js routes render feature components. Server actions use Appwrite, with role and client-link checks in server guards. Proxy checks the host and provides an early session check.
 - Workspace hosts resolve to separate databases and private buckets. Organization registration claims a provisioned workspace. Apply changes to schema, runtime IDs and setup together. The activity backfill scripts operate on the configured database and must be pointed at each intended workspace.
-- Current admin and member distinctions mainly affect workspace access management. Many finance and project writes use the general staff guard. Define finer-grained capabilities with the intended agency roles before changing those permissions.
-- CI runs lint, unit tests and a production build. Tests cover validation, error normalization, signup policy, invite tokens, and workspace resource IDs. Production error rates and authenticated Appwrite behavior require access to telemetry and a configured Appwrite project.
+- Money documents (invoices, items, payments, quotations, budgets, installments) are administrator-only via `requireFinanceWrite()`, with the matrix in `lib/auth/capabilities.ts`. Project and delivery writes still use the general staff guard, so a member can reassign tasks and manage clients. Define finer-grained capabilities with the intended agency roles before changing those permissions.
+- CI runs lint, unit tests and a production build. Tests cover validation (including calendar dates), error normalization, the staff/finance capability matrix, the invoice payment state machine, signup policy, invite tokens, safe post-authentication redirects, and workspace resource IDs. Production error rates and authenticated Appwrite behavior require access to telemetry and a configured Appwrite project.
 
 ## Documentation
 
@@ -37,7 +37,7 @@ Payments received comes from recorded payment rows. Reports attribute payments t
 
 Outstanding is the remaining balance of sent, overdue, and partially paid invoices. Overdue is the portion of that balance past its due date or explicitly marked overdue. Payments less expenses is an operational cash and cost measure.
 
-Runtime logs emit JSON events for sign-in and recording or deleting payments. The events contain the action, outcome, and duration in milliseconds. Aggregate by action and outcome to measure error rates. The application leaves log retention and alerting to the hosting environment.
+Runtime logs emit JSON events for sign-in, completed password resets, and recording or deleting payments. The events contain the action, outcome, and duration in milliseconds. Aggregate by action and outcome to measure error rates. The application leaves log retention and alerting to the hosting environment.
 
 ## Board interactions
 
@@ -50,9 +50,10 @@ Run lint, the test suite, the production build, and the production dependency au
 
 - Create an organization, sign in at its workspace address, and grant and revoke staff and client access.
 - Use an invitation for a new account and an existing account. Verify an expired, revoked, or already used invitation cannot grant access.
+- Request a password reset for a known and an unknown address (both report success), complete the reset from the emailed link, and confirm other sessions are signed out and the old password no longer works.
 - Confirm clients see only the records attached to them and can see issued quotes and invoices. Check both workspace addresses.
 - Record partial and full payments, check invoice balance and Reports, and remove a payment. Confirm the invoice, balance, and payment history agree.
 - Upload and download a file in each workspace. Test the real hosting request limit and retry a failed document operation.
 - Review runtime action logs for sign-in and payment failures. Measure error rates after the deployment begins receiving traffic.
 
-Changes to financial or project write permissions require an agreed role policy. Individual capacity targets and holidays need a scheduling policy and supporting data.
+Financial write permissions follow the decided policy (administrators only; see above). Project write permissions still need an agreed role policy before they are narrowed. Individual capacity targets and holidays need a scheduling policy and supporting data.
