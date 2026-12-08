@@ -2,11 +2,10 @@
 
 import { actionErrorMessage } from "@/lib/ui/action-error"
 import { formatDate } from "@/lib/dates"
-import { summarizeCollections } from "@/lib/finance/collections"
 import { relationId } from "@/lib/appwrite/activity-project"
 import { PageHeading } from "@/components/ui/page-heading"
 
-import { useState, useTransition, useMemo } from "react"
+import { useState, useTransition } from "react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -26,7 +25,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Textarea } from "@/components/ui/textarea"
 import { TableSkeleton } from "@/components/dashboard/loading-skeleton"
-import { useInvoices, useClients, useProjects, useWorkspacePayments, usePaymentProviders } from "@/hooks/use-data"
+import { useInvoicesInfinite, useInvoiceStats, useClients, useProjects, useWorkspacePayments, usePaymentProviders } from "@/hooks/use-data"
 import { PaymentOptions } from "@/components/payments/payment-options"
 import { createInvoice, createStaffPaymentLink, updateInvoice, deleteInvoice, recordPayment, getInvoice, getInvoiceItems } from "@/lib/appwrite/data-actions"
 import { useToast } from "@/hooks/use-toast"
@@ -100,16 +99,17 @@ const emptyForm: InvoiceFormState = {
 }
 
 export function InvoicesPage() {
-  const { invoices, isLoading, mutate } = useInvoices()
+  const [selectedStatus, setSelectedStatus] = useState<string>("all")
+  const [selectedClient, setSelectedClient] = useState<string>("all")
+
+  const { invoices, isLoading, mutate, loadMore, canLoadMore } = useInvoicesInfinite(selectedStatus, selectedClient)
+  const { stats: invoiceStats, isError: statsError, refresh: refreshStats } = useInvoiceStats()
   const { clients, isLoading: clientsLoading } = useClients()
   const { projects } = useProjects()
   const { toast } = useToast()
 
-  const { payments, isError: paymentsError, isLoading: paymentsLoading, refresh: refreshPayments } = useWorkspacePayments()
+  const { payments, isLoading: paymentsLoading, refresh: refreshPayments } = useWorkspacePayments()
   const { providers: paymentProviders } = usePaymentProviders()
-
-  const [selectedStatus, setSelectedStatus] = useState<string>("all")
-  const [selectedClient, setSelectedClient] = useState<string>("all")
   const [addInvoiceOpen, setAddInvoiceOpen] = useState(false)
   const [viewInvoice, setViewInvoice] = useState<Invoice | null>(null)
   const [invoiceLines, setInvoiceLines] = useState<DocumentLineItem[]>([])
@@ -142,21 +142,13 @@ export function InvoicesPage() {
 
   // ── Computed values ───────────────────────────────────────────────────
 
-  const filteredInvoices = useMemo(() => {
-    if (!invoices) return []
-    return invoices.filter((inv: Invoice) => {
-      if (selectedStatus !== "all" && inv.status !== selectedStatus) return false
-      if (selectedClient !== "all" && relationId(inv.client) !== selectedClient) return false
-      return true
-    })
-  }, [invoices, selectedStatus, selectedClient])
-
-  const allInvoices = useMemo<Invoice[]>(() => invoices || [], [invoices])
-
-  const stats = useMemo(() => {
-    const totalInvoiced = allInvoices.filter(invoice => !["draft", "cancelled"].includes(invoice.status)).reduce((sum, invoice) => sum + Math.round(invoice.total * 100), 0) / 100
-    return { totalInvoiced, ...summarizeCollections(allInvoices, payments) }
-  }, [allInvoices, payments])
+  // Filtering happens server-side (the infinite hook keys pages by it);
+  // KPI totals come from the stats action so they cover every invoice,
+  // not just the loaded pages.
+  const filteredInvoices = invoices
+  const stats = invoiceStats ?? { totalInvoiced: 0, collected: 0, outstanding: 0, overdue: 0 }
+  const paymentsError = statsError
+  const statsTotal = invoiceStats?.total ?? invoices.length
 
   // Preview with the server's own totals (same rounding and rules), falling
   // back to raw sums while the form is still incomplete.
@@ -209,7 +201,7 @@ export function InvoicesPage() {
         toast({ title: "Invoice created", description: `Invoice ${form.invoiceNumber} created successfully` })
         setAddInvoiceOpen(false)
         setForm({ ...emptyForm, invoiceNumber: generateInvoiceNumber() })
-        mutate()
+        mutate(); refreshStats()
       } catch (err: unknown) {
         toast({ title: "Error", description: err instanceof Error ? err.message : "Failed to create invoice", variant: "destructive" })
       }
@@ -221,7 +213,7 @@ export function InvoicesPage() {
       try {
         await updateInvoice(invoice.$id, { status })
         toast({ title: "Status updated", description: `${invoice.invoiceNumber} → ${statusConfig[status]?.label || status}` })
-        mutate()
+        mutate(); refreshStats()
       } catch (error) {
         toast({ title: "Error", description: actionErrorMessage(error, "Failed to update status"), variant: "destructive" })
       }
@@ -234,7 +226,7 @@ export function InvoicesPage() {
       try {
         await deleteInvoice(invoice.$id)
         toast({ title: "Deleted", description: `${invoice.invoiceNumber} deleted` })
-        mutate()
+        mutate(); refreshStats()
       } catch (error) {
         toast({ title: "Error", description: actionErrorMessage(error, "Failed to delete invoice"), variant: "destructive" })
       }
@@ -261,7 +253,7 @@ export function InvoicesPage() {
         toast({ title: "Payment recorded", description: `${formatCurrency(paymentForm.amount)} recorded for ${paymentDialogInvoice.invoiceNumber}` })
         setPaymentDialogInvoice(null)
         setPaymentForm({ amount: 0, paymentDate: new Date().toISOString().split("T")[0], paymentMethod: "bank_transfer", reference: "", notes: "" })
-        mutate()
+        mutate(); refreshStats()
         refreshPayments()
       } catch (error) {
         toast({ title: "Error", description: actionErrorMessage(error, "Failed to record payment"), variant: "destructive" })
@@ -293,7 +285,7 @@ export function InvoicesPage() {
         <div>
           <PageHeading title="Invoices" description="Issued invoices and payment status." />
           <p className="text-muted-foreground">
-            {allInvoices.length} invoice{allInvoices.length !== 1 ? "s" : ""} total
+            {statsTotal} invoice{statsTotal !== 1 ? "s" : ""} total
           </p>
         </div>
         <Dialog open={addInvoiceOpen} onOpenChange={(open) => {
@@ -499,7 +491,7 @@ export function InvoicesPage() {
               {filteredInvoices.length === 0 ? (
                 <TableRow>
                   <TableCell colSpan={7} className="text-center py-8 text-muted-foreground">
-                    {allInvoices.length === 0
+                    {statsTotal === 0
                       ? "No invoices have been created."
                       : "No invoices match the selected filters."}
                   </TableCell>
@@ -562,6 +554,14 @@ export function InvoicesPage() {
         </CardContent>
       </Card>
 
+      {canLoadMore && (
+        <div className="flex justify-center">
+          <Button variant="outline" onClick={loadMore}>
+            Load more invoices ({invoices.length} loaded)
+          </Button>
+        </div>
+      )}
+
       {/* View Invoice Dialog */}
       <Dialog open={!!viewInvoice} onOpenChange={(open) => !open && setViewInvoice(null)}>
         <DialogContent className="max-w-lg">
@@ -605,7 +605,7 @@ export function InvoicesPage() {
                     ])
                     setInvoiceLines(toLines(items))
                     setViewInvoice(fresh)
-                    mutate()
+                    mutate(); refreshStats()
                   }}
                 />
               )}

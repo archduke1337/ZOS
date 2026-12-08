@@ -1,6 +1,7 @@
 "use client"
 
 import useSWR from "swr"
+import useSWRInfinite from "swr/infinite"
 import {
   getClients,
   getProjects,
@@ -27,6 +28,7 @@ import {
   getPortalOverview,
   getDashboardOverview,
   getReportsOverview,
+  getInvoiceStats,
   getPaymentProviders,
 } from "@/lib/appwrite/data-actions"
 import type { PublicPaymentProvider } from "@/lib/payments/types"
@@ -166,6 +168,45 @@ export function useInvoices(options = realtimeOptions) {
 }
 
 // ── Activities ──────────────────────────────────────────────────────────
+
+export const INVOICES_PAGE_SIZE = 25
+
+export function useInvoicesInfinite(status: string, clientId: string) {
+  const { data, error, isLoading, isValidating, mutate, size, setSize } = useSWRInfinite<Invoice[]>(
+    (index) => ["invoicesPage", status, clientId, index],
+    (key) => {
+      const page = key[key.length - 1] as number
+      return getInvoices({
+        limit: INVOICES_PAGE_SIZE,
+        offset: page * INVOICES_PAGE_SIZE,
+        status: status === "all" ? undefined : status,
+        clientId: clientId === "all" ? undefined : clientId,
+      })
+    },
+    realtimeOptions,
+  )
+  const pages = data ?? []
+  const invoices = pages.flat()
+  const lastPage = pages[pages.length - 1]
+  return {
+    invoices,
+    isLoading,
+    isValidating,
+    isError: error,
+    mutate,
+    loadMore: () => setSize(size + 1),
+    canLoadMore: lastPage ? lastPage.length >= INVOICES_PAGE_SIZE : false,
+  }
+}
+
+export function useInvoiceStats(options = realtimeOptions) {
+  const { data, error, isLoading, mutate } = useSWR(
+    ["invoiceStats"],
+    () => getInvoiceStats(),
+    options,
+  )
+  return { stats: data, isLoading, isError: error, refresh: () => mutate() }
+}
 
 export function useActivities(limit = 50) {
   const { data, ...rest } = useList<Activity>(["activities", limit], () => getActivities({ limit }))

@@ -1537,12 +1537,34 @@ export async function deleteQuotationItem(id: string) {
 // INVOICES
 // ============================================================================
 
-export async function getInvoices(params?: ListParams): Promise<Invoice[]> {
+export async function getInvoices(params?: ListParams & { status?: string; clientId?: string }): Promise<Invoice[]> {
   try {
     const { databases } = await createStaffClient()
-    return await listCollection<Invoice>(databases, C.invoices, params)
+    const extraQueries: string[] = []
+    if (params?.status) extraQueries.push(Query.equal("status", params.status))
+    if (params?.clientId) extraQueries.push(Query.equal("client", params.clientId))
+    return await listCollection<Invoice>(databases, C.invoices, params, { extraQueries })
   } catch (error) {
     throw toActionError(error)
+  }
+}
+
+/** KPI totals for the invoices screen, aggregated server-side so the list can paginate. */
+export async function getInvoiceStats(): Promise<{ total: number; totalInvoiced: number; collected: number; outstanding: number; overdue: number }> {
+  try {
+    const { databases } = await createStaffClient()
+    const [invoices, payments] = await Promise.all([
+      listAllDocuments<Invoice>(databases, C.invoices, [
+        Query.select(["status", "total", "dueDate"]), Query.orderAsc("$id"),
+      ]),
+      listAllDocuments<InvoicePayment>(databases, C.invoicePayments, [
+        Query.select(["amount", "paymentDate", "invoice"]), Query.orderAsc("$id"),
+      ]),
+    ])
+    const collections = summarizeCollections(invoices, payments)
+    return { total: invoices.length, totalInvoiced: collections.invoiced, collected: collections.collected, outstanding: collections.outstanding, overdue: collections.overdue }
+  } catch (error) {
+    throw toActionError(error, "invoice stats")
   }
 }
 
