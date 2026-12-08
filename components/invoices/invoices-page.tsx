@@ -31,7 +31,8 @@ import { PaymentOptions } from "@/components/payments/payment-options"
 import { createInvoice, createStaffPaymentLink, updateInvoice, deleteInvoice, recordPayment, getInvoice, getInvoiceItems } from "@/lib/appwrite/data-actions"
 import { useToast } from "@/hooks/use-toast"
 import { formatCurrency } from "@/lib/finance/money"
-import { LineItemsEditor as DocumentLineItemsEditor, type LineItem as DocumentLineItem } from "@/components/finance/line-items-editor"
+import { calculateDocumentTotals } from "@/lib/finance/documents"
+import { DraftLineItemsEditor, LineItemsEditor as DocumentLineItemsEditor, type LineItem as DocumentLineItem } from "@/components/finance/line-items-editor"
 import type { Invoice, Client, Project } from "@/lib/appwrite/types"
 import {
   Plus, MoreHorizontal, Send, Trash2, FileText,
@@ -68,79 +69,6 @@ interface LineItem {
   description: string
   quantity: number
   unitPrice: number
-}
-
-function LineItemsEditor({
-  items,
-  onChange,
-}: {
-  items: LineItem[]
-  onChange: (items: LineItem[]) => void
-}) {
-  const addItem = () => onChange([...items, { description: "", quantity: 1, unitPrice: 0 }])
-  const removeItem = (idx: number) => onChange(items.filter((_, i) => i !== idx))
-  const updateItem = (idx: number, field: keyof LineItem, value: string | number) => {
-    const updated = [...items]
-    updated[idx] = { ...updated[idx], [field]: value }
-    onChange(updated)
-  }
-
-  const subtotal = items.reduce((sum, i) => sum + i.quantity * i.unitPrice, 0)
-
-  return (
-    <div className="space-y-3">
-      <div className="flex items-center justify-between">
-        <Label className="text-sm font-medium">Line Items</Label>
-        <Button type="button" variant="outline" size="sm" onClick={addItem}>
-          <Plus className="h-3 w-3 mr-1" /> Add Item
-        </Button>
-      </div>
-      {items.length === 0 && (
-        <p className="text-sm text-muted-foreground text-center py-4">This invoice has no line items.</p>
-      )}
-      {items.map((item, idx) => (
-        <div key={idx} className="flex items-start gap-2">
-          <div className="flex-1">
-            <Input
-              placeholder="Description"
-              value={item.description}
-              onChange={(e) => updateItem(idx, "description", e.target.value)}
-            />
-          </div>
-          <div className="w-20">
-            <Input
-              type="number"
-              min={1}
-              placeholder="Qty"
-              value={item.quantity}
-              onChange={(e) => updateItem(idx, "quantity", Number(e.target.value))}
-            />
-          </div>
-          <div className="w-28">
-            <Input
-              type="number"
-              min={0}
-              step={0.01}
-              placeholder="Unit Price"
-              value={item.unitPrice}
-              onChange={(e) => updateItem(idx, "unitPrice", Number(e.target.value))}
-            />
-          </div>
-          <div className="w-24 flex items-center justify-end text-sm font-medium pt-2">
-            {formatCurrency(item.quantity * item.unitPrice)}
-          </div>
-          <Button type="button" variant="ghost" size="icon" aria-label={`Remove line item ${idx + 1}`} onClick={() => removeItem(idx)} className="mt-0.5">
-            <X className="h-4 w-4" />
-          </Button>
-        </div>
-      ))}
-      {items.length > 0 && (
-        <div className="text-right text-sm font-medium text-muted-foreground">
-          Subtotal: {formatCurrency(subtotal)}
-        </div>
-      )}
-    </div>
-  )
 }
 
 // ── Main Component ────────────────────────────────────────────────────────
@@ -230,9 +158,22 @@ export function InvoicesPage() {
     return { totalInvoiced, ...summarizeCollections(allInvoices, payments) }
   }, [allInvoices, payments])
 
-  const formSubtotal = form.items.reduce((s, i) => s + i.quantity * i.unitPrice, 0)
-  const formTax = formSubtotal * (form.taxRate / 100)
-  const formTotal = formSubtotal + formTax - form.discount
+  // Preview with the server's own totals (same rounding and rules), falling
+  // back to raw sums while the form is still incomplete.
+  const previewItems = form.items.filter(i => i.description.trim() && i.unitPrice > 0)
+  const rawSubtotal = previewItems.reduce((s, i) => s + i.quantity * i.unitPrice, 0)
+  const previewTotals = (() => {
+    try {
+      return previewItems.length > 0
+        ? calculateDocumentTotals(previewItems, form.taxRate || 0, form.discount || 0)
+        : null
+    } catch {
+      return null
+    }
+  })()
+  const formSubtotal = previewTotals?.subtotal ?? rawSubtotal
+  const formTax = previewTotals?.taxAmount ?? rawSubtotal * (form.taxRate / 100)
+  const formTotal = previewTotals?.total ?? rawSubtotal + formTax - form.discount
 
   // ── Handlers ──────────────────────────────────────────────────────────
 
@@ -412,7 +353,7 @@ export function InvoicesPage() {
               </div>
 
               {/* Line Items */}
-              <LineItemsEditor
+              <DraftLineItemsEditor
                 items={form.items}
                 onChange={(items) => setForm({ ...form, items })}
               />

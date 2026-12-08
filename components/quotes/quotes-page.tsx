@@ -29,7 +29,8 @@ import {
 import { KanbanSkeleton } from "@/components/dashboard/loading-skeleton"
 import { useQuotations, useClients, useProjects } from "@/hooks/use-data"
 import { createQuotation, updateQuotation, deleteQuotation, getQuotation, getQuotationItems } from "@/lib/appwrite/data-actions"
-import { LineItemsEditor as DocumentLineItemsEditor, type LineItem as DocumentLineItem } from "@/components/finance/line-items-editor"
+import { DraftLineItemsEditor, LineItemsEditor as DocumentLineItemsEditor, type LineItem as DocumentLineItem } from "@/components/finance/line-items-editor"
+import { calculateDocumentTotals } from "@/lib/finance/documents"
 import type { Quotation } from "@/lib/appwrite/types"
 import { useToast } from "@/hooks/use-toast"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
@@ -107,23 +108,19 @@ export function QuotesPage() {
   const [notes, setNotes] = useState("")
   const [lineItems, setLineItems] = useState<LineItem[]>([{ description: "", quantity: 1, unitPrice: 0 }])
 
-  const addLineItem = () => {
-    setLineItems([...lineItems, { description: "", quantity: 1, unitPrice: 0 }])
-  }
-
-  const removeLineItem = (index: number) => {
-    if (lineItems.length > 1) {
-      setLineItems(lineItems.filter((_, i) => i !== index))
+  // Preview with the server's own totals (same rounding and rules), falling
+  // back to raw sums while the form is still incomplete.
+  const previewItems = lineItems.filter(item => item.description.trim() && item.unitPrice > 0)
+  const rawSubtotal = previewItems.reduce((sum, item) => sum + item.quantity * item.unitPrice, 0)
+  const previewTotals = (() => {
+    try {
+      return previewItems.length > 0
+        ? calculateDocumentTotals(previewItems, parseFloat(taxRate) || 0, parseFloat(discount) || 0)
+        : null
+    } catch {
+      return null
     }
-  }
-
-  const updateLineItem = (index: number, field: keyof LineItem, value: string | number) => {
-    setLineItems(lineItems.map((item, i) => (i === index ? { ...item, [field]: value } : item)))
-  }
-
-  const calculateSubtotal = () => lineItems.reduce((sum, item) => sum + item.quantity * item.unitPrice, 0)
-  const calculateTax = () => calculateSubtotal() * (parseFloat(taxRate) || 0) / 100
-  const calculateTotal = () => calculateSubtotal() + calculateTax() - (parseFloat(discount) || 0)
+  })()
 
   const getDaysUntilExpiry = (validUntilDate: string | null) => {
     if (!validUntilDate) return null
@@ -310,51 +307,7 @@ export function QuotesPage() {
               </div>
 
               {/* Line Items */}
-              <div className="grid gap-3">
-                <div className="flex items-center justify-between">
-                  <Label className="text-sm font-medium">Line Items</Label>
-                  <Button variant="ghost" size="sm" onClick={addLineItem}>
-                    <Plus className="h-4 w-4 mr-1" />
-                    Add Item
-                  </Button>
-                </div>
-                {lineItems.map((item, index) => (
-                  <div key={index} className="flex items-center gap-2">
-                    <Input
-                      placeholder="Description"
-                      value={item.description}
-                      onChange={(e) => updateLineItem(index, "description", e.target.value)}
-                      className="flex-1"
-                    />
-                    <Input
-                      type="number"
-                      placeholder="Qty"
-                      min={1}
-                      value={item.quantity || ""}
-                      onChange={(e) => updateLineItem(index, "quantity", parseInt(e.target.value) || 1)}
-                      className="w-20"
-                    />
-                    <Input
-                      type="number"
-                      placeholder="Unit Price"
-                      value={item.unitPrice || ""}
-                      onChange={(e) => updateLineItem(index, "unitPrice", parseFloat(e.target.value) || 0)}
-                      className="w-28"
-                    />
-                    <span className="text-sm text-muted-foreground w-20 text-right">
-                      {formatCurrency(item.quantity * item.unitPrice)}
-                    </span>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      onClick={() => removeLineItem(index)}
-                      disabled={lineItems.length === 1}
-                    >
-                      <Trash2 className="h-4 w-4 text-destructive" />
-                    </Button>
-                  </div>
-                ))}
-              </div>
+              <DraftLineItemsEditor items={lineItems} onChange={setLineItems} />
 
               {/* Tax & Discount */}
               <div className="grid grid-cols-2 gap-4">
@@ -394,12 +347,12 @@ export function QuotesPage() {
               <div className="p-4 rounded-lg bg-primary/10 border border-primary/20 space-y-2">
                 <div className="flex justify-between text-sm">
                   <span>Subtotal</span>
-                  <span>{formatCurrency(calculateSubtotal())}</span>
+                  <span>{formatCurrency(previewTotals?.subtotal ?? rawSubtotal)}</span>
                 </div>
                 {(parseFloat(taxRate) || 0) > 0 && (
                   <div className="flex justify-between text-sm">
                     <span>Tax ({taxRate}%)</span>
-                    <span>{formatCurrency(calculateTax())}</span>
+                    <span>{formatCurrency(previewTotals?.taxAmount ?? rawSubtotal * ((parseFloat(taxRate) || 0) / 100))}</span>
                   </div>
                 )}
                 {(parseFloat(discount) || 0) > 0 && (
@@ -410,7 +363,7 @@ export function QuotesPage() {
                 )}
                 <div className="flex justify-between font-bold text-lg border-t pt-2">
                   <span>Total</span>
-                  <span className="text-primary">{formatCurrency(calculateTotal())}</span>
+                  <span className="text-primary">{formatCurrency(previewTotals?.total ?? rawSubtotal)}</span>
                 </div>
               </div>
             </div>
@@ -420,7 +373,7 @@ export function QuotesPage() {
               <Button
                 className="bg-primary hover:bg-primary/90"
                 onClick={handleCreateQuotation}
-                disabled={isPending || !selectedClientId || calculateTotal() <= 0}
+                disabled={isPending || !selectedClientId || previewItems.length === 0 || (previewTotals !== null && previewTotals.total <= 0)}
               >
                 {isPending ? (
                   <>

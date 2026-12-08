@@ -9,6 +9,87 @@ import { Plus, Trash2 } from "lucide-react"
 
 export type LineItem = { $id: string; description: string; quantity: number; unitPrice: number; amount?: number }
 
+export type DraftLineItem = { description: string; quantity: number; unitPrice: number }
+
+/**
+ * Controlled line editor for create dialogs, before lines exist on the server.
+ * The invoice and quotation builders previously each hand-rolled this UI.
+ */
+export function DraftLineItemsEditor({ items, onChange, emptyText = "No line items yet." }: {
+  items: DraftLineItem[]
+  onChange: (items: DraftLineItem[]) => void
+  emptyText?: string
+}) {
+  const addItem = () => onChange([...items, { description: "", quantity: 1, unitPrice: 0 }])
+  const removeItem = (idx: number) => onChange(items.filter((_, i) => i !== idx))
+  const updateItem = (idx: number, field: keyof DraftLineItem, value: string | number) => {
+    const updated = [...items]
+    updated[idx] = { ...updated[idx], [field]: value }
+    onChange(updated)
+  }
+
+  const subtotal = items.reduce((sum, i) => sum + i.quantity * i.unitPrice, 0)
+
+  return (
+    <div className="space-y-3">
+      <div className="flex items-center justify-between">
+        <Label className="text-sm font-medium">Line Items</Label>
+        <Button type="button" variant="outline" size="sm" onClick={addItem}>
+          <Plus className="h-3 w-3 mr-1" aria-hidden="true" /> Add Item
+        </Button>
+      </div>
+      {items.length === 0 && (
+        <p className="text-sm text-muted-foreground text-center py-4">{emptyText}</p>
+      )}
+      {items.map((item, idx) => (
+        <div key={idx} className="flex items-start gap-2">
+          <div className="flex-1">
+            <Input
+              placeholder="Description"
+              aria-label={`Line ${idx + 1} description`}
+              value={item.description}
+              onChange={(e) => updateItem(idx, "description", e.target.value)}
+            />
+          </div>
+          <div className="w-20">
+            <Input
+              type="number"
+              min={1}
+              step="0.01"
+              placeholder="Qty"
+              aria-label={`Line ${idx + 1} quantity`}
+              value={item.quantity || ""}
+              onChange={(e) => updateItem(idx, "quantity", Number(e.target.value))}
+            />
+          </div>
+          <div className="w-28">
+            <Input
+              type="number"
+              min={0}
+              step={0.01}
+              placeholder="Unit Price"
+              aria-label={`Line ${idx + 1} unit price`}
+              value={item.unitPrice || ""}
+              onChange={(e) => updateItem(idx, "unitPrice", Number(e.target.value))}
+            />
+          </div>
+          <div className="w-24 flex items-center justify-end text-sm font-medium pt-2">
+            {formatCurrency(item.quantity * item.unitPrice)}
+          </div>
+          <Button type="button" variant="ghost" size="icon" aria-label={`Remove line item ${idx + 1}`} onClick={() => removeItem(idx)} className="mt-0.5">
+            <Trash2 className="h-4 w-4" aria-hidden="true" />
+          </Button>
+        </div>
+      ))}
+      {items.length > 0 && (
+        <div className="text-right text-sm font-medium text-muted-foreground">
+          Subtotal: {formatCurrency(subtotal)}
+        </div>
+      )}
+    </div>
+  )
+}
+
 /**
  * Edit the lines of an issued invoice or quotation.
  *
