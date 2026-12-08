@@ -59,6 +59,7 @@ import {
   clientSchema,
   clientUserSchema,
   createInvoiceSchema,
+  dateTimeSchema,
   deliverableSchema,
   documentLinkSchema,
   expenseSchema,
@@ -166,6 +167,47 @@ async function withTransaction<T>(databases: StaffDatabases, operation: (id: str
     }
     throw toActionError(error)
   }
+}
+
+/** Fetch a row that another record is about to reference, or fail as invalid input. */
+async function requireExistingRow(
+  databases: StaffDatabases,
+  tableId: string,
+  rowId: string,
+  label: string,
+  transactionId?: string,
+) {
+  try {
+    return await databases.getRow({ databaseId: await workspaceDatabaseId(), tableId, rowId, transactionId })
+  } catch (error) {
+    if (isNotFoundError(error)) throw new AppError("invalid", `${label} does not exist.`)
+    throw error
+  }
+}
+
+async function budgetInstallmentCents(databases: StaffDatabases, budgetId: string, transactionId?: string, excludeId?: string) {
+  const installments = await listAllDocuments<BudgetInstallment>(databases, C.budgetInstallments, [
+    Query.equal("budget", budgetId), Query.orderAsc("$id"),
+  ], transactionId)
+  return installments
+    .filter(installment => installment.$id !== excludeId)
+    .reduce((sum, installment) => sum + toCents(installment.amount), 0)
+}
+
+async function assertWithinBudget(databases: StaffDatabases, budgetId: string, cents: number, transactionId?: string) {
+  const budget = await requireExistingRow(databases, C.budgets, budgetId, "Budget", transactionId)
+  if (cents > toCents(Number(budget.totalAmount))) {
+    throw new AppError("invalid", "Installments cannot exceed the budget total.")
+  }
+  return budget
+}
+
+/** Stage a write to the budget row so competing installment changes conflict. */
+async function stageBudget(databases: StaffDatabases, budget: { $id: string; totalAmount?: unknown }, transactionId: string) {
+  await databases.updateRow({
+    databaseId: await workspaceDatabaseId(), tableId: C.budgets, rowId: budget.$id,
+    data: { totalAmount: Number(budget.totalAmount) }, permissions: undefined, transactionId,
+  })
 }
 
 // ============================================================================
@@ -525,6 +567,7 @@ export async function addClientUser(clientId: string, userId: string, role: stri
     await requireAdmin()
     assertInput(clientUserSchema, { clientId, userId, role })
     const { databases, users } = await createStaffClient()
+    await requireExistingRow(databases, C.clients, clientId, "Client")
     await users.get({ userId })
     const existing = await databases.listRows({ databaseId: await workspaceDatabaseId(), tableId: C.clientUsers, queries: [Query.equal("userId", userId), Query.limit(1)] })
     if (existing.rows.length) throw new AppError("conflict", "This account already has a client link.")
@@ -593,6 +636,7 @@ export async function createProject(data: {
   const user = await requireStaff()
   assertInput(projectSchema, data)
   const { databases } = await createStaffClient()
+  if (data.clientId) await requireExistingRow(databases, C.clients, data.clientId, "Client")
 
   const doc = await databases.createRow({ databaseId: await workspaceDatabaseId(), tableId: C.projects, rowId: ID.unique(), data: {
     name: data.name,
@@ -621,6 +665,7 @@ export async function updateProject(id: string, data: Record<string, unknown>) {
     const { databases } = await createStaffClient()
     // The `client` attribute is a relationship; callers pass the friendlier `clientId`.
     const { clientId, ...rest } = update
+    if (typeof clientId === "string" && clientId) await requireExistingRow(databases, C.clients, clientId, "Client")
     const payload = clientId === undefined ? rest : { ...rest, client: clientId || null }
     const doc = await databases.updateRow({ databaseId: await workspaceDatabaseId(), tableId: C.projects, rowId: id, data: payload })
     await logActivity("updated", doc.name, "project", update.status ? `Status → ${update.status}` : "Project updated", id)
@@ -649,6 +694,7 @@ export async function deleteProject(id: string) {
 
 export async function getMilestones(projectId: string): Promise<Milestone[]> {
   try {
+    assertInput(idSchema, projectId)
     const { databases } = await createStaffClient()
     return await listAllDocuments<Milestone>(databases, C.milestones, [
       Query.equal("project", projectId),
@@ -671,6 +717,7 @@ export async function createMilestone(data: {
   await requireStaff()
   assertInput(milestoneSchema, data)
   const { databases } = await createStaffClient()
+  await requireExistingRow(databases, C.projects, data.projectId, "Project")
 
   const doc = await databases.createRow({ databaseId: await workspaceDatabaseId(), tableId: C.milestones, rowId: ID.unique(), data: {
     project: data.projectId,
@@ -694,6 +741,7 @@ export async function updateMilestone(id: string, data: Record<string, unknown>)
     const update = assertUpdate(milestoneSchema.extend({ status: milestoneStatusSchema }), data)
     const { databases } = await createStaffClient()
     const { projectId, ...fields } = update
+    if (typeof projectId === "string" && projectId) await requireExistingRow(databases, C.projects, projectId, "Project")
     const payload = projectId === undefined ? fields : { ...fields, project: projectId || null }
     const doc = await databases.updateRow({ databaseId: await workspaceDatabaseId(), tableId: C.milestones, rowId: id, data: payload })
     await logActivity("updated", doc.name, "milestone", update.status ? `Status → ${update.status}` : "Milestone updated", id)
@@ -782,6 +830,11 @@ export async function createTask(data: {
   await requireStaff()
   assertInput(taskSchema, data)
   const { databases } = await createStaffClient()
+  await requireExistingRow(databases, C.projects, data.projectId, "Project")
+  if (data.milestoneId) {
+    const milestone = await requireExistingRow(databases, C.milestones, data.milestoneId, "Milestone")
+    if (relationId(milestone.project) !== data.projectId) throw new AppError("invalid", "Milestone does not belong to this project.")
+  }
 
   const doc = await databases.createRow({ databaseId: await workspaceDatabaseId(), tableId: C.tasks, rowId: ID.unique(), data: {
     projectId: data.projectId,
@@ -810,6 +863,19 @@ export async function updateTask(id: string, data: Record<string, unknown>) {
     assertInput(idSchema, id)
     const update = assertUpdate(taskSchema.extend({ status: taskStatusSchema }), data)
     const { databases } = await createStaffClient()
+    if (update.projectId === null) throw new AppError("invalid", "Project is required.")
+    if (update.projectId !== undefined || update.milestoneId !== undefined) {
+      const current = await databases.getRow({ databaseId: await workspaceDatabaseId(), tableId: C.tasks, rowId: id }) as unknown as Task
+      const projectId = typeof update.projectId === "string" && update.projectId ? update.projectId : current.projectId
+      if (typeof update.projectId === "string" && update.projectId) {
+        await requireExistingRow(databases, C.projects, update.projectId, "Project")
+      }
+      const milestoneId = update.milestoneId !== undefined ? update.milestoneId : current.milestoneId
+      if (typeof milestoneId === "string" && milestoneId) {
+        const milestone = await requireExistingRow(databases, C.milestones, milestoneId, "Milestone")
+        if (relationId(milestone.project) !== projectId) throw new AppError("invalid", "Milestone does not belong to this project.")
+      }
+    }
     const doc = await databases.updateRow({ databaseId: await workspaceDatabaseId(), tableId: C.tasks, rowId: id, data: update })
 
     const detail = update.status ? `Status → ${update.status}` : update.assigneeId ? "Task reassigned" : "Task updated"
@@ -838,6 +904,7 @@ export async function deleteTask(id: string) {
 
 export async function getTaskDependencies(taskId: string): Promise<TaskDependency[]> {
   try {
+    assertInput(idSchema, taskId)
     const { databases } = await createStaffClient()
     return await listAllDocuments<TaskDependency>(databases, C.taskDependencies, [
       Query.equal("taskId", taskId),
@@ -893,6 +960,7 @@ export async function removeTaskDependency(id: string) {
 
 export async function getTaskComments(taskId: string): Promise<TaskComment[]> {
   try {
+    assertInput(idSchema, taskId)
     const { databases } = await createStaffClient()
     return await listAllDocuments<TaskComment>(databases, C.taskComments, [
       Query.equal("taskId", taskId),
@@ -910,6 +978,7 @@ export async function addTaskComment(taskId: string, content: string) {
   assertInput(idSchema, taskId)
   assertInput(taskCommentSchema, { taskId, content })
   const { databases } = await createStaffClient()
+  await requireExistingRow(databases, C.tasks, taskId, "Task")
 
   const doc = await databases.createRow({ databaseId: await workspaceDatabaseId(), tableId: C.taskComments, rowId: ID.unique(), data: {
     taskId,
@@ -955,6 +1024,9 @@ export async function getTimeLogs(params?: ListParams & { taskId?: string; userI
 
 export async function getTimeLogsForRange(startDate: string, endDate: string): Promise<TimeLog[]> {
   try {
+    assertInput(dateTimeSchema, startDate)
+    assertInput(dateTimeSchema, endDate)
+    if (new Date(startDate).getTime() > new Date(endDate).getTime()) throw new AppError("invalid", "Start date must be on or before end date.")
     const { databases } = await createStaffClient()
     return await listAllDocuments<TimeLog>(databases, C.timeLogs, [
       Query.between("logDate", startDate, endDate),
@@ -975,6 +1047,7 @@ export async function logTime(data: {
   const user = await requireStaff()
   assertInput(timeLogSchema, data)
   const { databases } = await createStaffClient()
+  await requireExistingRow(databases, C.tasks, data.taskId, "Task")
 
   const doc = await databases.createRow({ databaseId: await workspaceDatabaseId(), tableId: C.timeLogs, rowId: ID.unique(), data: {
     taskId: data.taskId,
@@ -1011,6 +1084,7 @@ export async function deleteTimeLog(id: string) {
 
 export async function getBudgets(projectId: string): Promise<Budget[]> {
   try {
+    assertInput(idSchema, projectId)
     const { databases } = await createStaffClient()
     return await listAllDocuments<Budget>(databases, C.budgets, [
       Query.equal("project", projectId),
@@ -1040,6 +1114,7 @@ export async function createBudget(data: {
   await requireFinanceWrite()
   assertInput(budgetSchema, data)
   const { databases } = await createStaffClient()
+  await requireExistingRow(databases, C.projects, data.projectId, "Project")
   const doc = await databases.createRow({ databaseId: await workspaceDatabaseId(), tableId: C.budgets, rowId: ID.unique(), data: {
     project: data.projectId,
     totalAmount: data.totalAmount,
@@ -1058,9 +1133,23 @@ export async function updateBudget(id: string, data: Record<string, unknown>) {
     assertInput(idSchema, id)
     const update = assertUpdate(budgetSchema, data)
     const { databases } = await createStaffClient()
+    const databaseId = await workspaceDatabaseId()
     const { projectId, ...fields } = update
+    if (projectId === null) throw new AppError("invalid", "Project is required.")
+    if (update.totalAmount === null) throw new AppError("invalid", "Total amount is required.")
     const payload = projectId === undefined ? fields : { ...fields, project: projectId || null }
-    const doc = await databases.updateRow({ databaseId: await workspaceDatabaseId(), tableId: C.budgets, rowId: id, data: payload })
+    const doc = await withTransaction(databases, async transactionId => {
+      if (typeof projectId === "string" && projectId) await requireExistingRow(databases, C.projects, projectId, "Project", transactionId)
+      if (typeof update.totalAmount === "number") {
+        const allocatedCents = await budgetInstallmentCents(databases, id, transactionId)
+        const budget = await requireExistingRow(databases, C.budgets, id, "Budget", transactionId)
+        await stageBudget(databases, budget, transactionId)
+        if (toCents(update.totalAmount) < allocatedCents) {
+          throw new AppError("invalid", "Budget total cannot be below the installments already allocated.")
+        }
+      }
+      return databases.updateRow({ databaseId, tableId: C.budgets, rowId: id, data: payload, permissions: undefined, transactionId })
+    })
     await logActivity("updated", `₹${Number(doc.totalAmount ?? 0).toLocaleString()}`, "budget", "Budget updated", id, relationId(doc.project))
     revalidatePath("/projects")
     return plainAppwriteData(doc as unknown as Budget)
@@ -1084,6 +1173,7 @@ export async function deleteBudget(id: string) {
 
 export async function getInstallments(budgetId: string): Promise<BudgetInstallment[]> {
   try {
+    assertInput(idSchema, budgetId)
     const { databases } = await createStaffClient()
     return await listAllDocuments<BudgetInstallment>(databases, C.budgetInstallments, [
       Query.equal("budget", budgetId),
@@ -1105,14 +1195,20 @@ export async function createInstallment(data: {
     await requireFinanceWrite()
     assertInput(installmentSchema, data)
     const { databases } = await createStaffClient()
-    const doc = await databases.createRow({ databaseId: await workspaceDatabaseId(), tableId: C.budgetInstallments, rowId: ID.unique(), data: {
-      budget: data.budgetId,
-      amount: data.amount,
-      dueDate: data.dueDate,
-      status: "pending",
-      paidDate: null,
-      notes: data.notes || null,
-    } })
+    const databaseId = await workspaceDatabaseId()
+    const doc = await withTransaction(databases, async transactionId => {
+      const existingCents = await budgetInstallmentCents(databases, data.budgetId, transactionId)
+      const budget = await assertWithinBudget(databases, data.budgetId, existingCents + toCents(data.amount), transactionId)
+      await stageBudget(databases, budget, transactionId)
+      return databases.createRow({ databaseId, tableId: C.budgetInstallments, rowId: ID.unique(), data: {
+        budget: data.budgetId,
+        amount: data.amount,
+        dueDate: data.dueDate,
+        status: "pending",
+        paidDate: null,
+        notes: data.notes || null,
+      }, permissions: undefined, transactionId })
+    })
     await logActivity("created", `₹${data.amount.toLocaleString()}`, "budget", "Installment added", doc.$id)
     revalidatePath("/projects")
     return plainAppwriteData(doc)
@@ -1125,9 +1221,25 @@ export async function updateInstallment(id: string, data: Record<string, unknown
     assertInput(idSchema, id)
     const update = assertUpdate(installmentUpdateSchema, data)
     const { databases } = await createStaffClient()
+    const databaseId = await workspaceDatabaseId()
     const { budgetId, ...fields } = update
-    const payload = budgetId === undefined ? fields : { ...fields, budget: budgetId || null }
-    const doc = await databases.updateRow({ databaseId: await workspaceDatabaseId(), tableId: C.budgetInstallments, rowId: id, data: payload })
+    if (budgetId === null) throw new AppError("invalid", "Budget is required.")
+    if (update.amount === null) throw new AppError("invalid", "Amount is required.")
+    const doc = await withTransaction(databases, async transactionId => {
+      const current = await databases.getRow({ databaseId, tableId: C.budgetInstallments, rowId: id, transactionId }) as unknown as BudgetInstallment
+      const targetBudgetId = typeof budgetId === "string" && budgetId ? budgetId : relationId(current.budget) ?? ""
+      const payload: Record<string, unknown> = budgetId === undefined ? { ...fields } : { ...fields, budget: budgetId || null }
+      const effectiveStatus = typeof update.status === "string" ? update.status : current.status
+      if (effectiveStatus === "paid" && !payload.paidDate && !current.paidDate) payload.paidDate = new Date().toISOString()
+      if (typeof update.status === "string" && update.status !== "paid") payload.paidDate = null
+      if (update.amount !== undefined || budgetId !== undefined) {
+        const amount = typeof update.amount === "number" ? update.amount : Number(current.amount)
+        const otherCents = await budgetInstallmentCents(databases, targetBudgetId, transactionId, id)
+        const budget = await assertWithinBudget(databases, targetBudgetId, otherCents + toCents(amount), transactionId)
+        await stageBudget(databases, budget, transactionId)
+      }
+      return databases.updateRow({ databaseId, tableId: C.budgetInstallments, rowId: id, data: payload, permissions: undefined, transactionId })
+    })
     await logActivity("updated", `₹${Number(doc.amount).toLocaleString()}`, "budget", update.status ? `Installment → ${update.status}` : "Installment updated", id)
     revalidatePath("/projects")
     return plainAppwriteData(doc)
@@ -1169,6 +1281,7 @@ export async function getExpenses(params?: ListParams): Promise<Expense[]> {
 
 export async function getExpensesByProject(projectId: string): Promise<Expense[]> {
   try {
+    assertInput(idSchema, projectId)
     const { databases } = await createStaffClient()
     return await listAllDocuments<Expense>(databases, C.expenses, [
       Query.equal("projectId", projectId),
@@ -1193,6 +1306,11 @@ export async function createExpense(data: {
   const user = await requireStaff()
   assertInput(expenseSchema, data)
   const { databases } = await createStaffClient()
+  await requireExistingRow(databases, C.projects, data.projectId, "Project")
+  if (data.taskId) {
+    const task = await requireExistingRow(databases, C.tasks, data.taskId, "Task") as unknown as Task
+    if (task.projectId !== data.projectId) throw new AppError("invalid", "Task does not belong to this project.")
+  }
 
   const doc = await databases.createRow({ databaseId: await workspaceDatabaseId(), tableId: C.expenses, rowId: ID.unique(), data: {
     projectId: data.projectId,
@@ -1273,6 +1391,11 @@ export async function createQuotation(data: {
   assertInput(quotationSchema, data)
   const { databases } = await createStaffClient()
   const databaseId = await workspaceDatabaseId()
+  await requireExistingRow(databases, C.clients, data.clientId, "Client")
+  if (data.projectId) await requireExistingRow(databases, C.projects, data.projectId, "Project")
+  for (const serviceId of new Set(data.items.map(item => item.serviceId).filter((id): id is string => !!id))) {
+    await requireExistingRow(databases, C.services, serviceId, "Service")
+  }
   const totals = calculateDocumentTotals(data.items, data.taxRate || 0, data.discount || 0)
 
   const doc = await withTransaction(databases, async transactionId => {
@@ -1329,6 +1452,8 @@ export async function updateQuotation(id: string, data: Record<string, unknown>)
   const databaseId = await workspaceDatabaseId()
   const doc = await withTransaction(databases, async transactionId => {
     const { clientId, ...fields } = update
+    if (typeof clientId === "string" && clientId) await requireExistingRow(databases, C.clients, clientId, "Client", transactionId)
+    if (typeof update.projectId === "string" && update.projectId) await requireExistingRow(databases, C.projects, update.projectId, "Project", transactionId)
     let payload = clientId === undefined ? fields : { ...fields, client: clientId || null }
     if (update.taxRate === null) payload = { ...payload, taxRate: 0 }
     if (update.discount === null) payload = { ...payload, discount: 0 }
@@ -1357,6 +1482,7 @@ export async function deleteQuotation(id: string) {
 
 export async function getQuotationItems(quotationId: string): Promise<QuotationItem[]> {
   try {
+    assertInput(idSchema, quotationId)
     const { databases } = await createStaffClient()
     return await listAllDocuments<QuotationItem>(databases, C.quotationItems, [
       Query.equal("quotation", quotationId),
@@ -1378,8 +1504,10 @@ export async function addQuotationItem(quotationId: string, data: {
   try {
     await requireFinanceWrite()
     assertInput(quotationItemSchema, data)
+    assertInput(idSchema, quotationId)
     if (data.sortOrder !== undefined && (!Number.isInteger(data.sortOrder) || data.sortOrder < 0)) throw new AppError("invalid", "Sort order must be a nonnegative integer.")
     const { databases } = await createStaffClient()
+    if (data.serviceId) await requireExistingRow(databases, C.services, data.serviceId, "Service")
     const databaseId = await workspaceDatabaseId()
     const doc = await withTransaction(databases, async transactionId => {
       const item = await databases.createRow({ databaseId, tableId: C.quotationItems, rowId: ID.unique(), data: {
@@ -1467,6 +1595,13 @@ export async function createInvoice(data: {
   assertInput(createInvoiceSchema, data)
   const { databases } = await createStaffClient()
   const databaseId = await workspaceDatabaseId()
+  await requireExistingRow(databases, C.clients, data.clientId, "Client")
+  if (data.projectId) await requireExistingRow(databases, C.projects, data.projectId, "Project")
+  if (data.installmentId) await requireExistingRow(databases, C.budgetInstallments, data.installmentId, "Installment")
+  if (data.quotationId) {
+    const quotation = await requireExistingRow(databases, C.quotations, data.quotationId, "Quotation")
+    if (relationId(quotation.client) !== data.clientId) throw new AppError("invalid", "Quotation does not belong to this client.")
+  }
   const totals = calculateDocumentTotals(data.items, data.taxRate || 0, data.discount || 0)
 
   const doc = await withTransaction(databases, async (transactionId) => {
@@ -1563,6 +1698,7 @@ export async function deleteInvoice(id: string) {
 
 export async function getInvoiceItems(invoiceId: string): Promise<InvoiceItem[]> {
   try {
+    assertInput(idSchema, invoiceId)
     const { databases } = await createStaffClient()
     return await listAllDocuments<InvoiceItem>(databases, C.invoiceItems, [
       Query.equal("invoice", invoiceId),
@@ -1879,6 +2015,14 @@ export async function linkDocument(documentId: string, entityType: string, entit
     await requireStaff()
     assertInput(documentLinkSchema, { documentId, entityType, entityId })
     const { databases } = await createStaffClient()
+    await requireExistingRow(databases, C.documents, documentId, "Document")
+    const entityCollections: Record<string, string> = {
+      project: C.projects, task: C.tasks, client: C.clients,
+      case_study: C.caseStudies, invoice: C.invoices, quotation: C.quotations,
+    }
+    const entityTable = entityCollections[entityType]
+    if (!entityTable) throw new AppError("invalid", "Unknown entity type.")
+    await requireExistingRow(databases, entityTable, entityId, "Linked record")
     const doc = await databases.createRow({ databaseId: await workspaceDatabaseId(), tableId: C.documentLinks, rowId: ID.unique(), data: {
       document: documentId,
       entityType,
@@ -1891,6 +2035,8 @@ export async function linkDocument(documentId: string, entityType: string, entit
 
 export async function getDocumentLinks(entityType: string, entityId: string): Promise<DocumentLink[]> {
   try {
+    assertInput(documentLinkSchema.shape.entityType, entityType)
+    assertInput(idSchema, entityId)
     const { databases } = await createStaffClient()
     return await listAllDocuments<DocumentLink>(databases, C.documentLinks, [
       Query.equal("entityType", entityType),
@@ -1984,6 +2130,7 @@ export async function deleteService(id: string) {
 
 export async function getDeliverables(serviceId: string): Promise<Deliverable[]> {
   try {
+    assertInput(idSchema, serviceId)
     const { databases } = await createStaffClient()
     return await listAllDocuments<Deliverable>(databases, C.deliverables, [
       Query.equal("service", serviceId),
@@ -2004,6 +2151,7 @@ export async function createDeliverable(data: {
   await requireStaff()
   assertInput(deliverableSchema, data)
   const { databases } = await createStaffClient()
+  await requireExistingRow(databases, C.services, data.serviceId, "Service")
   const doc = await databases.createRow({ databaseId: await workspaceDatabaseId(), tableId: C.deliverables, rowId: ID.unique(), data: {
     service: data.serviceId,
     name: data.name,
@@ -2057,6 +2205,7 @@ export async function createCaseStudy(data: {
   await requireStaff()
   assertInput(caseStudySchema, data)
   const { databases } = await createStaffClient()
+  if (data.projectId) await requireExistingRow(databases, C.projects, data.projectId, "Project")
   const doc = await databases.createRow({ databaseId: await workspaceDatabaseId(), tableId: C.caseStudies, rowId: ID.unique(), data: {
     projectId: data.projectId || null,
     title: data.title,
@@ -2080,6 +2229,7 @@ export async function updateCaseStudy(id: string, data: Record<string, unknown>)
     assertInput(idSchema, id)
     const update = assertUpdate(caseStudySchema, data)
     const { databases } = await createStaffClient()
+    if (typeof update.projectId === "string" && update.projectId) await requireExistingRow(databases, C.projects, update.projectId, "Project")
     const current = await databases.getRow({ databaseId: await workspaceDatabaseId(), tableId: C.caseStudies, rowId: id })
     const payload = { ...update }
     if (update.status === "published" && current.status !== "published") payload.publishedAt = new Date().toISOString()
