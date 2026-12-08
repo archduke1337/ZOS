@@ -729,7 +729,14 @@ export const RELATIONSHIPS: RelDef[] = [
   },
 ];
 
-/** Database indexes for query performance */
+/**
+ * Database indexes for query performance.
+ *
+ * Relationship columns are deliberately absent: Appwrite indexes them
+ * implicitly and rejects explicit indexes on them (verified live —
+ * `column_type_invalid` on invoice_payments.invoice), so the many-to-one
+ * filters (payments by invoice, budgets by project, …) are covered.
+ */
 export const INDEXES: IdxDef[] = [
   { collection: "documents", key: "idx_file_bucket", type: "key", attributes: ["fileId", "bucketId"] },
   { collection: "workspace_invites", key: "unique_hash", type: "unique", attributes: ["tokenHash"] },
@@ -750,8 +757,6 @@ export const INDEXES: IdxDef[] = [
 
   // Milestones
   { collection: "milestones", key: "idx_status", type: "key", attributes: ["status"] },
-
-  // Team Members
 
   // Tasks
   { collection: "tasks", key: "idx_projectId", type: "key", attributes: ["projectId"] },
