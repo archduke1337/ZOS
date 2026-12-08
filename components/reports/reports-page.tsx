@@ -21,7 +21,7 @@ import {
   XAxis, YAxis, CartesianGrid, Tooltip,
   ResponsiveContainer, Line, PieChart, Pie, Cell,
   AreaChart, Area, Legend,
-} from "recharts"
+} from "@/components/charts/lazy-recharts"
 
 const expenseCategoryColors = ["#555555", "#999999", "#777777", "#bbbbbb", "#444444", "#aaaaaa", "#888888"]
 

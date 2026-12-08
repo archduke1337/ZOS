@@ -42,7 +42,7 @@ import {
   PieChart,
   Pie,
   Cell,
-} from "recharts"
+} from "@/components/charts/lazy-recharts"
 
 export function DashboardOverview() {
   const { overview, isLoading: loading, isValidating, isError, refresh } = useDashboardOverview()
