@@ -78,70 +78,62 @@ const OVERVIEW_INTERVAL = REFRESH_INTERVAL === 0 ? 0 : Math.max(REFRESH_INTERVAL
 
 export const overviewOptions = { ...realtimeOptions, refreshInterval: OVERVIEW_INTERVAL }
 
+/** Shared shape behind every list hook: SWR state plus a `refresh` alias for `mutate`. */
+function useList<T>(key: readonly (string | number)[] | null, fetcher: () => Promise<T[]>, options = realtimeOptions) {
+  const { data, error, isLoading, isValidating, mutate } = useSWR<T[]>(key, fetcher, options)
+  return { data: data || [], isLoading, isValidating, isError: error, mutate, refresh: () => mutate() }
+}
+
 // ── Budgets ─────────────────────────────────────────────────────────────
 
 // ── Time Logs ───────────────────────────────────────────────────────────
 
 export function useTimeLogsForRange(startDate: string, endDate: string) {
-  const { data, error, isLoading } = useSWR<TimeLog[]>(
+  const { data, isLoading, isError } = useList<TimeLog>(
     ["timeLogs", "range", startDate, endDate],
     () => getTimeLogsForRange(startDate, endDate),
-    realtimeOptions,
   )
-  return { timeLogs: data || [], isLoading, isError: error }
+  return { timeLogs: data, isLoading, isError }
 }
 
 export function useAllBudgets(options = realtimeOptions) {
-  const { data, error, isLoading, mutate } = useSWR<Budget[]>(
-    ["budgets", "all"],
-    () => getAllBudgets(),
-    options,
-  )
-  return { budgets: data || [], isLoading, isError: error, mutate, refresh: () => mutate() }
+  const { data, ...rest } = useList<Budget>(["budgets", "all"], () => getAllBudgets(), options)
+  return { budgets: data, ...rest }
 }
 
 // ── Clients ─────────────────────────────────────────────────────────────
 
 export function useClients(options = realtimeOptions) {
-  const { data, error, isLoading, mutate, isValidating } = useSWR<Client[]>(
-    ["clients"],
-    () => getClients(),
-    options,
-  )
-  return { clients: data || [], isLoading, isValidating, isError: error, mutate, refresh: () => mutate() }
+  const { data, ...rest } = useList<Client>(["clients"], () => getClients(), options)
+  return { clients: data, ...rest }
 }
 
 // ── Projects ────────────────────────────────────────────────────────────
 
 export function useProjects(options = realtimeOptions) {
-  const { data, error, isLoading, mutate, isValidating } = useSWR<Project[]>(
-    ["projects"],
-    () => getProjects(),
-    options,
-  )
-  return { projects: data || [], isLoading, isValidating, isError: error, mutate, refresh: () => mutate() }
+  const { data, ...rest } = useList<Project>(["projects"], () => getProjects(), options)
+  return { projects: data, ...rest }
 }
 
 // ── Milestones ──────────────────────────────────────────────────────────
 
 export function useMilestones(projectId: string | undefined) {
-  const { data, error, isLoading, mutate } = useSWR<Milestone[]>(
+  const { data, ...rest } = useList<Milestone>(
     projectId ? ["milestones", projectId] : null,
     () => getMilestones(projectId!),
-    realtimeOptions,
   )
-  return { milestones: data || [], isLoading, isError: error, mutate, refresh: () => mutate() }
+  return { milestones: data, ...rest }
 }
 
 // ── Tasks ───────────────────────────────────────────────────────────────
 
 export function useTasks(projectId?: string, options = realtimeOptions) {
-  const { data, error, isLoading, mutate, isValidating } = useSWR<Task[]>(
+  const { data, ...rest } = useList<Task>(
     ["tasks", projectId || "all"],
     () => projectId ? getTasksByProject(projectId) : getTasks(),
     options,
   )
-  return { tasks: data || [], isLoading, isValidating, isError: error, mutate, refresh: () => mutate() }
+  return { tasks: data, ...rest }
 }
 
 // ── Team Members ────────────────────────────────────────────────────────
@@ -149,100 +141,78 @@ export function useTasks(projectId?: string, options = realtimeOptions) {
 // ── Quotations ──────────────────────────────────────────────────────────
 
 export function useQuotations(options = realtimeOptions) {
-  const { data, error, isLoading, mutate, isValidating } = useSWR<Quotation[]>(
-    ["quotations"],
-    () => getQuotations(),
-    options,
-  )
-  return { quotations: data || [], isLoading, isValidating, isError: error, mutate, refresh: () => mutate() }
+  const { data, ...rest } = useList<Quotation>(["quotations"], () => getQuotations(), options)
+  return { quotations: data, ...rest }
 }
 
 // ── Expenses ────────────────────────────────────────────────────────────
 
 export function useExpenses(projectId?: string, options = realtimeOptions) {
-  const { data, error, isLoading, mutate, isValidating } = useSWR<Expense[]>(
+  const { data, ...rest } = useList<Expense>(
     ["expenses", projectId || "all"],
     () => projectId ? getExpensesByProject(projectId) : getExpenses(),
     options,
   )
-  return { expenses: data || [], isLoading, isValidating, isError: error, mutate, refresh: () => mutate() }
+  return { expenses: data, ...rest }
 }
 
 // ── Invoices ────────────────────────────────────────────────────────────
 
 export function useInvoices(options = realtimeOptions) {
-  const { data, error, isLoading, mutate, isValidating } = useSWR<Invoice[]>(
-    ["invoices"],
-    () => getInvoices(),
-    options,
-  )
-  return { invoices: data || [], isLoading, isValidating, isError: error, mutate, refresh: () => mutate() }
+  const { data, ...rest } = useList<Invoice>(["invoices"], () => getInvoices(), options)
+  return { invoices: data, ...rest }
 }
 
 // ── Activities ──────────────────────────────────────────────────────────
 
 export function useActivities(limit = 50) {
-  const { data, error, isLoading, mutate, isValidating } = useSWR<Activity[]>(
-    ["activities", limit],
-    () => getActivities({ limit }),
-    realtimeOptions,
-  )
-  return { activities: data || [], isLoading, isValidating, isError: error, mutate, refresh: () => mutate() }
+  const { data, ...rest } = useList<Activity>(["activities", limit], () => getActivities({ limit }))
+  return { activities: data, ...rest }
 }
 
 // ── Services ────────────────────────────────────────────────────────────
 
 export function useServices() {
-  const { data, error, isLoading, mutate } = useSWR<Service[]>(
-    ["services"],
-    () => getServices(),
-    realtimeOptions,
-  )
-  return { services: data || [], isLoading, isError: error, mutate, refresh: () => mutate() }
+  const { data, ...rest } = useList<Service>(["services"], () => getServices())
+  return { services: data, ...rest }
 }
 
 // ── Case Studies ────────────────────────────────────────────────────────
 
 export function useCaseStudies() {
-  const { data, error, isLoading, mutate } = useSWR<CaseStudy[]>(
-    ["caseStudies"],
-    () => getCaseStudies(),
-    realtimeOptions,
-  )
-  return { caseStudies: data || [], isLoading, isError: error, mutate, refresh: () => mutate() }
+  const { data, ...rest } = useList<CaseStudy>(["caseStudies"], () => getCaseStudies())
+  return { caseStudies: data, ...rest }
 }
 
 // ── Time Logs ───────────────────────────────────────────────────────────
 
 export function useTimeLogs(taskId?: string) {
-  const { data, error, isLoading, mutate } = useSWR<TimeLog[]>(
+  const { data, ...rest } = useList<TimeLog>(
     taskId ? ["timeLogs", taskId] : null,
     () => getTimeLogs({ taskId }),
-    realtimeOptions,
   )
-  return { timeLogs: data || [], isLoading, isError: error, mutate, refresh: () => mutate() }
+  return { timeLogs: data, ...rest }
 }
 
 // ── Budgets ─────────────────────────────────────────────────────────────
 
 export function useBudgets(projectId: string | undefined) {
-  const { data, error, isLoading, mutate } = useSWR<Budget[]>(
+  const { data, ...rest } = useList<Budget>(
     projectId ? ["budgets", projectId] : null,
     () => getBudgets(projectId!),
-    realtimeOptions,
   )
-  return { budgets: data || [], isLoading, isError: error, mutate, refresh: () => mutate() }
+  return { budgets: data, ...rest }
 }
 
 // ── Workspace staff (for assignees) ─────────────────────────────────────
 
 export function useWorkspaceStaff(options = realtimeOptions) {
-  const { data, error, isLoading, isValidating, mutate } = useSWR<{ userId: string; name: string; email: string; role: string }[]>(
+  const { data, ...rest } = useList<{ userId: string; name: string; email: string; role: string }>(
     ["workspaceStaff"],
     () => getWorkspaceStaff(),
     options,
   )
-  return { staff: data || [], isLoading, isValidating, isError: error, mutate }
+  return { staff: data, ...rest }
 }
 
 // ── Staff dashboard overview (single aggregated server read) ────────────
