@@ -1,5 +1,6 @@
 "use client"
 
+import { formatDate } from "@/lib/ui/dates"
 import { summarizeCollections } from "@/lib/finance/collections"
 import { relationId } from "@/lib/appwrite/activity-project"
 import { PageHeading } from "@/components/ui/page-heading"
@@ -37,17 +38,11 @@ import {
   X, CreditCard,
 } from "lucide-react"
 import { confirmDelete } from "@/lib/ui/confirm"
+import { clientNameFor, invoiceStatusConfig } from "@/lib/ui/status"
 
 // ── Helpers ───────────────────────────────────────────────────────────────
 
-const statusConfig: Record<string, { label: string; variant: "default" | "secondary" | "destructive" | "outline" }> = {
-  draft: { label: "Draft", variant: "secondary" },
-  sent: { label: "Sent", variant: "default" },
-  paid: { label: "Paid", variant: "default" },
-  partially_paid: { label: "Partially Paid", variant: "outline" },
-  overdue: { label: "Overdue", variant: "destructive" },
-  cancelled: { label: "Cancelled", variant: "secondary" },
-}
+const statusConfig = invoiceStatusConfig
 
 const paymentMethods = [
   { value: "bank_transfer", label: "Bank Transfer" },
@@ -57,12 +52,6 @@ const paymentMethods = [
   { value: "card", label: "Card" },
   { value: "other", label: "Other" },
 ]
-
-function getClientName(clientId: string | null, clients: Client[]): string {
-  if (!clientId) return "—"
-  const c = clients.find((cl) => cl.$id === clientId)
-  return c?.name || "Unknown"
-}
 
 function generateInvoiceNumber(): string {
   const date = new Date()
@@ -327,7 +316,7 @@ export function InvoicesPage() {
           reference: paymentForm.reference || undefined,
           notes: paymentForm.notes || undefined,
         })
-        toast({ title: "Payment recorded", description: `₹${paymentForm.amount.toLocaleString()} recorded for ${paymentDialogInvoice.invoiceNumber}` })
+        toast({ title: "Payment recorded", description: `${formatCurrency(paymentForm.amount)} recorded for ${paymentDialogInvoice.invoiceNumber}` })
         setPaymentDialogInvoice(null)
         setPaymentForm({ amount: 0, paymentDate: new Date().toISOString().split("T")[0], paymentMethod: "bank_transfer", reference: "", notes: "" })
         mutate()
@@ -503,7 +492,7 @@ export function InvoicesPage() {
             <CheckCircle2 className="h-4 w-4 text-neutral-500" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold text-neutral-600">{paymentsError ? "Unavailable" : `₹${stats.collected.toLocaleString()}`}</div>
+            <div className="text-2xl font-bold text-neutral-600">{paymentsError ? "Unavailable" : formatCurrency(stats.collected)}</div>
           </CardContent>
         </Card>
         <Card>
@@ -512,7 +501,7 @@ export function InvoicesPage() {
             <Clock className="h-4 w-4 text-neutral-500" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold text-neutral-600">{paymentsError ? "Unavailable" : `₹${stats.outstanding.toLocaleString()}`}</div>
+            <div className="text-2xl font-bold text-neutral-600">{paymentsError ? "Unavailable" : formatCurrency(stats.outstanding)}</div>
           </CardContent>
         </Card>
         <Card>
@@ -521,7 +510,7 @@ export function InvoicesPage() {
             <AlertTriangle className="h-4 w-4 text-neutral-500" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold text-neutral-600">{paymentsError ? "Unavailable" : `₹${stats.overdue.toLocaleString()}`}</div>
+            <div className="text-2xl font-bold text-neutral-600">{paymentsError ? "Unavailable" : formatCurrency(stats.overdue)}</div>
           </CardContent>
         </Card>
       </div>
@@ -579,9 +568,9 @@ export function InvoicesPage() {
                   return (
                     <TableRow key={inv.$id}>
                       <TableCell className="font-medium">{inv.invoiceNumber}</TableCell>
-                      <TableCell>{getClientName(inv.client, clients || [])}</TableCell>
-                      <TableCell>{new Date(inv.issueDate).toLocaleDateString()}</TableCell>
-                      <TableCell>{new Date(inv.dueDate).toLocaleDateString()}</TableCell>
+                      <TableCell>{clientNameFor(clients || [], inv.client)}</TableCell>
+                      <TableCell>{formatDate(inv.issueDate)}</TableCell>
+                      <TableCell>{formatDate(inv.dueDate)}</TableCell>
                       <TableCell className="text-right font-medium">{formatCurrency(inv.total)}</TableCell>
                       <TableCell>
                         <Badge variant={sc.variant}>{sc.label}</Badge>
@@ -646,7 +635,7 @@ export function InvoicesPage() {
               <div className="grid grid-cols-2 gap-3 text-sm">
                 <div>
                   <span className="text-muted-foreground">Client</span>
-                  <p className="font-medium">{getClientName(viewInvoice.client, clients || [])}</p>
+                  <p className="font-medium">{clientNameFor(clients || [], viewInvoice.client)}</p>
                 </div>
                 <div>
                   <span className="text-muted-foreground">Status</span>
@@ -654,11 +643,11 @@ export function InvoicesPage() {
                 </div>
                 <div>
                   <span className="text-muted-foreground">Issue Date</span>
-                  <p className="font-medium">{new Date(viewInvoice.issueDate).toLocaleDateString()}</p>
+                  <p className="font-medium">{formatDate(viewInvoice.issueDate)}</p>
                 </div>
                 <div>
                   <span className="text-muted-foreground">Due Date</span>
-                  <p className="font-medium">{new Date(viewInvoice.dueDate).toLocaleDateString()}</p>
+                  <p className="font-medium">{formatDate(viewInvoice.dueDate)}</p>
                 </div>
               </div>
 
@@ -754,7 +743,7 @@ export function InvoicesPage() {
           <DialogHeader>
             <DialogTitle>Record Payment</DialogTitle>
             <DialogDescription>
-              {paymentDialogInvoice && `Recording payment for ${paymentDialogInvoice.invoiceNumber} — Total: ₹${paymentDialogInvoice.total.toLocaleString()}`}
+              {paymentDialogInvoice && `Recording payment for ${paymentDialogInvoice.invoiceNumber} — Total: ${formatCurrency(paymentDialogInvoice.total)}`}
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4">

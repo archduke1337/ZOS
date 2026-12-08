@@ -1,5 +1,6 @@
 "use client"
 
+import { initials } from "@/lib/ui/names"
 import { PageHeading } from "@/components/ui/page-heading"
 
 import { useTransition, useEffect } from "react"
@@ -116,13 +117,7 @@ export function ProfilePage() {
     })
   }
 
-  const userInitials = user?.name
-    ? user.name
-        .split(" ")
-        .map((n) => n[0])
-        .join("")
-        .toUpperCase()
-    : "U"
+  const userInitials = user?.name ? initials(user.name) : "U"
 
   return (
     <div className="flex flex-col gap-6 p-6">

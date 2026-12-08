@@ -1,5 +1,6 @@
 "use client"
 
+import { formatDate } from "@/lib/ui/dates"
 import { BoardChangeDialog } from "@/components/delivery/board-change-dialog"
 import { relationId } from "@/lib/appwrite/activity-project"
 import { PageHeading } from "@/components/ui/page-heading"
@@ -55,6 +56,7 @@ import {
   Pencil,
 } from "lucide-react"
 import { confirmDelete } from "@/lib/ui/confirm"
+import { clientNameFor } from "@/lib/ui/status"
 
 type ProjectStatus = "draft" | "active" | "on_hold" | "completed" | "cancelled"
 
@@ -139,10 +141,7 @@ export function ProjectsPage() {
   }
 
   const getProjectTasks = (projectId: string) => tasks.filter((t) => t.projectId === projectId)
-  const getClientName = (clientId: string | null) => {
-    if (!clientId) return "No Client"
-    return clients.find((c) => c.$id === clientId)?.name || "Unknown Client"
-  }
+  const getClientName = (clientId: string | null) => clientNameFor(clients, clientId)
   const isOverdue = (date: string | null) => date ? new Date(date) < new Date() : false
 
   const handleAddProject = async (e: React.FormEvent<HTMLFormElement>) => {
@@ -529,7 +528,7 @@ export function ProjectsPage() {
                             <div className="flex items-center gap-2 text-xs text-muted-foreground mb-3">
                               <Calendar className={`h-3 w-3 ${isOverdue(project.expectedEndDate) && project.status !== "completed" ? "text-destructive" : ""}`} />
                               <span className={isOverdue(project.expectedEndDate) && project.status !== "completed" ? "text-destructive" : ""}>
-                                {new Date(project.expectedEndDate).toLocaleDateString()}
+                                {formatDate(project.expectedEndDate)}
                               </span>
                             </div>
                           )}
@@ -568,7 +567,7 @@ export function ProjectsPage() {
 
                           <div className="flex items-center justify-between mt-3 pt-2 border-t border-border/50">
                             <span className="text-[10px] text-muted-foreground">
-                              Updated {new Date(project.$updatedAt).toLocaleDateString()}
+                              Updated {formatDate(project.$updatedAt)}
                             </span>
                           </div>
                         </CardContent>
@@ -610,7 +609,7 @@ export function ProjectsPage() {
                   <div>
                     <span className="text-muted-foreground">Due Date:</span>
                     <p className="font-medium">
-                      {selectedTask.dueDate ? new Date(selectedTask.dueDate).toLocaleDateString() : "No due date"}
+                      {selectedTask.dueDate ? formatDate(selectedTask.dueDate) : "No due date"}
                     </p>
                   </div>
                   {selectedTask.estimatedHours && (
@@ -678,7 +677,7 @@ export function ProjectsPage() {
                       <Label className="text-sm text-muted-foreground">Expected End Date</Label>
                       <p className={`mt-1 font-medium flex items-center gap-1 ${isOverdue(viewingProject.expectedEndDate) && viewingProject.status !== "completed" ? "text-destructive" : ""}`}>
                         <Calendar className="h-4 w-4" />
-                        {new Date(viewingProject.expectedEndDate).toLocaleDateString("en-IN", {
+                        {formatDate(viewingProject.expectedEndDate, "en-IN", {
                           year: "numeric",
                           month: "long",
                           day: "numeric",
@@ -691,11 +690,11 @@ export function ProjectsPage() {
                 <div className="grid grid-cols-2 gap-4 text-sm text-muted-foreground border-t pt-4">
                   <div>
                     <span>Created:</span>
-                    <p className="font-medium text-foreground">{new Date(viewingProject.$createdAt).toLocaleDateString()}</p>
+                    <p className="font-medium text-foreground">{formatDate(viewingProject.$createdAt)}</p>
                   </div>
                   <div>
                     <span>Last Updated:</span>
-                    <p className="font-medium text-foreground">{new Date(viewingProject.$updatedAt).toLocaleDateString()}</p>
+                    <p className="font-medium text-foreground">{formatDate(viewingProject.$updatedAt)}</p>
                   </div>
                 </div>
               </div>

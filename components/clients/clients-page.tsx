@@ -1,5 +1,6 @@
 "use client"
 
+import { initials } from "@/lib/ui/names"
 import { PageHeading } from "@/components/ui/page-heading"
 
 import { useState, useTransition } from "react"
@@ -46,6 +47,7 @@ import {
 import { useToast } from "@/hooks/use-toast"
 import { clientSchema } from "@/lib/validations/client"
 import { confirmDelete } from "@/lib/ui/confirm"
+import { clientStatusClasses } from "@/lib/ui/status"
 
 export function ClientsPage() {
   const { clients, isLoading, mutate } = useClients()
@@ -110,19 +112,6 @@ export function ClientsPage() {
 
   const getClientProjects = (clientId: string) => {
     return projects.filter((p) => p.client === clientId)
-  }
-
-  const getStatusBadge = (status: string) => {
-    switch (status) {
-      case "active":
-        return "bg-neutral-500/10 text-neutral-500 border-neutral-500/20"
-      case "inactive":
-        return "bg-muted text-muted-foreground border-border"
-      case "lead":
-        return "bg-neutral-500/10 text-neutral-500 border-neutral-500/20"
-      default:
-        return "bg-muted text-muted-foreground border-border"
-    }
   }
 
   const handleAddClient = async (e: React.FormEvent<HTMLFormElement>) => {
@@ -446,7 +435,7 @@ export function ClientsPage() {
                         <div className="flex items-center gap-3">
                           <Avatar className="h-9 w-9">
                             <AvatarFallback className="bg-primary/10 text-primary text-sm">
-                              {client.name.split(" ").map((n) => n[0]).join("").slice(0, 2)}
+                              {initials(client.name)}
                             </AvatarFallback>
                           </Avatar>
                           <div>
@@ -463,7 +452,7 @@ export function ClientsPage() {
                         )}
                       </td>
                       <td className="py-4 px-4">
-                        <Badge variant="outline" className={getStatusBadge(client.status)}>
+                        <Badge variant="outline" className={clientStatusClasses(client.status)}>
                           {client.status}
                         </Badge>
                       </td>
@@ -513,7 +502,7 @@ export function ClientsPage() {
                     <div className="flex items-center gap-3">
                       <Avatar className="h-10 w-10">
                         <AvatarFallback className="bg-primary/10 text-primary text-lg">
-                          {client.name.split(" ").map((n) => n[0]).join("").slice(0, 2)}
+                          {initials(client.name)}
                         </AvatarFallback>
                       </Avatar>
                       <div>
@@ -523,7 +512,7 @@ export function ClientsPage() {
                         )}
                       </div>
                     </div>
-                    <Badge variant="outline" className={getStatusBadge(client.status)}>{client.status}</Badge>
+                    <Badge variant="outline" className={clientStatusClasses(client.status)}>{client.status}</Badge>
                   </div>
                   <div className="grid grid-cols-2 gap-2 text-sm">
                     <div className="flex items-center gap-2 text-muted-foreground">
@@ -555,7 +544,7 @@ export function ClientsPage() {
                 <div className="flex items-center gap-4">
                   <Avatar className="h-14 w-14">
                     <AvatarFallback className="bg-primary/10 text-primary text-lg">
-                      {selectedClient.name.split(" ").map((n) => n[0]).join("").slice(0, 2)}
+                      {initials(selectedClient.name)}
                     </AvatarFallback>
                   </Avatar>
                   <div>
@@ -567,7 +556,7 @@ export function ClientsPage() {
                           {selectedClient.industry}
                         </>
                       )}
-                      <Badge variant="outline" className={getStatusBadge(selectedClient.status)}>
+                      <Badge variant="outline" className={clientStatusClasses(selectedClient.status)}>
                         {selectedClient.status}
                       </Badge>
                     </DialogDescription>

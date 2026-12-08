@@ -1,4 +1,6 @@
 "use client"
+import { initials } from "@/lib/ui/names"
+import { formatDate } from "@/lib/ui/dates"
 import { useTransition } from "react"
 import { Button } from "@/components/ui/button"
 import {
@@ -59,13 +61,7 @@ export function Header({ workspaceName }: { workspaceName: string }) {
     })
   }
 
-  const userInitials = user?.name
-    ? user.name
-        .split(" ")
-        .map((n) => n[0])
-        .join("")
-        .toUpperCase()
-    : "U"
+  const userInitials = user?.name ? initials(user.name) : "U"
 
   return (
     <header
@@ -122,7 +118,7 @@ export function Header({ workspaceName }: { workspaceName: string }) {
                     <p className="text-sm font-medium">{activity.action}: {activity.target}</p>
                   </div>
                   <p className="text-xs text-muted-foreground">
-                    by {activity.userName} • {new Date(activity.$createdAt).toLocaleDateString()}
+                    by {activity.userName} • {formatDate(activity.$createdAt)}
                   </p>
                   {activity.details && <p className="text-xs text-muted-foreground">{activity.details}</p>}
                 </DropdownMenuItem>

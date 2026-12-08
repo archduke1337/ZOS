@@ -1,5 +1,6 @@
 "use client"
 
+import { formatDate } from "@/lib/ui/dates"
 import { PageHeading } from "@/components/ui/page-heading"
 
 import { usePortalQuotations } from "@/hooks/use-data"
@@ -13,14 +14,11 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Input } from "@/components/ui/input"
 import { useState, useTransition } from "react"
+import { quotationStatusConfig, type StatusVariant } from "@/lib/ui/status"
 
-const statusVariant: Record<string, "default" | "secondary" | "destructive" | "outline"> = {
-  accepted: "default",
-  sent: "secondary",
-  draft: "outline",
-  rejected: "destructive",
-  expired: "destructive",
-}
+const statusVariant: Record<string, StatusVariant> = Object.fromEntries(
+  Object.entries(quotationStatusConfig).map(([status, meta]) => [status, meta.variant]),
+)
 
 export function PortalQuotes() {
   const { quotations, isLoading, mutate } = usePortalQuotations()
@@ -93,7 +91,7 @@ export function PortalQuotes() {
                   <TableRow key={q.$id}>
                     <TableCell className="font-medium">{q.quotationNumber}</TableCell>
                     <TableCell>
-                      {q.validUntil ? new Date(q.validUntil).toLocaleDateString() : "—"}
+                      {q.validUntil ? formatDate(q.validUntil) : "—"}
                     </TableCell>
                     <TableCell className="text-right">{fmt(q.total)}</TableCell>
                     <TableCell>

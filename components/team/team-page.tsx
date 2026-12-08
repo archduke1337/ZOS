@@ -1,5 +1,6 @@
 "use client"
 
+import { initials } from "@/lib/ui/names"
 import { BoardChangeDialog } from "@/components/delivery/board-change-dialog"
 import { PageHeading } from "@/components/ui/page-heading"
 
@@ -132,14 +133,7 @@ export function TeamPage() {
 
   const getMemberDisplayName = (member: { userName?: string; userEmail?: string }) => member.userName || member.userEmail || "Unknown"
 
-  const getMemberInitials = (member: { userName?: string; userEmail?: string }) => {
-    const name = getMemberDisplayName(member)
-    return name
-      .split(" ")
-      .map((n) => n[0])
-      .join("")
-      .toUpperCase()
-  }
+  const getMemberInitials = (member: { userName?: string; userEmail?: string }) => initials(getMemberDisplayName(member))
 
   const roleLabel = (role: string) => {
     if (!role) return "Member"

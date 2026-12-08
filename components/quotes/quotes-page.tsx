@@ -1,6 +1,6 @@
 "use client"
 
-import { relationId } from "@/lib/appwrite/activity-project"
+import { formatDate } from "@/lib/ui/dates"
 import { formatCurrency } from "@/lib/finance/money"
 import { PageHeading } from "@/components/ui/page-heading"
 
@@ -44,6 +44,7 @@ import {
   Eye,
 } from "lucide-react"
 import { confirmDelete } from "@/lib/ui/confirm"
+import { clientNameFor } from "@/lib/ui/status"
 
 type QuotationStatusType = "draft" | "sent" | "accepted" | "rejected" | "expired"
 
@@ -129,10 +130,7 @@ export function QuotesPage() {
     return Math.ceil((new Date(validUntilDate).getTime() - new Date().getTime()) / (1000 * 60 * 60 * 24))
   }
 
-  const getClientName = (clientId: string | null) => {
-    if (!clientId) return "No Client"
-    return clients.find((c) => c.$id === relationId(clientId))?.name || "Unknown Client"
-  }
+  const getClientName = (clientId: string | null) => clientNameFor(clients, clientId)
 
   const getProjectName = (projectId: string | null) => {
     if (!projectId) return null
@@ -559,7 +557,7 @@ export function QuotesPage() {
                             <div className="flex items-center gap-3 text-xs text-muted-foreground">
                               <div className="flex items-center gap-1">
                                 <Calendar className="h-3 w-3" />
-                                <span>{new Date(quotation.$createdAt).toLocaleDateString()}</span>
+                                <span>{formatDate(quotation.$createdAt)}</span>
                               </div>
                             </div>
                           </CardContent>
@@ -669,7 +667,7 @@ export function QuotesPage() {
                     <Label className="text-sm text-muted-foreground">Valid Until</Label>
                     <p className="mt-1 font-medium flex items-center gap-2">
                       <Calendar className="h-4 w-4" />
-                      {new Date(viewingQuotation.validUntil).toLocaleDateString("en-IN", {
+                      {formatDate(viewingQuotation.validUntil, "en-IN", {
                         year: "numeric",
                         month: "long",
                         day: "numeric",
@@ -705,11 +703,11 @@ export function QuotesPage() {
                 <div className="grid grid-cols-2 gap-4 text-sm text-muted-foreground border-t pt-4">
                   <div>
                     <span>Created:</span>
-                    <p className="font-medium text-foreground">{new Date(viewingQuotation.$createdAt).toLocaleDateString()}</p>
+                    <p className="font-medium text-foreground">{formatDate(viewingQuotation.$createdAt)}</p>
                   </div>
                   <div>
                     <span>Last Updated:</span>
-                    <p className="font-medium text-foreground">{new Date(viewingQuotation.$updatedAt).toLocaleDateString()}</p>
+                    <p className="font-medium text-foreground">{formatDate(viewingQuotation.$updatedAt)}</p>
                   </div>
                 </div>
               </div>

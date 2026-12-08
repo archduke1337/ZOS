@@ -1,5 +1,9 @@
 "use client"
 
+import { initials } from "@/lib/ui/names"
+import { formatDate } from "@/lib/ui/dates"
+import { formatCompactCurrency } from "@/lib/finance/money"
+import { projectStatusClasses } from "@/lib/ui/status"
 import { PageHeading } from "@/components/ui/page-heading"
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -47,13 +51,6 @@ export function DashboardOverview() {
     refresh()
   }
 
-  const formatCurrency = (amount: number) => {
-    if (amount >= 10000000) return `₹${(amount / 10000000).toFixed(1)}Cr`
-    if (amount >= 100000) return `₹${(amount / 100000).toFixed(1)}L`
-    if (amount >= 1000) return `₹${(amount / 1000).toFixed(1)}K`
-    return `₹${amount}`
-  }
-
   const stats = overview?.stats
   const paymentsError = overview ? !overview.paymentsAvailable : false
   const billingTrend = overview?.billingTrend ?? []
@@ -68,21 +65,6 @@ export function DashboardOverview() {
     { name: "In Review", value: overview.taskCounts.in_review, fill: "#bbbbbb" },
     { name: "Done", value: overview.taskCounts.done, fill: "#444444" },
   ].filter(item => item.value > 0) : []
-
-  const getStatusColor = (status: string) => {
-    switch (status) {
-      case "completed":
-        return "bg-neutral-500/10 text-neutral-500 border-neutral-500/20"
-      case "active":
-        return "bg-primary/10 text-primary border-primary/20"
-      case "on_hold":
-        return "bg-neutral-500/10 text-neutral-500 border-neutral-500/20"
-      case "cancelled":
-        return "bg-neutral-500/10 text-neutral-500 border-neutral-500/20"
-      default:
-        return "bg-muted text-muted-foreground border-border"
-    }
-  }
 
   const getPriorityColor = (priority: string) => {
     switch (priority) {
@@ -205,10 +187,10 @@ export function DashboardOverview() {
             <DollarSign className="h-4 w-4 text-neutral-500" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold text-foreground">{paymentsError ? "Unavailable" : formatCurrency(stats.totalRevenue)}</div>
+            <div className="text-2xl font-bold text-foreground">{paymentsError ? "Unavailable" : formatCompactCurrency(stats.totalRevenue)}</div>
             <div className="flex items-center gap-1 text-xs mt-1">
               <ArrowUpRight className="h-3 w-3 text-neutral-500" />
-              <span className="text-neutral-500">{paymentsError ? "—" : formatCurrency(stats.pendingRevenue)}</span>
+              <span className="text-neutral-500">{paymentsError ? "—" : formatCompactCurrency(stats.pendingRevenue)}</span>
               <span className="text-muted-foreground">pending</span>
             </div>
           </CardContent>
@@ -223,7 +205,7 @@ export function DashboardOverview() {
           </CardHeader>
           <CardContent>
             <div className={`text-2xl font-bold ${stats.netProfit >= 0 ? "text-neutral-500" : "text-neutral-500"}`}>
-              {paymentsError ? "Unavailable" : formatCurrency(stats.netProfit)}
+              {paymentsError ? "Unavailable" : formatCompactCurrency(stats.netProfit)}
             </div>
             <div className="flex items-center gap-2 mt-1">
               <Progress
@@ -292,8 +274,8 @@ export function DashboardOverview() {
                 </div>
               </div>
               <div className="text-right">
-                <p className="text-xs text-muted-foreground">{formatCurrency(stats.totalSpent)}</p>
-                <p className="text-xs text-muted-foreground">of {formatCurrency(stats.totalBudget)} invoiced</p>
+                <p className="text-xs text-muted-foreground">{formatCompactCurrency(stats.totalSpent)}</p>
+                <p className="text-xs text-muted-foreground">of {formatCompactCurrency(stats.totalBudget)} invoiced</p>
               </div>
             </div>
             <Progress value={Math.min(stats.budgetUtilization, 100)} className="h-1.5 mt-3" />
@@ -380,7 +362,7 @@ export function DashboardOverview() {
                     border: "1px solid var(--border)",
                     borderRadius: "8px",
                   }}
-                  formatter={(value: number) => [formatCurrency(value), ""]}
+                  formatter={(value: number) => [formatCompactCurrency(value), ""]}
                 />
                 <Area
                   type="monotone"
@@ -486,14 +468,14 @@ export function DashboardOverview() {
                           </Badge>
                         </td>
                         <td className="py-3 px-2">
-                          <Badge variant="outline" className={getStatusColor(project.status)}>
+                          <Badge variant="outline" className={projectStatusClasses(project.status)}>
                             {project.status.replace("_", " ")}
                           </Badge>
                         </td>
                         <td className="py-3 px-2 text-right">
                           <div className="text-sm font-medium">
                             {project.budgetTotal !== null
-                              ? formatCurrency(project.budgetTotal)
+                              ? formatCompactCurrency(project.budgetTotal)
                               : "—"}
                           </div>
                         </td>
@@ -519,12 +501,12 @@ export function DashboardOverview() {
                         <div className="font-medium text-foreground">{project.name}</div>
                         <div className="text-xs text-muted-foreground">{project.clientName}</div>
                       </div>
-                      <Badge variant="outline" className={getStatusColor(project.status)}>
+                      <Badge variant="outline" className={projectStatusClasses(project.status)}>
                         {project.status.replace("_", " ")}
                       </Badge>
                     </div>
                     <div className="flex items-center justify-between text-xs text-muted-foreground">
-                      <span>{project.startDate ? new Date(project.startDate).toLocaleDateString() : "-"}</span>
+                      <span>{project.startDate ? formatDate(project.startDate) : "-"}</span>
                       <span className={getPriorityColor(project.priority)}>{project.priority} priority</span>
                     </div>
                   </div>
@@ -593,10 +575,7 @@ export function DashboardOverview() {
                     <div key={member.userId} className="flex items-center gap-3">
                       <Avatar className="h-9 w-9">
                         <AvatarFallback className="bg-primary/10 text-primary text-xs">
-                          {displayName
-                            .split(" ")
-                            .map((n) => n[0])
-                            .join("")}
+                          {initials(displayName)}
                         </AvatarFallback>
                       </Avatar>
                       <div className="flex-1 min-w-0">

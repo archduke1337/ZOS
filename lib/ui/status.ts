@@ -53,8 +53,9 @@ const MUTED_BADGE_CLASSES = "bg-muted text-muted-foreground border-border"
 
 export function projectStatusClasses(status: string): string {
   switch (status) {
-    case "completed":
     case "active":
+      return "bg-primary/10 text-primary border-primary/20"
+    case "completed":
     case "on_hold":
     case "cancelled":
       return NEUTRAL_BADGE_CLASSES

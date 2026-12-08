@@ -1,5 +1,6 @@
 "use client"
 
+import { formatDate } from "@/lib/ui/dates"
 import { PageHeading } from "@/components/ui/page-heading"
 
 import { useState, useTransition, useMemo } from "react"
@@ -22,12 +23,9 @@ import type { Milestone } from "@/lib/appwrite/types"
 import { useToast } from "@/hooks/use-toast"
 import { Plus, Flag, Trash2, MoreHorizontal, Pencil, CheckCircle2, Clock, AlertCircle } from "lucide-react"
 import { confirmDelete } from "@/lib/ui/confirm"
+import { milestoneStatusConfig } from "@/lib/ui/status"
 
-const statusConfig: Record<string, { label: string; variant: "default" | "secondary" | "destructive" | "outline" }> = {
-  pending: { label: "Pending", variant: "outline" },
-  in_progress: { label: "In Progress", variant: "default" },
-  completed: { label: "Completed", variant: "secondary" },
-}
+const statusConfig = milestoneStatusConfig
 
 interface MilestoneForm {
   name: string
@@ -217,7 +215,7 @@ export function MilestonesPage() {
                     <TableCell className="font-mono text-muted-foreground">{m.sortOrder}</TableCell>
                     <TableCell className="font-medium">{m.name}</TableCell>
                     <TableCell><Badge variant={cfg.variant}>{cfg.label}</Badge></TableCell>
-                    <TableCell>{m.dueDate ? new Date(m.dueDate).toLocaleDateString() : "—"}</TableCell>
+                    <TableCell>{m.dueDate ? formatDate(m.dueDate) : "—"}</TableCell>
                     <TableCell className="max-w-[200px] truncate text-muted-foreground">{m.description || "—"}</TableCell>
                     <TableCell>
                       <DropdownMenu>

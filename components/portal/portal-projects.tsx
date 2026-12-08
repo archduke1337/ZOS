@@ -1,5 +1,6 @@
 "use client"
 
+import { formatDate } from "@/lib/ui/dates"
 import { PageHeading } from "@/components/ui/page-heading"
 
 import { usePortalProjects } from "@/hooks/use-data"
@@ -66,7 +67,7 @@ export function PortalProjects() {
                   <div className="flex justify-between pt-1">
                     <span>Priority: {p.priority}</span>
                     {p.expectedEndDate && (
-                      <span>Due: {new Date(p.expectedEndDate).toLocaleDateString()}</span>
+                      <span>Due: {formatDate(p.expectedEndDate)}</span>
                     )}
                   </div>
                 </CardContent>

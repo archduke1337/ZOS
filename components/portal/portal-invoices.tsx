@@ -1,5 +1,6 @@
 "use client"
 
+import { formatDate } from "@/lib/ui/dates"
 import { PageHeading } from "@/components/ui/page-heading"
 
 import { usePortalInvoices, usePaymentProviders } from "@/hooks/use-data"
@@ -14,16 +15,12 @@ import { useState, useTransition } from "react"
 import { createPortalPaymentLink, getPortalInvoiceDetail } from "@/lib/appwrite/data-actions"
 import { formatCurrency } from "@/lib/finance/money"
 import { Button } from "@/components/ui/button"
+import { invoiceStatusConfig, type StatusVariant } from "@/lib/ui/status"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
 
-const statusVariant: Record<string, "default" | "secondary" | "destructive" | "outline"> = {
-  paid: "default",
-  sent: "secondary",
-  draft: "outline",
-  overdue: "destructive",
-  partially_paid: "secondary",
-  cancelled: "destructive",
-}
+const statusVariant: Record<string, StatusVariant> = Object.fromEntries(
+  Object.entries(invoiceStatusConfig).map(([status, meta]) => [status, meta.variant]),
+)
 
 export function PortalInvoices() {
   const { invoices, isLoading } = usePortalInvoices()
@@ -89,8 +86,8 @@ export function PortalInvoices() {
                 {filtered.map((inv) => (
                   <TableRow key={inv.$id}>
                     <TableCell className="font-medium">{inv.invoiceNumber}</TableCell>
-                    <TableCell>{new Date(inv.issueDate).toLocaleDateString()}</TableCell>
-                    <TableCell>{new Date(inv.dueDate).toLocaleDateString()}</TableCell>
+                    <TableCell>{formatDate(inv.issueDate)}</TableCell>
+                    <TableCell>{formatDate(inv.dueDate)}</TableCell>
                     <TableCell className="text-right">{fmt(inv.total)}</TableCell>
                     <TableCell>
                       <Badge variant={statusVariant[inv.status] ?? "secondary"}>
@@ -115,7 +112,7 @@ export function PortalInvoices() {
           <DialogHeader>
             <DialogTitle>{detail?.invoice.invoiceNumber ?? "Invoice"}</DialogTitle>
             <DialogDescription>
-              {detail ? `Issued ${new Date(detail.invoice.issueDate).toLocaleDateString()} · due ${new Date(detail.invoice.dueDate).toLocaleDateString()}` : ""}
+              {detail ? `Issued ${formatDate(detail.invoice.issueDate)} · due ${formatDate(detail.invoice.dueDate)}` : ""}
             </DialogDescription>
           </DialogHeader>
           {detail && (

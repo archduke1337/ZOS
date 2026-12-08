@@ -1,5 +1,7 @@
 "use client"
 
+import { initials } from "@/lib/ui/names"
+import { formatDate, formatDateTime } from "@/lib/ui/dates"
 import { BoardChangeDialog } from "@/components/delivery/board-change-dialog"
 import { PageHeading } from "@/components/ui/page-heading"
 
@@ -681,10 +683,7 @@ export function TasksPage() {
                           <div className="flex items-center gap-2 text-xs">
                             <Avatar className="h-5 w-5">
                               <AvatarFallback className="text-[10px] bg-primary/10 text-primary">
-                                {(getAssigneeName(task.assigneeId) || "?")
-                                  .split(" ")
-                                  .map((n) => n[0])
-                                  .join("")}
+                                {initials(getAssigneeName(task.assigneeId))}
                               </AvatarFallback>
                             </Avatar>
                             <span className="text-muted-foreground truncate">{getAssigneeName(task.assigneeId)}</span>
@@ -700,7 +699,7 @@ export function TasksPage() {
                             }`}
                           >
                             <Calendar className="h-3 w-3" />
-                            <span>{new Date(task.dueDate).toLocaleDateString()}</span>
+                            <span>{formatDate(task.dueDate)}</span>
                             {isOverdue(task.dueDate) && task.status !== "done" && task.status !== "cancelled" && (
                               <AlertCircle className="h-3 w-3" />
                             )}
@@ -774,10 +773,7 @@ export function TasksPage() {
                   <div className="flex items-center gap-2 mt-1">
                     <Avatar className="h-6 w-6">
                       <AvatarFallback className="text-xs bg-primary/10 text-primary">
-                        {(getAssigneeName(viewingTask.assigneeId) || "?")
-                          .split(" ")
-                          .map((n) => n[0])
-                          .join("")}
+                        {initials(getAssigneeName(viewingTask.assigneeId))}
                       </AvatarFallback>
                     </Avatar>
                     <span className="font-medium">{getAssigneeName(viewingTask.assigneeId)}</span>
@@ -794,7 +790,7 @@ export function TasksPage() {
                         }`}
                       >
                         <Calendar className="h-4 w-4" />
-                        {new Date(viewingTask.dueDate).toLocaleDateString("en-IN", {
+                        {formatDate(viewingTask.dueDate, "en-IN", {
                           year: "numeric",
                           month: "long",
                           day: "numeric",
@@ -871,7 +867,7 @@ export function TasksPage() {
                         <li key={comment.$id} className="flex items-start gap-2 py-2">
                           <div className="min-w-0 flex-1">
                             <p className="text-xs text-muted-foreground">
-                              {comment.userName || "Someone"} · {new Date(comment.$createdAt).toLocaleString()}
+                              {comment.userName || "Someone"} · {formatDateTime(comment.$createdAt)}
                             </p>
                             <p className="mt-0.5 whitespace-pre-wrap break-words text-sm">{comment.content}</p>
                           </div>
@@ -906,11 +902,11 @@ export function TasksPage() {
                 <div className="grid grid-cols-2 gap-4 text-sm text-muted-foreground border-t pt-4">
                   <div>
                     <span>Created:</span>
-                    <p className="font-medium text-foreground">{new Date(viewingTask.$createdAt).toLocaleDateString()}</p>
+                    <p className="font-medium text-foreground">{formatDate(viewingTask.$createdAt)}</p>
                   </div>
                   <div>
                     <span>Last Updated:</span>
-                    <p className="font-medium text-foreground">{new Date(viewingTask.$updatedAt).toLocaleDateString()}</p>
+                    <p className="font-medium text-foreground">{formatDate(viewingTask.$updatedAt)}</p>
                   </div>
                 </div>
               </div>

@@ -1,7 +1,7 @@
 "use client"
 
 import { collectionChange } from "@/lib/finance/collections"
-import { formatCurrency } from "@/lib/finance/money"
+import { formatCurrency, formatCompactCurrency } from "@/lib/finance/money"
 import { relationId } from "@/lib/appwrite/activity-project"
 import { PageHeading } from "@/components/ui/page-heading"
 
@@ -56,13 +56,6 @@ export function ReportsPage() {
   }, [projects, invoices, expenses, quotes, tasks])
 
   const handleRefresh = () => { refreshProjects(); refreshExpenses(); refreshInvoices(); refreshPayments() }
-
-  const formatCompactCurrency = (amount: number) => {
-    if (amount >= 10000000) return `₹${(amount / 10000000).toFixed(1)}Cr`
-    if (amount >= 100000) return `₹${(amount / 100000).toFixed(1)}L`
-    if (amount >= 1000) return `₹${(amount / 1000).toFixed(1)}K`
-    return `₹${amount}`
-  }
 
   const period = useMemo(() => {
     if (dateRange === "all") return null

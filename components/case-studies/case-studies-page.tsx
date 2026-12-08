@@ -1,5 +1,6 @@
 "use client"
 
+import { formatDate } from "@/lib/ui/dates"
 import { PageHeading } from "@/components/ui/page-heading"
 
 import { useState, useTransition, useMemo } from "react"
@@ -22,11 +23,9 @@ import { isSafeHttpUrl } from "@/lib/validations/url"
 import { useToast } from "@/hooks/use-toast"
 import { Plus, BookOpen, Trash2, MoreHorizontal, Pencil, ExternalLink, Globe, Eye } from "lucide-react"
 import { confirmDelete } from "@/lib/ui/confirm"
+import { caseStudyStatusConfig } from "@/lib/ui/status"
 
-const statusConfig: Record<string, { label: string; variant: "default" | "secondary" | "outline" }> = {
-  draft: { label: "Draft", variant: "outline" },
-  published: { label: "Published", variant: "default" },
-}
+const statusConfig = caseStudyStatusConfig
 
 interface CaseStudyForm {
   title: string
@@ -217,7 +216,7 @@ export function CaseStudiesPage() {
                   <p className="text-sm text-muted-foreground line-clamp-3">{cs.description || "No description"}</p>
                   <div className="text-xs text-muted-foreground">
                     Project: {getProjectName(cs.projectId)}
-                    {cs.status === "published" && cs.publishedAt && ` · Published ${new Date(cs.publishedAt).toLocaleDateString()}`}
+                    {cs.status === "published" && cs.publishedAt && ` · Published ${formatDate(cs.publishedAt)}`}
                   </div>
                   <div className="flex items-center gap-2 pt-2">
                     {cs.liveUrl && isSafeHttpUrl(cs.liveUrl) && (
@@ -258,8 +257,8 @@ export function CaseStudiesPage() {
             <div className="text-sm text-muted-foreground">
               <p>Project: {getProjectName(viewingStudy?.projectId || null)}</p>
               {viewingStudy?.liveUrl && isSafeHttpUrl(viewingStudy.liveUrl) && <p>URL: <a href={viewingStudy.liveUrl} target="_blank" rel="noopener noreferrer" className="text-primary underline">{viewingStudy.liveUrl}</a></p>}
-              {viewingStudy?.status === "published" && viewingStudy.publishedAt && <p>Published: {new Date(viewingStudy.publishedAt).toLocaleDateString()}</p>}
-              <p>Created: {viewingStudy?.$createdAt ? new Date(viewingStudy.$createdAt).toLocaleDateString() : "—"}</p>
+              {viewingStudy?.status === "published" && viewingStudy.publishedAt && <p>Published: {formatDate(viewingStudy.publishedAt)}</p>}
+              <p>Created: {viewingStudy?.$createdAt ? formatDate(viewingStudy.$createdAt) : "—"}</p>
             </div>
           </div>
         </DialogContent>

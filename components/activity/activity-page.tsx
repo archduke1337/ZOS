@@ -1,5 +1,7 @@
 "use client"
 
+import { initials } from "@/lib/ui/names"
+import { formatDate } from "@/lib/ui/dates"
 import { PageHeading } from "@/components/ui/page-heading"
 
 import type React from "react"
@@ -96,7 +98,7 @@ export function ActivityPage() {
     if (diff < 3600) return `${Math.floor(diff / 60)}min ago`
     if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`
     if (diff < 172800) return "Yesterday"
-    return date.toLocaleDateString()
+    return formatDate(date)
   }
 
   const groupActivitiesByDate = (activityList: typeof activities) => {
@@ -114,7 +116,7 @@ export function ActivityPage() {
       } else if (date.toDateString() === yesterday.toDateString()) {
         key = "Yesterday"
       } else {
-        key = date.toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" })
+        key = formatDate(date, "en-US", { weekday: "long", month: "short", day: "numeric" })
       }
 
       if (!groups[key]) {
@@ -301,10 +303,7 @@ export function ActivityPage() {
                               <div className="flex items-center gap-2 flex-wrap">
                                 <Avatar className="h-7 w-7">
                                   <AvatarFallback className="bg-primary/10 text-primary text-xs">
-                                    {activity.userName
-                                      .split(" ")
-                                      .map((n) => n[0])
-                                      .join("")}
+                                    {initials(activity.userName)}
                                   </AvatarFallback>
                                 </Avatar>
                                 <span className="font-medium text-foreground">{activity.userName}</span>

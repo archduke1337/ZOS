@@ -1,5 +1,6 @@
 "use client"
 
+import { formatDate } from "@/lib/ui/dates"
 import { relationId } from "@/lib/appwrite/activity-project"
 import { formatCurrency } from "@/lib/finance/money"
 import { PageHeading } from "@/components/ui/page-heading"
@@ -29,12 +30,7 @@ import {
   Plus, Trash2, MoreHorizontal, Pencil, ChevronRight, Calendar, CheckCircle2, Clock,
 } from "lucide-react"
 import { confirmDelete } from "@/lib/ui/confirm"
-
-const installmentStatusConfig: Record<string, { label: string; variant: "default" | "secondary" | "destructive" | "outline" }> = {
-  pending: { label: "Pending", variant: "outline" },
-  paid: { label: "Paid", variant: "secondary" },
-  overdue: { label: "Overdue", variant: "destructive" },
-}
+import { installmentStatusConfig } from "@/lib/ui/status"
 
 interface BudgetForm {
   projectId: string
@@ -372,8 +368,8 @@ export function BudgetsPage() {
                                 <p className="font-medium">{formatCurrency(inst.amount, selectedBudget.currency)}</p>
                                 <div className="flex items-center gap-2 text-xs text-muted-foreground">
                                   <Calendar className="h-3 w-3" />
-                                  Due: {new Date(inst.dueDate).toLocaleDateString()}
-                                  {inst.paidDate && ` · Paid: ${new Date(inst.paidDate).toLocaleDateString()}`}
+                                  Due: {formatDate(inst.dueDate)}
+                                  {inst.paidDate && ` · Paid: ${formatDate(inst.paidDate)}`}
                                 </div>
                               </div>
                             </div>

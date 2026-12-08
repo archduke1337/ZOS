@@ -1,5 +1,6 @@
 "use client"
 
+import { formatDate } from "@/lib/ui/dates"
 import { PageHeading } from "@/components/ui/page-heading"
 
 import { useState, useTransition, useMemo } from "react"
@@ -132,7 +133,7 @@ export function ExpensesPage() {
           description: form.description || undefined,
           expenseDate: form.expenseDate || undefined,
         })
-        toast({ title: "Expense added", description: `₹${Number(form.amount).toLocaleString()} expense recorded` })
+        toast({ title: "Expense added", description: `${formatCurrency(Number(form.amount))} expense recorded` })
         setAddExpenseOpen(false)
         setForm({ ...emptyForm })
         mutate()
@@ -377,7 +378,7 @@ export function ExpensesPage() {
                     </TableCell>
                     <TableCell className="text-right font-semibold">{formatCurrency(expense.amount)}</TableCell>
                     <TableCell className="text-muted-foreground">
-                      {new Date(expense.expenseDate || expense.$createdAt).toLocaleDateString()}
+                      {formatDate(expense.expenseDate || expense.$createdAt)}
                     </TableCell>
                     <TableCell>
                       <DropdownMenu>
@@ -436,7 +437,7 @@ export function ExpensesPage() {
                     <span className="text-muted-foreground">Date</span>
                     <p className="font-medium flex items-center gap-1 mt-1">
                       <Calendar className="h-4 w-4" />
-                      {new Date(viewingExpense.expenseDate || viewingExpense.$createdAt).toLocaleDateString("en-IN", {
+                      {formatDate(viewingExpense.expenseDate || viewingExpense.$createdAt, "en-IN", {
                         weekday: "short",
                         year: "numeric",
                         month: "short",

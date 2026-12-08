@@ -1,5 +1,6 @@
 "use client"
 
+import { formatDate } from "@/lib/ui/dates"
 import { PageHeading } from "@/components/ui/page-heading"
 
 import { useState, useTransition, useMemo } from "react"
@@ -202,7 +203,7 @@ export function DocumentsPage() {
                     </TableCell>
                     <TableCell><Badge variant="secondary">{doc.mimeType?.split("/")[1] || "unknown"}</Badge></TableCell>
                     <TableCell>{formatFileSize(doc.size)}</TableCell>
-                    <TableCell className="text-muted-foreground">{new Date(doc.$createdAt).toLocaleDateString()}</TableCell>
+                    <TableCell className="text-muted-foreground">{formatDate(doc.$createdAt)}</TableCell>
                     <TableCell>
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" aria-label={`Actions for ${doc.name}`}><MoreHorizontal className="h-4 w-4" /></Button></DropdownMenuTrigger>
