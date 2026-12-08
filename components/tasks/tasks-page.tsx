@@ -4,6 +4,7 @@ import { actionErrorMessage } from "@/lib/ui/action-error"
 import { initials } from "@/lib/ui/names"
 import { formatDate, formatDateTime } from "@/lib/dates"
 import { BoardChangeDialog } from "@/components/delivery/board-change-dialog"
+import { TaskFormFields } from "@/components/tasks/task-form-fields"
 import { PageHeading } from "@/components/ui/page-heading"
 
 import React from "react"
@@ -12,7 +13,6 @@ import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
-import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Label } from "@/components/ui/label"
 import {
@@ -414,117 +414,8 @@ export function TasksPage() {
               <DialogDescription>Add a new task and assign it to a team member</DialogDescription>
             </DialogHeader>
             <div className="space-y-4">
-              <div className="space-y-2">
-                <Label htmlFor="project">Project *</Label>
-                <Select value={formData.projectId} onValueChange={(v) => setFormData({ ...formData, projectId: v })}>
-                  <SelectTrigger id="project">
-                    <SelectValue placeholder="Select a project" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {projects.map((p) => (
-                      <SelectItem key={p.$id} value={p.$id}>
-                        {p.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="name">Task Name *</Label>
-                <Input
-                  id="name"
-                  placeholder="e.g., Design homepage mockup"
-                  value={formData.name}
-                  onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                />
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="description">Description</Label>
-                <textarea
-                  id="description"
-                  placeholder="Task description"
-                  className="w-full px-3 py-2 border rounded-md text-sm resize-none bg-transparent"
-                  rows={2}
-                  value={formData.description}
-                  onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                />
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="assignee">Assign To</Label>
-                <Select
-                  value={formData.assigneeId || "unassigned"}
-                  onValueChange={(v) => setFormData({ ...formData, assigneeId: v === "unassigned" ? "" : v })}
-                >
-                  <SelectTrigger id="assignee">
-                    <SelectValue placeholder="Select team member" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="unassigned">Unassigned</SelectItem>
-                    {staff.map((m) => (
-                      <SelectItem key={m.userId} value={m.userId}>
-                        {m.name} ({m.role})
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <Label htmlFor="priority">Priority</Label>
-                  <Select value={formData.priority} onValueChange={(v) => setFormData({ ...formData, priority: v })}>
-                    <SelectTrigger id="priority">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="low">Low</SelectItem>
-                      <SelectItem value="medium">Medium</SelectItem>
-                      <SelectItem value="high">High</SelectItem>
-                      <SelectItem value="urgent">Urgent</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                <div className="space-y-2">
-                  <Label htmlFor="estimatedHours">Estimated Hours</Label>
-                  <Input
-                    id="estimatedHours"
-                    type="number"
-                    step="0.5"
-                    min="0"
-                    placeholder="0"
-                    value={formData.estimatedHours}
-                    onChange={(e) => setFormData({ ...formData, estimatedHours: e.target.value })}
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <Label htmlFor="startDate">Start Date</Label>
-                  <Input
-                    id="startDate"
-                    type="date"
-                    value={formData.startDate}
-                    onChange={(e) => setFormData({ ...formData, startDate: e.target.value })}
-                  />
-                </div>
-
-                <div className="space-y-2">
-                  <Label htmlFor="dueDate">Due Date</Label>
-                  <Input
-                    id="dueDate"
-                    type="date"
-                    value={formData.dueDate}
-                    onChange={(e) => setFormData({ ...formData, dueDate: e.target.value })}
-                  />
-                </div>
-              </div>
-
-              <div className="flex gap-2 pt-4">
+              <TaskFormFields idPrefix="" values={formData} onChange={(patch) => setFormData({ ...formData, ...patch })} projects={projects} staff={staff} />
+<div className="flex gap-2 pt-4">
                 <Button variant="outline" onClick={() => setCreateDialogOpen(false)} className="flex-1">
                   Cancel
                 </Button>
@@ -938,119 +829,7 @@ export function TasksPage() {
             <DialogDescription>Update task details</DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
-            <div className="space-y-2">
-              <Label htmlFor="edit-project">Project *</Label>
-              <Select
-                value={editFormData.projectId}
-                onValueChange={(v) => setEditFormData({ ...editFormData, projectId: v })}
-              >
-                <SelectTrigger id="edit-project">
-                  <SelectValue placeholder="Select a project" />
-                </SelectTrigger>
-                <SelectContent>
-                  {projects.map((p) => (
-                    <SelectItem key={p.$id} value={p.$id}>
-                      {p.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="edit-name">Task Name *</Label>
-              <Input
-                id="edit-name"
-                placeholder="e.g., Design homepage mockup"
-                value={editFormData.name}
-                onChange={(e) => setEditFormData({ ...editFormData, name: e.target.value })}
-              />
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="edit-description">Description</Label>
-              <textarea
-                id="edit-description"
-                className="w-full px-3 py-2 border rounded-md text-sm resize-none bg-transparent"
-                rows={2}
-                value={editFormData.description}
-                onChange={(e) => setEditFormData({ ...editFormData, description: e.target.value })}
-              />
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="edit-assignee">Assign To</Label>
-              <Select
-                value={editFormData.assigneeId || "unassigned"}
-                onValueChange={(v) => setEditFormData({ ...editFormData, assigneeId: v === "unassigned" ? "" : v })}
-              >
-                <SelectTrigger id="edit-assignee">
-                  <SelectValue placeholder="Select team member" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="unassigned">Unassigned</SelectItem>
-                  {staff.map((m) => (
-                    <SelectItem key={m.userId} value={m.userId}>
-                      {m.name} ({m.role})
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <Label htmlFor="edit-priority">Priority</Label>
-                <Select
-                  value={editFormData.priority}
-                  onValueChange={(v) => setEditFormData({ ...editFormData, priority: v })}
-                >
-                  <SelectTrigger id="edit-priority">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="low">Low</SelectItem>
-                    <SelectItem value="medium">Medium</SelectItem>
-                    <SelectItem value="high">High</SelectItem>
-                    <SelectItem value="urgent">Urgent</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="edit-estimatedHours">Estimated Hours</Label>
-                <Input
-                  id="edit-estimatedHours"
-                  type="number"
-                  step="0.5"
-                  min="0"
-                  value={editFormData.estimatedHours}
-                  onChange={(e) => setEditFormData({ ...editFormData, estimatedHours: e.target.value })}
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <Label htmlFor="edit-startDate">Start Date</Label>
-                <Input
-                  id="edit-startDate"
-                  type="date"
-                  value={editFormData.startDate}
-                  onChange={(e) => setEditFormData({ ...editFormData, startDate: e.target.value })}
-                />
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="edit-dueDate">Due Date</Label>
-                <Input
-                  id="edit-dueDate"
-                  type="date"
-                  value={editFormData.dueDate}
-                  onChange={(e) => setEditFormData({ ...editFormData, dueDate: e.target.value })}
-                />
-              </div>
-            </div>
+            <TaskFormFields idPrefix="edit-" values={editFormData} onChange={(patch) => setEditFormData({ ...editFormData, ...patch })} projects={projects} staff={staff} />
           </div>
           <DialogFooter className="mt-4">
             <Button variant="outline" onClick={() => setEditModalOpen(false)}>
