@@ -1,7 +1,7 @@
 import "server-only"
 import { AppError, type AppErrorCode } from "@/lib/errors"
 
-type Action = "sign_in" | "record_payment" | "delete_payment"
+type Action = "sign_in" | "password_reset" | "record_payment" | "delete_payment"
 type Outcome = "success" | AppErrorCode
 
 export function logActionEvent(action: Action, startedAt: number, outcome: Outcome) {

@@ -10,6 +10,7 @@ import { taskSchema } from "../lib/validations/task"
 import { budgetSchema } from "../lib/validations/budget"
 import { isValidDateTime } from "../lib/validations/dates"
 import { createInvoiceSchema, paymentSchema } from "../lib/validations/invoice"
+import { loginSchema, signupSchema } from "../lib/validations/auth"
 
 function isInvalid(error: unknown): boolean {
   return error instanceof AppError && error.code === "invalid"
@@ -101,6 +102,13 @@ test("names and text are trimmed and bounded to the stored sizes", () => {
 test("reference ids are bounded to 36 characters", () => {
   assert.equal(taskSchema.safeParse({ projectId: "x".repeat(37), name: "Task" }).success, false)
   assert.equal(budgetSchema.safeParse({ projectId: "x".repeat(37), totalAmount: 1 }).success, false)
+})
+
+test("auth credentials are normalized before they reach Appwrite", () => {
+  assert.equal(parseInput(loginSchema, { email: "  User@Example.com ", password: "secret" }).email, "user@example.com")
+  assert.equal(parseInput(signupSchema, { name: "  Ada Lovelace ", email: " ADA@Example.com", password: "password1" }).email, "ada@example.com")
+  assert.equal(signupSchema.safeParse({ name: "Ada", email: "ada@example.com", password: "short" }).success, false)
+  assert.equal(loginSchema.safeParse({ email: "not-an-email", password: "secret" }).success, false)
 })
 
 test("URL fields accept HTTP(S) and reject executable or local schemes", () => {

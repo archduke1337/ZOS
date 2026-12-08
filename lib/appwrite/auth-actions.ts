@@ -50,7 +50,7 @@ export async function signUp(formData: FormData): Promise<AuthResult> {
     const { account } = await createAdminClient()
 
     await account.create({ userId: ID.unique(), email: parsed.data.email, password: parsed.data.password, name: parsed.data.name })
-    const session = await account.createEmailPasswordSession({ email, password })
+    const session = await account.createEmailPasswordSession({ email: parsed.data.email, password: parsed.data.password })
     await setSessionCookie(session.secret)
 
     return { success: true }
@@ -84,7 +84,7 @@ export async function signIn(formData: FormData): Promise<AuthResult> {
 
     if (await currentSlot()) await workspaceDatabaseId()
     const { account } = await createAdminClient()
-    const session = await account.createEmailPasswordSession({ email, password })
+    const session = await account.createEmailPasswordSession({ email: parsed.data.email, password: parsed.data.password })
     await setSessionCookie(session.secret)
 
     logActionEvent("sign_in", startedAt, "success")
@@ -167,6 +167,7 @@ export async function requestPasswordReset(formData: FormData): Promise<AuthResu
 
 /** Complete a recovery: Appwrite appends userId and secret to the emailed link. */
 export async function confirmPasswordReset(formData: FormData): Promise<AuthResult> {
+  const startedAt = performance.now()
   const userId = formData.get("userId")
   const secret = formData.get("secret")
   const password = passwordSchema.safeParse(formData.get("password"))
@@ -181,7 +182,14 @@ export async function confirmPasswordReset(formData: FormData): Promise<AuthResu
   try {
     const { account } = await createPublicClient()
     await account.updateRecovery({ userId, secret, password: password.data })
-    logActionEvent("sign_in", performance.now(), "success")
+    // A completed reset must end every session the old password opened.
+    try {
+      const { users } = await createAdminClient()
+      await users.deleteSessions(userId)
+    } catch (revokeError) {
+      console.error("[auth] session revocation after password reset failed", revokeError)
+    }
+    logActionEvent("password_reset", startedAt, "success")
     return { success: true }
   } catch (error: unknown) {
     const code = (error as { code?: number }).code
@@ -224,16 +232,25 @@ export async function updateProfile(formData: FormData): Promise<AuthResult> {
 }
 
 export async function updatePassword(formData: FormData): Promise<AuthResult> {
-  const currentPassword = formData.get("currentPassword") as string
-  const newPassword = formData.get("newPassword") as string
+  const currentPassword = formData.get("currentPassword")
+  const parsedNew = passwordSchema.safeParse(formData.get("newPassword"))
 
-  if (typeof newPassword !== "string" || typeof currentPassword !== "string" || newPassword.length < 8) {
-    return { success: false, error: "New password must be at least 8 characters" }
+  if (typeof currentPassword !== "string" || !currentPassword || currentPassword.length > 256) {
+    return { success: false, error: "Current password is required" }
+  }
+  if (!parsedNew.success) {
+    return { success: false, error: parsedNew.error.issues[0]?.message ?? "New password must be at least 8 characters" }
   }
 
   try {
     const { account } = await createSessionClient()
-    await account.updatePassword({ password: newPassword, oldPassword: currentPassword })
+    await account.updatePassword({ password: parsedNew.data, oldPassword: currentPassword })
+    // Keep this session, sign out everywhere else the old password was used.
+    try {
+      await account.deleteSessions({ current: false })
+    } catch (revokeError) {
+      console.error("[auth] session revocation after password change failed", revokeError)
+    }
     return { success: true }
   } catch (error: unknown) {
     const err = error as { code?: number }
