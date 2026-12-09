@@ -44,7 +44,7 @@ interface TimeLogForm {
 const emptyForm: TimeLogForm = { taskId: "", hours: "", description: "", logDate: "" }
 
 export function TimeLogsPage() {
-  const { projects } = useProjects()
+  const { projects, isLoading: projectsLoading } = useProjects()
   const { tasks } = useTasks()
   const [selectedTask, setSelectedTask] = useState<string>("")
   const [filterProject, setFilterProject] = useState<string>("all")
@@ -125,8 +125,8 @@ export function TimeLogsPage() {
           <div className="space-y-4">
               <div>
                 <Label>Project Filter</Label>
-                <Select value={filterProject} onValueChange={v => { setFilterProject(v); setForm(f => ({ ...f, taskId: "" })) }}>
-                  <SelectTrigger><SelectValue placeholder="All projects" /></SelectTrigger>
+                <Select value={filterProject} onValueChange={v => { setFilterProject(v); setForm(f => ({ ...f, taskId: "" })) }} isDisabled={projectsLoading}>
+                  <SelectTrigger><SelectValue placeholder={projectsLoading ? "Loading projects…" : "All projects"} /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="all">All Projects</SelectItem>
                     {projects.map(p => <SelectItem key={p.$id} value={p.$id}>{p.name}</SelectItem>)}

@@ -8,6 +8,7 @@ import { useState, useMemo, useCallback, useDeferredValue } from "react"
 import { useRouter } from "next/navigation"
 import { Dialog, DialogContent } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
+import { Skeleton } from "@/components/ui/skeleton"
 import { useClients, useProjects, useTasks, useInvoices, useQuotations, searchOnlyOptions } from "@/hooks/use-data"
 import {
   FolderKanban, Users, CheckSquare, Receipt, FileText, Search,
@@ -35,11 +36,12 @@ export function SearchDialog({
   // workspaces; defer the filter so typing stays responsive.
   const deferredQuery = useDeferredValue(query)
 
-  const { clients } = useClients(searchOnlyOptions)
-  const { projects } = useProjects(searchOnlyOptions)
-  const { tasks } = useTasks(undefined, searchOnlyOptions)
-  const { invoices } = useInvoices(searchOnlyOptions)
-  const { quotations } = useQuotations(searchOnlyOptions)
+  const { clients, isLoading: clientsLoading } = useClients(searchOnlyOptions)
+  const { projects, isLoading: projectsLoading } = useProjects(searchOnlyOptions)
+  const { tasks, isLoading: tasksLoading } = useTasks(undefined, searchOnlyOptions)
+  const { invoices, isLoading: invoicesLoading } = useInvoices(searchOnlyOptions)
+  const { quotations, isLoading: quotationsLoading } = useQuotations(searchOnlyOptions)
+  const isLoading = clientsLoading || projectsLoading || tasksLoading || invoicesLoading || quotationsLoading
 
   const handleOpenChange = useCallback(
     (next: boolean) => {
@@ -114,7 +116,14 @@ export function SearchDialog({
         </div>
 
         <div className="max-h-80 overflow-y-auto">
-          {query && results.length === 0 && (
+          {query && isLoading && results.length === 0 && (
+            <div className="space-y-2 p-2" aria-busy="true" aria-label="Searching">
+              <Skeleton className="h-11 w-full" />
+              <Skeleton className="h-11 w-full" />
+              <Skeleton className="h-11 w-full" />
+            </div>
+          )}
+          {query && !isLoading && results.length === 0 && (
             <div className="py-10 text-center text-sm text-muted-foreground">
               No results for &quot;{query}&quot;
             </div>

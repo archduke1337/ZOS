@@ -97,10 +97,11 @@ export function DraftLineItemsEditor({ items, onChange, emptyText = "No line ite
  * The server recalculates the document totals inside the same transaction as the
  * item write, so this only has to reload the list and let the parent refresh.
  */
-export function LineItemsEditor({ kind, documentId, items, onChanged }: {
+export function LineItemsEditor({ kind, documentId, items, loading = false, onChanged }: {
   kind: "invoice" | "quotation"
   documentId: string
   items: LineItem[]
+  loading?: boolean
   onChanged: () => void
 }) {
   const [description, setDescription] = useState("")
@@ -158,7 +159,9 @@ export function LineItemsEditor({ kind, documentId, items, onChanged }: {
   return (
     <div className="space-y-3">
       <Label className="text-sm text-muted-foreground">Line items</Label>
-      {items.length === 0 ? (
+      {loading ? (
+        <p className="text-sm text-muted-foreground" aria-busy="true">Loading line items…</p>
+      ) : items.length === 0 ? (
         <p className="text-sm text-muted-foreground">No lines on this {noun} yet.</p>
       ) : (
         <ul className="divide-y">

@@ -135,7 +135,7 @@ export function InvoicesPage() {
   const { providers: paymentProviders } = usePaymentProviders()
   const [addInvoiceOpen, setAddInvoiceOpen] = useState(false)
   const [viewInvoice, setViewInvoice] = useState<Invoice | null>(null)
-  const { items: invoiceLines, mutate: mutateInvoiceItems } = useInvoiceItems(viewInvoice?.$id)
+  const { items: invoiceLines, isLoading: invoiceLinesLoading, mutate: mutateInvoiceItems } = useInvoiceItems(viewInvoice?.$id)
 
   const openInvoice = (invoice: Invoice) => {
     setViewInvoice(invoice)
@@ -618,6 +618,7 @@ export function InvoicesPage() {
                   kind="invoice"
                   documentId={viewInvoice.$id}
                   items={invoiceLines}
+                  loading={invoiceLinesLoading}
                   onChanged={async () => {
                     await mutateInvoiceItems()
                     const fresh = await getInvoice(viewInvoice.$id)

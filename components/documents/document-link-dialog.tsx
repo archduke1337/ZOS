@@ -20,8 +20,8 @@ type Doc = { $id: string; name: string }
  * several records without duplicating the upload.
  */
 export function DocumentLinkDialog({ doc, onClose }: { doc: Doc | null; onClose: () => void }) {
-  const { projects } = useProjects()
-  const { clients } = useClients()
+  const { projects, isLoading: projectsLoading } = useProjects()
+  const { clients, isLoading: clientsLoading } = useClients()
   const [kind, setKind] = useState<"project" | "client">("project")
   const [targetId, setTargetId] = useState("")
   const [error, setError] = useState<string | null>(null)
@@ -82,10 +82,12 @@ export function DocumentLinkDialog({ doc, onClose }: { doc: Doc | null; onClose:
           </div>
           <div className="space-y-1">
             <Label htmlFor="document-link-target">{kind === "project" ? "Project" : "Client"}</Label>
-            <Select value={targetId} onValueChange={setTargetId}>
-              <SelectTrigger id="document-link-target"><SelectValue placeholder="Choose one" /></SelectTrigger>
+            <Select value={targetId} onValueChange={setTargetId} isDisabled={kind === "project" ? projectsLoading : clientsLoading}>
+              <SelectTrigger id="document-link-target"><SelectValue placeholder={(kind === "project" ? projectsLoading : clientsLoading) ? "Loading…" : "Choose one"} /></SelectTrigger>
               <SelectContent>
-                {options.length === 0 ? (
+                {(kind === "project" ? projectsLoading : clientsLoading) ? (
+                  <SelectItem value="loading" isDisabled>Loading…</SelectItem>
+                ) : options.length === 0 ? (
                   <SelectItem value="none" isDisabled>Nothing to attach to yet</SelectItem>
                 ) : options.map(option => (
                   <SelectItem key={option.id} value={option.id}>{option.name}</SelectItem>

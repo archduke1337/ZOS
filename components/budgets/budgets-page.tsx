@@ -45,7 +45,7 @@ interface InstallmentForm {
 const emptyInstallmentForm: InstallmentForm = { amount: "", dueDate: "", notes: "" }
 
 export function BudgetsPage() {
-  const { projects } = useProjects()
+  const { projects, isLoading: projectsLoading } = useProjects()
   const [selectedProject, setSelectedProject] = useState<string>("")
   const { budgets, isLoading, mutate } = useBudgets(selectedProject || undefined)
   const { toast } = useToast()
@@ -219,9 +219,9 @@ export function BudgetsPage() {
         <CardContent className="pt-6">
           <div className="flex items-center gap-4">
             <Label htmlFor="budget-project-filter">Project</Label>
-            <Select value={selectedProject} onValueChange={v => { setSelectedProject(v); setSelectedBudget(null) }}>
+            <Select value={selectedProject} onValueChange={v => { setSelectedProject(v); setSelectedBudget(null) }} isDisabled={projectsLoading}>
               <SelectTrigger id="budget-project-filter" className="w-[300px]">
-                <SelectValue placeholder="Select a project" />
+                <SelectValue placeholder={projectsLoading ? "Loading projects…" : "Select a project"} />
               </SelectTrigger>
               <SelectContent>
                 {projects.map(p => <SelectItem key={p.$id} value={p.$id}>{p.name}</SelectItem>)}

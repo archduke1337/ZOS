@@ -109,7 +109,7 @@ export function TasksPage() {
   // View & Edit Task States
   const [viewingTask, setViewingTask] = useState<Task | null>(null)
   const { comments, isLoading: commentsLoading, mutate: mutateComments } = useTaskComments(viewingTask?.$id)
-  const { dependencies, mutate: mutateDependencies } = useTaskDependencies(viewingTask?.$id)
+  const { dependencies, isLoading: dependenciesLoading, mutate: mutateDependencies } = useTaskDependencies(viewingTask?.$id)
   const [commentText, setCommentText] = useState("")
   const [dependsOnId, setDependsOnId] = useState("")
   const [editingTask, setEditingTask] = useState<Task | null>(null)
@@ -611,7 +611,9 @@ export function TasksPage() {
 
                 <div className="border-t pt-4">
                   <Label className="text-sm text-muted-foreground">Blocked by</Label>
-                  {dependencies.length === 0 ? (
+                  {dependenciesLoading ? (
+                    <p className="mt-2 text-sm text-muted-foreground" aria-busy="true">Loading dependencies…</p>
+                  ) : dependencies.length === 0 ? (
                     <p className="mt-2 text-sm text-muted-foreground">Nothing blocks this task.</p>
                   ) : (
                     <ul className="mt-2 divide-y">

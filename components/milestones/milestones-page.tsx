@@ -30,7 +30,7 @@ import { getStatusMeta, milestoneStatusConfig } from "@/lib/ui/status"
 const statusConfig = milestoneStatusConfig
 
 export function MilestonesPage() {
-  const { projects } = useProjects()
+  const { projects, isLoading: projectsLoading } = useProjects()
   const [selectedProject, setSelectedProject] = useState<string>("")
   const { milestones, isLoading, mutate } = useMilestones(selectedProject || undefined)
   const { toast } = useToast()
@@ -130,9 +130,9 @@ export function MilestonesPage() {
         <CardContent className="pt-6">
           <div className="flex items-center gap-4">
             <Label>Project</Label>
-            <Select value={selectedProject} onValueChange={setSelectedProject}>
+            <Select value={selectedProject} onValueChange={setSelectedProject} isDisabled={projectsLoading}>
               <SelectTrigger className="w-[300px]">
-                <SelectValue placeholder="Select a project" />
+                <SelectValue placeholder={projectsLoading ? "Loading projects…" : "Select a project"} />
               </SelectTrigger>
               <SelectContent>
                 {projects.map(p => (

@@ -11,13 +11,16 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
 import { Separator } from "@/components/ui/separator"
 import { useToast } from "@/hooks/use-toast"
+import { ProfileSkeleton } from "@/components/dashboard/loading-skeleton"
 import { PasswordChangeForm } from "@/components/auth/password-change-form"
 import { DisplayNameForm } from "@/components/auth/display-name-form"
 import { User, Mail, Lock, CheckCircle2 } from "lucide-react"
 
 export function ProfilePage() {
-  const { user, refresh } = useAuth()
+  const { user, loading, refresh } = useAuth()
   const { toast } = useToast()
+
+  if (loading) return <ProfileSkeleton />
 
   const currentRole = user?.role ?? null
 

@@ -88,7 +88,7 @@ export function QuotesPage() {
   const [builderOpen, setBuilderOpen] = useState(false)
   const [viewingQuotationId, setViewingQuotationId] = useState<string | null>(null)
   const viewingQuotation = quotations.find(q => q.$id === viewingQuotationId) ?? null
-  const { items: quotationLines, mutate: mutateQuotationItems } = useQuotationItems(viewingQuotation?.$id)
+  const { items: quotationLines, isLoading: quotationLinesLoading, mutate: mutateQuotationItems } = useQuotationItems(viewingQuotation?.$id)
 
   const openQuotation = (quotation: Quotation) => {
     setViewingQuotationId(quotation.$id)
@@ -550,6 +550,7 @@ export function QuotesPage() {
                     kind="quotation"
                     documentId={viewingQuotation.$id}
                     items={quotationLines}
+                    loading={quotationLinesLoading}
                     onChanged={async () => {
                       await mutateQuotationItems()
                       mutate()

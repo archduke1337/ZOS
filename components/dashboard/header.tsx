@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
+import { Skeleton } from "@/components/ui/skeleton"
 import { MobileSidebar } from "./sidebar"
 import { SearchDialog } from "./search-dialog"
 import { useAuth } from "@/components/auth/auth-provider"
@@ -32,8 +33,8 @@ function subscribeOnline(callback: () => void) {
 }
 
 export function Header({ workspaceName }: { workspaceName: string }) {
-  const { user } = useAuth()
-  const { activities } = useActivities(5)
+  const { user, loading: authLoading } = useAuth()
+  const { activities, isLoading: activitiesLoading } = useActivities(5)
   const isOnline = useSyncExternalStore(
     subscribeOnline,
     () => navigator.onLine,
@@ -109,7 +110,13 @@ export function Header({ workspaceName }: { workspaceName: string }) {
           <DropdownMenuContent align="end" className="w-80">
             <DropdownMenuLabel>Recent Activity</DropdownMenuLabel>
             <DropdownMenuSeparator />
-            {activities.length > 0 ? (
+            {activitiesLoading ? (
+              <div className="space-y-2 px-2 py-3" aria-busy="true" aria-label="Loading activity">
+                <Skeleton className="h-4 w-3/4" />
+                <Skeleton className="h-4 w-1/2" />
+                <Skeleton className="h-4 w-2/3" />
+              </div>
+            ) : activities.length > 0 ? (
               activities.slice(0, 5).map((activity) => (
                 <DropdownMenuItem key={activity.$id} className="flex flex-col items-start gap-1 py-3 cursor-default">
                   <div className="flex items-center gap-2">
@@ -136,12 +143,20 @@ export function Header({ workspaceName }: { workspaceName: string }) {
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button variant="ghost" className="gap-2 h-auto py-2 px-3">
-              <Avatar className="h-8 w-8">
-                <AvatarFallback className="bg-primary text-primary-foreground text-xs font-semibold">
-                  {userInitials}
-                </AvatarFallback>
-              </Avatar>
-              <span className="hidden md:inline-block font-medium">{user?.name || "User"}</span>
+              {authLoading ? (
+                <Skeleton className="h-8 w-8 rounded-full" aria-label="Loading account" />
+              ) : (
+                <Avatar className="h-8 w-8">
+                  <AvatarFallback className="bg-primary text-primary-foreground text-xs font-semibold">
+                    {userInitials}
+                  </AvatarFallback>
+                </Avatar>
+              )}
+              {authLoading ? (
+                <Skeleton className="hidden h-4 w-20 md:block" aria-hidden />
+              ) : (
+                <span className="hidden md:inline-block font-medium">{user?.name || "User"}</span>
+              )}
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
