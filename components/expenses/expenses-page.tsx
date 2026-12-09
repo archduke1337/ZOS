@@ -11,7 +11,8 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Badge } from "@/components/ui/badge"
 import { Textarea } from "@/components/ui/textarea"
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuSeparator } from "@/components/ui/dropdown-menu"
+import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu"
+import { RowActionsMenu } from "@/components/ui/row-actions-menu"
 import {
   Dialog,
   DialogContent,
@@ -31,7 +32,7 @@ import { useToast } from "@/hooks/use-toast"
 import { formatCurrency } from "@/lib/finance/money"
 import {
   Plus, DollarSign, TrendingUp, Wallet, Filter,
-  Trash2, Eye, MoreHorizontal, Calendar, FolderKanban,
+  Trash2, Eye, Calendar, FolderKanban,
 } from "lucide-react"
 import { confirmDelete } from "@/lib/ui/confirm"
 
@@ -385,20 +386,12 @@ export function ExpensesPage() {
                       {formatDate(expense.expenseDate || expense.$createdAt)}
                     </TableCell>
                     <TableCell>
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                          <Button variant="ghost" size="icon" aria-label="Expense actions"><MoreHorizontal className="h-4 w-4" aria-hidden="true" /></Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
-                          <DropdownMenuItem onClick={() => setViewingExpense(expense)}>
-                            <Eye className="h-4 w-4 mr-2" /> View
-                          </DropdownMenuItem>
-                          <DropdownMenuSeparator />
-                          <DropdownMenuItem className="text-destructive" onClick={() => handleDelete(expense.$id)}>
-                            <Trash2 className="h-4 w-4 mr-2" /> Delete
-                          </DropdownMenuItem>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
+                      <RowActionsMenu label="Expense actions" onDelete={() => handleDelete(expense.$id)}>
+                        <DropdownMenuItem onClick={() => setViewingExpense(expense)}>
+                          <Eye className="h-4 w-4 mr-2" /> View
+                        </DropdownMenuItem>
+                        <DropdownMenuSeparator />
+                      </RowActionsMenu>
                     </TableCell>
                   </TableRow>
                 ))}

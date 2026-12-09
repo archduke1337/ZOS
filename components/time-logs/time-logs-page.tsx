@@ -18,14 +18,14 @@ import {
 } from "@/components/ui/dialog"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
+import { RowActionsMenu } from "@/components/ui/row-actions-menu"
 import { TableSkeleton } from "@/components/dashboard/loading-skeleton"
 import { useTimeLogs, useProjects, useTasks } from "@/hooks/use-data"
 import { logTime, deleteTimeLog } from "@/lib/appwrite/data-actions"
 
 import { useToast } from "@/hooks/use-toast"
 import { localDateKey, localToday } from "@/lib/dates"
-import { Plus, Clock, Timer, TrendingUp, Trash2, MoreHorizontal, Calendar } from "lucide-react"
+import { Plus, Clock, Timer, TrendingUp, Calendar } from "lucide-react"
 import { confirmDelete } from "@/lib/ui/confirm"
 
 function formatHours(h: number) {
@@ -211,12 +211,7 @@ export function TimeLogsPage() {
                   <TableCell><Badge variant="secondary">{formatHours(log.hours)}</Badge></TableCell>
                   <TableCell className="max-w-[300px] truncate text-muted-foreground">{log.description || "—"}</TableCell>
                   <TableCell>
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" aria-label="Time log actions"><MoreHorizontal className="h-4 w-4" aria-hidden="true" /></Button></DropdownMenuTrigger>
-                      <DropdownMenuContent align="end">
-                        <DropdownMenuItem className="text-destructive" onClick={() => handleDelete(log.$id)}><Trash2 className="h-4 w-4 mr-2" />Delete</DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
+                    <RowActionsMenu label="Time log actions" onDelete={() => handleDelete(log.$id)} />
                   </TableCell>
                 </TableRow>
               ))}

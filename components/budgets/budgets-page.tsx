@@ -20,7 +20,8 @@ import {
 } from "@/components/ui/dialog"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
+import { DropdownMenuItem } from "@/components/ui/dropdown-menu"
+import { RowActionsMenu } from "@/components/ui/row-actions-menu"
 import { TableSkeleton } from "@/components/dashboard/loading-skeleton"
 import { useBudgets, useInstallments, useProjects } from "@/hooks/use-data"
 import {
@@ -30,7 +31,7 @@ import {
 import type { Budget, BudgetInstallment } from "@/lib/appwrite/types"
 import { useToast } from "@/hooks/use-toast"
 import {
-  Plus, Trash2, MoreHorizontal, Pencil, ChevronRight, Calendar, CheckCircle2, Clock,
+  Plus, ChevronRight, Calendar, CheckCircle2, Clock,
 } from "lucide-react"
 import { confirmDelete } from "@/lib/ui/confirm"
 import { getStatusMeta, installmentStatusConfig } from "@/lib/ui/status"
@@ -271,13 +272,7 @@ export function BudgetsPage() {
                         <TableCell><Badge variant="secondary">{b.currency}</Badge></TableCell>
                         <TableCell className="max-w-[150px] truncate text-muted-foreground">{b.notes || "—"}</TableCell>
                         <TableCell>
-                          <DropdownMenu>
-                            <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" aria-label="Budget actions"><MoreHorizontal className="h-4 w-4" aria-hidden="true" /></Button></DropdownMenuTrigger>
-                            <DropdownMenuContent align="end">
-                              <DropdownMenuItem onClick={() => openEdit(b)}><Pencil className="h-4 w-4 mr-2" />Edit</DropdownMenuItem>
-                              <DropdownMenuItem className="text-destructive" onClick={() => handleDelete(b.$id)}><Trash2 className="h-4 w-4 mr-2" />Delete</DropdownMenuItem>
-                            </DropdownMenuContent>
-                          </DropdownMenu>
+                          <RowActionsMenu label="Budget actions" onEdit={() => openEdit(b)} onDelete={() => handleDelete(b.$id)} />
                         </TableCell>
                       </TableRow>
                     ))}
@@ -366,19 +361,13 @@ export function BudgetsPage() {
                             </div>
                             <div className="flex items-center gap-2">
                               <Badge variant={cfg.variant}>{cfg.label}</Badge>
-                              <DropdownMenu>
-                                <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" aria-label="Installment actions"><MoreHorizontal className="h-4 w-4" aria-hidden="true" /></Button></DropdownMenuTrigger>
-                                <DropdownMenuContent align="end">
-                                  {inst.status !== "paid" && (
-                                    <DropdownMenuItem onClick={() => handleMarkPaid(inst)}>
-                                      <CheckCircle2 className="h-4 w-4 mr-2" />Mark Paid
-                                    </DropdownMenuItem>
-                                  )}
-                                  <DropdownMenuItem className="text-destructive" onClick={() => handleDeleteInstallment(inst.$id)}>
-                                    <Trash2 className="h-4 w-4 mr-2" />Delete
+                              <RowActionsMenu label="Installment actions" onDelete={() => handleDeleteInstallment(inst.$id)}>
+                                {inst.status !== "paid" && (
+                                  <DropdownMenuItem onClick={() => handleMarkPaid(inst)}>
+                                    <CheckCircle2 className="h-4 w-4 mr-2" />Mark Paid
                                   </DropdownMenuItem>
-                                </DropdownMenuContent>
-                              </DropdownMenu>
+                                )}
+                              </RowActionsMenu>
                             </div>
                           </div>
                         )

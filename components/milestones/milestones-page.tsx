@@ -19,13 +19,13 @@ import {
 } from "@/components/ui/dialog"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
+import { RowActionsMenu } from "@/components/ui/row-actions-menu"
 import { TableSkeleton } from "@/components/dashboard/loading-skeleton"
 import { useMilestones, useProjects } from "@/hooks/use-data"
 import { createMilestone, updateMilestone, deleteMilestone } from "@/lib/appwrite/data-actions"
 import type { Milestone } from "@/lib/appwrite/types"
 import { useToast } from "@/hooks/use-toast"
-import { Plus, Flag, Trash2, MoreHorizontal, Pencil, CheckCircle2, Clock, AlertCircle } from "lucide-react"
+import { Plus, Flag, CheckCircle2, Clock, AlertCircle } from "lucide-react"
 import { confirmDelete } from "@/lib/ui/confirm"
 import { getStatusMeta, milestoneStatusConfig } from "@/lib/ui/status"
 
@@ -222,13 +222,7 @@ export function MilestonesPage() {
                     <TableCell>{m.dueDate ? formatDate(m.dueDate) : "—"}</TableCell>
                     <TableCell className="max-w-[200px] truncate text-muted-foreground">{m.description || "—"}</TableCell>
                     <TableCell>
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" aria-label="Milestone actions"><MoreHorizontal className="h-4 w-4" aria-hidden="true" /></Button></DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
-                          <DropdownMenuItem onClick={() => openEdit(m)}><Pencil className="h-4 w-4 mr-2" />Edit</DropdownMenuItem>
-                          <DropdownMenuItem className="text-destructive" onClick={() => handleDelete(m.$id)}><Trash2 className="h-4 w-4 mr-2" />Delete</DropdownMenuItem>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
+                      <RowActionsMenu label="Milestone actions" onEdit={() => openEdit(m)} onDelete={() => handleDelete(m.$id)} />
                     </TableCell>
                   </TableRow>
                 )

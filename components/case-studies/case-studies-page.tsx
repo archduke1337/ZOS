@@ -18,14 +18,14 @@ import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger,
 } from "@/components/ui/dialog"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
+import { RowActionsMenu } from "@/components/ui/row-actions-menu"
 import { TableSkeleton } from "@/components/dashboard/loading-skeleton"
 import { useCaseStudies, useProjects } from "@/hooks/use-data"
 import { createCaseStudy, updateCaseStudy, deleteCaseStudy } from "@/lib/appwrite/data-actions"
 import type { CaseStudy } from "@/lib/appwrite/types"
 import { isSafeHttpUrl } from "@/lib/validations/url"
 import { useToast } from "@/hooks/use-toast"
-import { Plus, BookOpen, Trash2, MoreHorizontal, Pencil, ExternalLink, Globe, Eye } from "lucide-react"
+import { Plus, BookOpen, Pencil, ExternalLink, Globe, Eye } from "lucide-react"
 import { confirmDelete } from "@/lib/ui/confirm"
 import { caseStudyStatusConfig, getStatusMeta } from "@/lib/ui/status"
 
@@ -231,13 +231,7 @@ export function CaseStudiesPage() {
                     <Button variant="outline" size="sm" onClick={() => setViewingStudy(cs)}>
                       <Eye className="h-3 w-3 mr-1" />View
                     </Button>
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" aria-label={`Actions for ${cs.title}`}><MoreHorizontal className="h-4 w-4" aria-hidden="true" /></Button></DropdownMenuTrigger>
-                      <DropdownMenuContent align="end">
-                        <DropdownMenuItem onClick={() => openEdit(cs)}><Pencil className="h-4 w-4 mr-2" />Edit</DropdownMenuItem>
-                        <DropdownMenuItem className="text-destructive" onClick={() => handleDelete(cs.$id)}><Trash2 className="h-4 w-4 mr-2" />Delete</DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
+                    <RowActionsMenu label={`Actions for ${cs.title}`} onEdit={() => openEdit(cs)} onDelete={() => handleDelete(cs.$id)} />
                   </div>
                 </CardContent>
               </Card>

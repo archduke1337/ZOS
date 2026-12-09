@@ -13,7 +13,7 @@ import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger,
 } from "@/components/ui/dialog"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
+import { RowActionsMenu } from "@/components/ui/row-actions-menu"
 import { TableSkeleton } from "@/components/dashboard/loading-skeleton"
 import { useDeliverables, useServices } from "@/hooks/use-data"
 import { StatCard } from "@/components/ui/stat-card"
@@ -21,7 +21,7 @@ import { createService, updateService, deleteService, createDeliverable, deleteD
 import type { Service } from "@/lib/appwrite/types"
 import { useToast } from "@/hooks/use-toast"
 import { formatCurrency } from "@/lib/finance/money"
-import { Plus, Briefcase, Trash2, MoreHorizontal, Pencil, Package, DollarSign, ChevronRight } from "lucide-react"
+import { Plus, Briefcase, Trash2, Package, DollarSign, ChevronRight } from "lucide-react"
 import { confirmDelete } from "@/lib/ui/confirm"
 
 interface ServiceForm {
@@ -233,13 +233,7 @@ export function ServicesPage() {
                       <TableCell><Badge variant="secondary">{s.category || "—"}</Badge></TableCell>
                       <TableCell>{s.defaultPrice ? formatCurrency(s.defaultPrice) : "—"}</TableCell>
                       <TableCell>
-                        <DropdownMenu>
-                          <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" aria-label={`Actions for ${s.name}`}><MoreHorizontal className="h-4 w-4" aria-hidden="true" /></Button></DropdownMenuTrigger>
-                          <DropdownMenuContent align="end">
-                            <DropdownMenuItem onClick={() => openEdit(s)}><Pencil className="h-4 w-4 mr-2" />Edit</DropdownMenuItem>
-                            <DropdownMenuItem className="text-destructive" onClick={() => handleDelete(s.$id)}><Trash2 className="h-4 w-4 mr-2" />Delete</DropdownMenuItem>
-                          </DropdownMenuContent>
-                        </DropdownMenu>
+                        <RowActionsMenu label={`Actions for ${s.name}`} onEdit={() => openEdit(s)} onDelete={() => handleDelete(s.$id)} />
                       </TableCell>
                     </TableRow>
                   ))}
