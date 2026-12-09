@@ -6,7 +6,7 @@ import { formatDate, localDateKey, localToday, parseDateValue } from "@/lib/date
 import { relationId } from "@/lib/appwrite/activity-project"
 import { PageHeading } from "@/components/ui/page-heading"
 
-import { useRef, useState, useTransition, type FormEvent } from "react"
+import { useEffect, useRef, useState, useTransition, type FormEvent } from "react"
 import { mutate as globalSWRMutate } from "swr"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
@@ -28,18 +28,19 @@ import { Textarea } from "@/components/ui/textarea"
 import { TableSkeleton } from "@/components/dashboard/loading-skeleton"
 import { useInvoiceItems, useInvoicesInfinite, useInvoiceStats, useClients, useProjects, useWorkspacePayments, usePaymentProviders } from "@/hooks/use-data"
 import { PaymentOptions } from "@/components/payments/payment-options"
-import { createInvoice, createStaffPaymentLink, resendStaffPaymentLinkNotification, updateInvoice, deleteInvoice, recordPayment, getInvoice } from "@/lib/appwrite/data-actions"
+import { createInvoice, createStaffPaymentLink, resendStaffPaymentLinkNotification, updateInvoice, deleteInvoice, recordPayment, getInvoice, getInvoiceItems, getInstallmentDraftSource, getQuotationDraftSource } from "@/lib/appwrite/data-actions"
 import { useToast } from "@/hooks/use-toast"
 import { formatCurrency } from "@/lib/finance/money"
 import { remainingCents } from "@/lib/finance/invoice-state"
 import { useDocumentPreview } from "@/components/finance/use-document-preview"
 import { DocumentTotalsSummary } from "@/components/finance/document-totals-summary"
 import { ClientProjectFields, TaxDiscountFields } from "@/components/finance/document-builder-fields"
+import { TemplatePicker } from "@/components/templates/template-picker"
 import { FormDialog } from "@/components/ui/form-dialog"
 import { DraftLineItemsEditor, LineItemsEditor as DocumentLineItemsEditor } from "@/components/finance/line-items-editor"
 import type { Invoice, Client } from "@/lib/appwrite/types"
 import {
-  Plus, MoreHorizontal, Send, Trash2, FileText,
+  Plus, MoreHorizontal, Send, Trash2, FileText, Copy,
   Filter, TrendingUp, Clock, CheckCircle2, AlertTriangle, Eye,
   X, CreditCard,
 } from "lucide-react"
@@ -89,6 +90,8 @@ interface InvoiceFormState {
   notes: string
   internalNotes: string
   items: LineItem[]
+  quotationId: string
+  installmentId: string
   // Agency-controlled initiation: on create, send the invoice and issue the
   // Razorpay link immediately (client gets Razorpay SMS/email notification).
   initiatePayment: boolean
@@ -122,6 +125,8 @@ function emptyInvoiceForm(): InvoiceFormState {
     notes: "",
     internalNotes: "",
     items: [{ description: "", quantity: 1, unitPrice: 0 }],
+    quotationId: "",
+    installmentId: "",
     initiatePayment: true,
   }
 }
@@ -129,6 +134,7 @@ function emptyInvoiceForm(): InvoiceFormState {
 export function InvoicesPage() {
   const [selectedStatus, setSelectedStatus] = useState<string>("all")
   const [selectedClient, setSelectedClient] = useState<string>("all")
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
 
   const { invoices, isLoading, mutate, loadMore, canLoadMore } = useInvoicesInfinite(selectedStatus, selectedClient)
   const { stats: invoiceStats, isError: statsError, refresh: refreshStats } = useInvoiceStats()
@@ -166,6 +172,7 @@ export function InvoicesPage() {
   // KPI totals come from the stats action so they cover every invoice,
   // not just the loaded pages.
   const filteredInvoices = invoices
+  const allVisibleSelected = filteredInvoices.length > 0 && filteredInvoices.every(invoice => selectedIds.has(invoice.$id))
   const stats = invoiceStats ?? { totalInvoiced: 0, collected: 0, outstanding: 0, overdue: 0 }
   const paymentsError = statsError
   const statsTotal = invoiceStats?.total ?? invoices.length
@@ -206,6 +213,77 @@ export function InvoicesPage() {
     setPaymentForm(freshPaymentForm(Math.max(0, remaining)))
   }
 
+  // One-shot draft prefill from the quotes/budgets "Create invoice" links.
+  // The ref guard plus URL cleanup keep refresh/remount from refiring;
+  // cleanup re-arms the guard only while the load is in flight so a
+  // StrictMode remount retries instead of losing the draft.
+  const draftSourceHandledRef = useRef(false)
+  useEffect(() => {
+    if (draftSourceHandledRef.current) return
+    const params = new URLSearchParams(window.location.search)
+    const createFromQuote = params.get("createFromQuote")
+    const createFromInstallment = params.get("createFromInstallment")
+    if (!createFromQuote && !createFromInstallment) return
+    draftSourceHandledRef.current = true
+    let cancelled = false
+    let settled = false
+    const clearDraftParams = () => {
+      params.delete("createFromQuote")
+      params.delete("createFromInstallment")
+      const query = params.toString()
+      window.history.replaceState(window.history.state, "", query ? `${window.location.pathname}?${query}` : window.location.pathname)
+    }
+    void (async () => {
+      try {
+        if (createFromQuote) {
+          const source = await getQuotationDraftSource(createFromQuote)
+          if (cancelled) return
+          const items: LineItem[] = source.items.length > 0
+            ? source.items.map(item => ({ description: item.description, quantity: item.quantity, unitPrice: item.unitPrice }))
+            : [{ description: "", quantity: 1, unitPrice: 0 }]
+          setForm(current => ({
+            ...current,
+            clientId: source.clientId ?? "",
+            projectId: source.projectId ?? "",
+            taxRate: String(source.taxRate ?? 0),
+            discount: String(source.discount ?? 0),
+            notes: source.notes ?? "",
+            quotationId: createFromQuote,
+            installmentId: "",
+            items,
+          }))
+        } else if (createFromInstallment) {
+          const source = await getInstallmentDraftSource(createFromInstallment)
+          if (cancelled) return
+          const installmentDueDate = localDateKey(source.dueDate)
+          setForm(current => ({
+            ...current,
+            clientId: source.clientId ?? "",
+            projectId: source.projectId ?? "",
+            dueDate: installmentDueDate || current.dueDate,
+            quotationId: "",
+            installmentId: createFromInstallment,
+            items: [{ description: source.itemDescription, quantity: 1, unitPrice: source.amount }],
+          }))
+        }
+        if (cancelled) return
+        settled = true
+        clearDraftParams()
+        setAddInvoiceOpen(true)
+        toast({ title: "Draft prefilled — review and create" })
+      } catch (error) {
+        if (cancelled) return
+        settled = true
+        clearDraftParams()
+        toastActionError(toast, error, "Failed to load the draft source")
+      }
+    })()
+    return () => {
+      cancelled = true
+      if (!settled) draftSourceHandledRef.current = false
+    }
+  }, [toast])
+
   // ── Handlers ──────────────────────────────────────────────────────────
 
   function handleCreateInvoice(event: FormEvent<HTMLFormElement>) {
@@ -244,6 +322,8 @@ export function InvoicesPage() {
         const created = await createInvoice({
           clientId: form.clientId,
           projectId: form.projectId || undefined,
+          quotationId: form.quotationId || undefined,
+          installmentId: form.installmentId || undefined,
           invoiceNumber: form.invoiceNumber.trim(),
           items: validItems.map((i) => ({
             description: i.description.trim(),
@@ -319,6 +399,96 @@ export function InvoicesPage() {
       } catch (error) {
         toast({ title: "Error", description: actionErrorMessage(error, "Failed to update status"), variant: "destructive" })
       }
+    })
+  }
+
+  function handleDuplicateAsDraft(invoice: Invoice) {
+    startTransition(async () => {
+      try {
+        const [fresh, items] = await Promise.all([getInvoice(invoice.$id), getInvoiceItems(invoice.$id)])
+        if (!fresh) {
+          toast({ title: "Error", description: "That invoice no longer exists.", variant: "destructive" })
+          return
+        }
+        setForm({
+          clientId: relationId(fresh.client) ?? "",
+          projectId: fresh.projectId ?? "",
+          invoiceNumber: generateInvoiceNumber(),
+          issueDate: localToday(),
+          dueDate: dateInDays(14),
+          taxRate: String(fresh.taxRate ?? 0),
+          discount: String(fresh.discount ?? 0),
+          notes: fresh.notes ?? "",
+          internalNotes: fresh.internalNotes ?? "",
+          items: items.length > 0
+            ? items.map(item => ({ description: item.description, quantity: item.quantity, unitPrice: item.unitPrice }))
+            : [{ description: "", quantity: 1, unitPrice: 0 }],
+          quotationId: "",
+          installmentId: "",
+          initiatePayment: true,
+        })
+        setViewInvoice(null)
+        setAddInvoiceOpen(true)
+        toast({ title: "Duplicated as a new draft — review and create" })
+      } catch (error) {
+        toastActionError(toast, error, "Failed to duplicate invoice")
+      }
+    })
+  }
+
+  function toggleInvoiceSelected(id: string, checked: boolean) {
+    setSelectedIds(current => {
+      const next = new Set(current)
+      if (checked) {
+        next.add(id)
+      } else {
+        next.delete(id)
+      }
+      return next
+    })
+  }
+
+  function toggleSelectAllVisible(checked: boolean) {
+    setSelectedIds(current => {
+      const next = new Set(current)
+      for (const invoice of filteredInvoices) {
+        if (checked) {
+          next.add(invoice.$id)
+        } else {
+          next.delete(invoice.$id)
+        }
+      }
+      return next
+    })
+  }
+
+  function handleSendSelected() {
+    if (selectedIds.size === 0 || isPending) return
+    startTransition(async () => {
+      const selected = invoices.filter(invoice => selectedIds.has(invoice.$id))
+      let sent = 0
+      let failed = 0
+      let skipped = selectedIds.size - selected.length
+      for (const invoice of selected) {
+        if (invoice.status !== "draft") {
+          skipped++
+          continue
+        }
+        try {
+          await updateInvoice(invoice.$id, { status: "sent" })
+          await createStaffPaymentLink(invoice.$id, "razorpay")
+          sent++
+        } catch {
+          failed++
+        }
+      }
+      toast({
+        title: `Sent ${sent}, failed ${failed}`,
+        description: skipped > 0 ? `${skipped} skipped` : undefined,
+        variant: failed > 0 ? "destructive" : "default",
+      })
+      setSelectedIds(new Set())
+      mutate(); refreshStats(); void globalSWRMutate(["invoices"]); void globalSWRMutate(["dashboardOverview"])
     })
   }
 
@@ -471,6 +641,18 @@ export function InvoicesPage() {
               </div>
               {discountExceedsTotal && <p role="alert" className="text-sm text-destructive">Discount cannot exceed the subtotal plus tax.</p>}
 
+              <TemplatePicker
+                kind="invoice"
+                values={{
+                  client_name: clients.find(c => c.$id === form.clientId)?.name ?? "",
+                  invoice_number: form.invoiceNumber,
+                  amount: formatCurrency(formTotal),
+                  total: formatCurrency(formTotal),
+                  due_date: form.dueDate,
+                }}
+                onInsert={text => patchForm({ notes: form.notes.trim() ? `${form.notes.trim()}\n\n${text}` : text })}
+              />
+
               {/* Notes */}
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div className="space-y-2">
@@ -578,12 +760,35 @@ export function InvoicesPage() {
         </Select>
       </div>
 
+      {selectedIds.size > 0 && (
+        <div role="status" className="flex flex-wrap items-center gap-3 rounded-lg border p-3">
+          <span className="text-sm font-medium">{selectedIds.size} selected</span>
+          <Button size="sm" disabled={isPending} onClick={handleSendSelected}>
+            <Send className="h-4 w-4 mr-1" /> Send selected
+          </Button>
+          <Button size="sm" variant="outline" disabled={isPending} onClick={() => setSelectedIds(new Set())}>
+            Clear
+          </Button>
+        </div>
+      )}
+
       {/* Invoice Table */}
       <Card>
         <CardContent className="p-0">
           <Table>
             <TableHeader>
               <TableRow>
+                <TableHead className="w-[44px]">
+                  <label className="flex min-h-11 cursor-pointer items-center justify-center sm:min-h-0">
+                    <input
+                      type="checkbox"
+                      aria-label="Select all invoices on this page"
+                      className="h-4 w-4 accent-primary"
+                      checked={allVisibleSelected}
+                      onChange={(e) => toggleSelectAllVisible(e.target.checked)}
+                    />
+                  </label>
+                </TableHead>
                 <TableHead isRowHeader>Invoice #</TableHead>
                 <TableHead>Client</TableHead>
                 <TableHead className="hidden md:table-cell">Issue Date</TableHead>
@@ -596,7 +801,7 @@ export function InvoicesPage() {
             <TableBody>
               {filteredInvoices.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={7} className="text-center py-8 text-muted-foreground">
+                  <TableCell colSpan={8} className="text-center py-8 text-muted-foreground">
                     {statsTotal === 0
                       ? "No invoices have been created."
                       : "No invoices match the selected filters."}
@@ -607,6 +812,17 @@ export function InvoicesPage() {
                   const sc = getStatusMeta(statusConfig, inv.status, "draft")
                   return (
                     <TableRow key={inv.$id}>
+                      <TableCell>
+                        <label className="flex min-h-11 cursor-pointer items-center sm:min-h-0">
+                          <input
+                            type="checkbox"
+                            aria-label={`Select invoice ${inv.invoiceNumber}`}
+                            className="h-4 w-4 accent-primary"
+                            checked={selectedIds.has(inv.$id)}
+                            onChange={(e) => toggleInvoiceSelected(inv.$id, e.target.checked)}
+                          />
+                        </label>
+                      </TableCell>
                       <TableCell className="font-medium">{inv.invoiceNumber}</TableCell>
                       <TableCell>{clientNameFor(clients || [], inv.client)}</TableCell>
                       <TableCell className="hidden md:table-cell">{formatDate(inv.issueDate)}</TableCell>
@@ -623,6 +839,9 @@ export function InvoicesPage() {
                           <DropdownMenuContent align="end">
                             <DropdownMenuItem onClick={() => openInvoice(inv)}>
                               <Eye className="h-4 w-4 mr-2" /> View
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onClick={() => handleDuplicateAsDraft(inv)}>
+                              <Copy className="h-4 w-4 mr-2" /> Duplicate as draft
                             </DropdownMenuItem>
                             {inv.status === "draft" && (
                               <DropdownMenuItem onClick={() => handleStatusChange(inv, "sent")}>
@@ -761,7 +980,10 @@ export function InvoicesPage() {
                 </div>
               )}
 
-              <div className="flex gap-2 pt-2">
+              <div className="flex flex-wrap gap-2 pt-2">
+                <Button size="sm" variant="outline" disabled={isPending} onClick={() => handleDuplicateAsDraft(viewInvoice)}>
+                  <Copy className="h-4 w-4 mr-1" /> Duplicate as draft
+                </Button>
                 {viewInvoice.status === "draft" && (
                   <Button size="sm" onClick={() => { handleStatusChange(viewInvoice, "sent"); setViewInvoice(null) }}>
                     <Send className="h-4 w-4 mr-1" /> Send

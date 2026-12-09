@@ -10,6 +10,7 @@ import { formatDate, localToday } from "@/lib/dates"
 import { formatCurrency } from "@/lib/finance/money"
 import { PageHeading } from "@/components/ui/page-heading"
 
+import { useRouter } from "next/navigation"
 import { useState, useTransition, type FormEvent } from "react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
@@ -42,12 +43,14 @@ import type { Quotation } from "@/lib/appwrite/types"
 import { useToast } from "@/hooks/use-toast"
 import { Textarea } from "@/components/ui/textarea"
 import { ClientProjectFields, TaxDiscountFields } from "@/components/finance/document-builder-fields"
+import { TemplatePicker } from "@/components/templates/template-picker"
 import { FormDialog } from "@/components/ui/form-dialog"
 import { DataLoadError } from "@/components/ui/data-load-error"
 import {
   Plus,
   MoreHorizontal,
   FileText,
+  Receipt,
   Calendar,
   AlertTriangle,
   Trash2,
@@ -81,6 +84,7 @@ function generateQuotationNumber() {
 }
 
 export function QuotesPage() {
+  const router = useRouter()
   const { quotations, isLoading, isError, mutate } = useQuotations()
   const { clients } = useClients()
   const { projects } = useProjects()
@@ -104,6 +108,7 @@ export function QuotesPage() {
   const [taxRate, setTaxRate] = useState("")
   const [discount, setDiscount] = useState("")
   const [notes, setNotes] = useState("")
+  const [internalNotes, setInternalNotes] = useState("")
   const [lineItems, setLineItems] = useState<LineItem[]>([{ description: "", quantity: 1, unitPrice: 0 }])
 
   // Preview with the server's own totals (same rounding and rules), falling
@@ -135,6 +140,7 @@ export function QuotesPage() {
     setTaxRate("")
     setDiscount("")
     setNotes("")
+    setInternalNotes("")
     setLineItems([{ description: "", quantity: 1, unitPrice: 0 }])
   }
 
@@ -178,6 +184,7 @@ export function QuotesPage() {
           discount: discountValue || undefined,
           validUntil: validUntil || undefined,
           notes: notes.trim() || undefined,
+          internalNotes: internalNotes.trim() || undefined,
         })
       } catch (error) {
         toastActionError(toast, error, "Failed to create quotation")
@@ -296,16 +303,41 @@ export function QuotesPage() {
               </div>
               {discountExceedsTotal && <p role="alert" className="text-sm text-destructive">Discount cannot exceed the subtotal plus tax.</p>}
 
+              <TemplatePicker
+                kind="quotation"
+                values={{
+                  client_name: clients.find(c => c.$id === selectedClientId)?.name ?? "",
+                  quotation_number: quotationNumber,
+                  valid_until: validUntil,
+                  amount: formatCurrency(previewTotal),
+                  total: formatCurrency(previewTotal),
+                  project_name: projects.find(p => p.$id === selectedProjectId)?.name ?? "",
+                }}
+                onInsert={text => setNotes(current => current.trim() ? `${current.trim()}\n\n${text}` : text)}
+              />
+
               {/* Notes */}
-              <div className="grid gap-2">
-                <Label htmlFor="quote-notes">Notes</Label>
-                <Textarea
-                  id="quote-notes"
-                  placeholder="Additional notes..."
-                  rows={2}
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
-                />
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="grid gap-2">
+                  <Label htmlFor="quote-notes">Notes (client-visible)</Label>
+                  <Textarea
+                    id="quote-notes"
+                    placeholder="Additional notes..."
+                    rows={2}
+                    value={notes}
+                    onChange={(e) => setNotes(e.target.value)}
+                  />
+                </div>
+                <div className="grid gap-2">
+                  <Label htmlFor="quote-internal-notes">Internal notes (staff only)</Label>
+                  <Textarea
+                    id="quote-internal-notes"
+                    placeholder="Working notes — never shown in the portal"
+                    rows={2}
+                    value={internalNotes}
+                    onChange={(e) => setInternalNotes(e.target.value)}
+                  />
+                </div>
               </div>
 
               {/* Total */}
@@ -415,6 +447,12 @@ export function QuotesPage() {
                                       </DropdownMenuItem>
                                     </>
                                   )}
+                                  {quotation.status === "accepted" && (
+                                    <DropdownMenuItem onClick={() => router.push(`/invoices?createFromQuote=${quotation.$id}`)}>
+                                      <Receipt className="h-3 w-3 mr-2" />
+                                      Create invoice
+                                    </DropdownMenuItem>
+                                  )}
                                   {(quotation.status === "accepted" || quotation.status === "rejected") && (
                                     <DropdownMenuItem onClick={() => handleStatusChange(quotation.$id, "sent")}>
                                       Revert to Sent
@@ -445,7 +483,7 @@ export function QuotesPage() {
                               </span>
                               {quotation.status === "sent" && daysLeft !== null && (
                                 <div
-                                  className={`flex items-center gap-1 text-xs ${daysLeft <= 7 ? "text-neutral-500" : "text-muted-foreground"}`}
+                                  className={`flex items-center gap-1 text-xs ${daysLeft <= 0 ? "font-medium text-destructive" : daysLeft <= 7 ? "text-neutral-500" : "text-muted-foreground"}`}
                                 >
                                   {daysLeft <= 7 && <AlertTriangle className="h-3 w-3" />}
                                   {daysLeft > 0 ? `${daysLeft}d left` : "Expired"}
@@ -548,7 +586,17 @@ export function QuotesPage() {
                     <p className="mt-1 font-medium flex items-center gap-2">
                       <Calendar className="h-4 w-4" />
                       {formatLongDate(viewingQuotation.validUntil)}
+                      {viewingQuotation.status === "sent" && getDaysUntilExpiry(viewingQuotation.validUntil) !== null && (getDaysUntilExpiry(viewingQuotation.validUntil) || 0) <= 0 && (
+                        <Badge variant="destructive">Expired</Badge>
+                      )}
                     </p>
+                  </div>
+                )}
+
+                {viewingQuotation.internalNotes && (
+                  <div>
+                    <Label className="text-sm text-muted-foreground">Internal notes (staff only)</Label>
+                    <p className="mt-1 text-sm">{viewingQuotation.internalNotes}</p>
                   </div>
                 )}
 
@@ -575,6 +623,11 @@ export function QuotesPage() {
                 <AuditTimestamps createdAt={viewingQuotation.$createdAt} updatedAt={viewingQuotation.$updatedAt} />
               </div>
               <DialogFooter>
+                {viewingQuotation.status === "accepted" && (
+                  <Button onClick={() => router.push(`/invoices?createFromQuote=${viewingQuotation.$id}`)}>
+                    <Receipt className="h-4 w-4 mr-2" /> Create invoice
+                  </Button>
+                )}
                 <Button variant="outline" onClick={() => setViewingQuotationId(null)}>Close</Button>
               </DialogFooter>
             </>

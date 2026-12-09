@@ -8,6 +8,7 @@ import { relationId } from "@/lib/appwrite/activity-project"
 import { formatCurrency } from "@/lib/finance/money"
 import { PageHeading } from "@/components/ui/page-heading"
 
+import { useRouter } from "next/navigation"
 import { useState, useTransition, useMemo, type FormEvent } from "react"
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
@@ -31,7 +32,7 @@ import {
 import type { Budget, BudgetInstallment } from "@/lib/appwrite/types"
 import { useToast } from "@/hooks/use-toast"
 import {
-  Plus, ChevronRight, Calendar, CheckCircle2, Clock,
+  Plus, ChevronRight, Calendar, CheckCircle2, Clock, Receipt,
 } from "lucide-react"
 import { confirmDelete } from "@/lib/ui/confirm"
 import { getStatusMeta, installmentStatusConfig } from "@/lib/ui/status"
@@ -45,6 +46,7 @@ interface InstallmentForm {
 const emptyInstallmentForm: InstallmentForm = { amount: "", dueDate: "", notes: "" }
 
 export function BudgetsPage() {
+  const router = useRouter()
   const { projects, isLoading: projectsLoading } = useProjects()
   const [selectedProject, setSelectedProject] = useState<string>("")
   const { budgets, isLoading, mutate } = useBudgets(selectedProject || undefined)
@@ -329,6 +331,17 @@ export function BudgetsPage() {
                     </FormDialog>
                   </div>
 
+                  {selectedBudget.totalAmount > 0 && allocatedInstallments / selectedBudget.totalAmount >= 0.8 && (
+                    <div role="status" className="rounded-lg border border-warning/50 bg-warning/10 p-3 text-sm">
+                      <span className="font-medium">
+                        {allocatedInstallments >= selectedBudget.totalAmount ? "Budget fully allocated. " : "80% of this budget is allocated. "}
+                      </span>
+                      <span className="text-muted-foreground">
+                        {formatCurrency(allocatedInstallments, selectedBudget.currency)} of {formatCurrency(selectedBudget.totalAmount, selectedBudget.currency)} is planned across installments.
+                      </span>
+                    </div>
+                  )}
+
                   {/* Stats row */}
                   <div className="grid grid-cols-2 gap-3">
                     <div className="flex items-center gap-2 p-3 rounded-lg border">
@@ -356,7 +369,7 @@ export function BudgetsPage() {
                       {installments.map(inst => {
                         const cfg = getStatusMeta(installmentStatusConfig, inst.status, "pending")
                         return (
-                          <div key={inst.$id} className="flex items-center justify-between p-3 rounded-lg border">
+                          <div key={inst.$id} className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-lg border">
                             <div className="flex items-center gap-3">
                               <div>
                                 <p className="font-medium">{formatCurrency(inst.amount, selectedBudget.currency)}</p>
@@ -367,7 +380,12 @@ export function BudgetsPage() {
                                 </div>
                               </div>
                             </div>
-                            <div className="flex items-center gap-2">
+                            <div className="flex flex-wrap items-center justify-end gap-2">
+                              {inst.status !== "paid" && (
+                                <Button size="sm" variant="outline" className="min-h-11 sm:min-h-0" onClick={() => router.push(`/invoices?createFromInstallment=${inst.$id}`)}>
+                                  <Receipt className="h-4 w-4 mr-1" /> Create invoice
+                                </Button>
+                              )}
                               <Badge variant={cfg.variant}>{cfg.label}</Badge>
                               <RowActionsMenu label="Installment actions" onDelete={() => handleDeleteInstallment(inst.$id)}>
                                 {inst.status !== "paid" && (
