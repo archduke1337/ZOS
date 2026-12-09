@@ -9,9 +9,9 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Badge } from "@/components/ui/badge"
-import {
-  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger,
-} from "@/components/ui/dialog"
+import { DialogTrigger } from "@/components/ui/dialog"
+import { FormDialog } from "@/components/ui/form-dialog"
+import { ServiceFormFields, emptyServiceForm, type ServiceFormData } from "./service-form-fields"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { RowActionsMenu } from "@/components/ui/row-actions-menu"
 import { TableSkeleton } from "@/components/dashboard/loading-skeleton"
@@ -24,20 +24,12 @@ import { formatCurrency } from "@/lib/finance/money"
 import { Plus, Briefcase, Trash2, Package, DollarSign, ChevronRight } from "lucide-react"
 import { confirmDelete } from "@/lib/ui/confirm"
 
-interface ServiceForm {
-  name: string
-  description: string
-  category: string
-  defaultPrice: string
-}
-
 interface DeliverableForm {
   name: string
   description: string
   estimatedHours: string
 }
 
-const emptyServiceForm: ServiceForm = { name: "", description: "", category: "", defaultPrice: "" }
 const emptyDeliverableForm: DeliverableForm = { name: "", description: "", estimatedHours: "" }
 
 export function ServicesPage() {
@@ -46,7 +38,7 @@ export function ServicesPage() {
 
   const [createOpen, setCreateOpen] = useState(false)
   const [editingService, setEditingService] = useState<Service | null>(null)
-  const [form, setForm] = useState<ServiceForm>({ ...emptyServiceForm })
+  const [form, setForm] = useState<ServiceFormData>({ ...emptyServiceForm })
   const [isPending, startTransition] = useTransition()
 
   // Deliverables panel
@@ -171,29 +163,21 @@ export function ServicesPage() {
         <div>
           <PageHeading title="Services" description="Service catalog and deliverables." />
         </div>
-        <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-          <DialogTrigger asChild>
-            <Button><Plus className="h-4 w-4 mr-2" />Add Service</Button>
-          </DialogTrigger>
-          <DialogContent>
-            <DialogHeader>
-              <DialogTitle>New Service</DialogTitle>
-              <DialogDescription>Add a service to your catalog.</DialogDescription>
-            </DialogHeader>
-            <div className="space-y-4">
-              <div><Label>Name *</Label><Input value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} /></div>
-              <div><Label>Description</Label><Input value={form.description} onChange={e => setForm(f => ({ ...f, description: e.target.value }))} /></div>
-              <div className="grid grid-cols-2 gap-4">
-                <div><Label>Category</Label><Input value={form.category} onChange={e => setForm(f => ({ ...f, category: e.target.value }))} placeholder="e.g. Design, Development" /></div>
-                <div><Label>Default Price</Label><Input type="number" value={form.defaultPrice} onChange={e => setForm(f => ({ ...f, defaultPrice: e.target.value }))} /></div>
-              </div>
-            </div>
-            <DialogFooter>
-              <Button variant="outline" onClick={() => setCreateOpen(false)}>Cancel</Button>
-              <Button onClick={handleCreate} disabled={isPending}>{isPending ? "Creating..." : "Create"}</Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
+        <FormDialog
+          open={createOpen}
+          onOpenChange={setCreateOpen}
+          title="New Service"
+          description="Add a service to your catalog."
+          pending={isPending}
+          submitLabel="Create"
+          pendingLabel="Creating..."
+          onSubmitClick={handleCreate}
+          trigger={<DialogTrigger asChild><Button><Plus className="h-4 w-4 mr-2" />Add Service</Button></DialogTrigger>}
+        >
+          <div className="space-y-4">
+            <ServiceFormFields idPrefix="create" values={form} onChange={patch => setForm(f => ({ ...f, ...patch }))} />
+          </div>
+        </FormDialog>
       </div>
 
       {/* Stats */}
@@ -258,26 +242,23 @@ export function ServicesPage() {
                     <h3 className="font-semibold text-lg">{selectedService.name}</h3>
                     <p className="text-sm text-muted-foreground">Deliverables</p>
                   </div>
-                  <Dialog open={addDeliverableOpen} onOpenChange={setAddDeliverableOpen}>
-                    <DialogTrigger asChild>
-                      <Button size="sm"><Plus className="h-4 w-4 mr-1" />Add</Button>
-                    </DialogTrigger>
-                    <DialogContent>
-                      <DialogHeader>
-                        <DialogTitle>Add Deliverable</DialogTitle>
-                        <DialogDescription>Add a deliverable to {selectedService.name}.</DialogDescription>
-                      </DialogHeader>
-                      <div className="space-y-4">
-                        <div><Label>Name *</Label><Input value={deliverableForm.name} onChange={e => setDeliverableForm(f => ({ ...f, name: e.target.value }))} /></div>
-                        <div><Label>Description</Label><Input value={deliverableForm.description} onChange={e => setDeliverableForm(f => ({ ...f, description: e.target.value }))} /></div>
-                        <div><Label>Estimated Hours</Label><Input type="number" value={deliverableForm.estimatedHours} onChange={e => setDeliverableForm(f => ({ ...f, estimatedHours: e.target.value }))} /></div>
-                      </div>
-                      <DialogFooter>
-                        <Button variant="outline" onClick={() => setAddDeliverableOpen(false)}>Cancel</Button>
-                        <Button onClick={handleAddDeliverable} disabled={isPending}>{isPending ? "Adding..." : "Add"}</Button>
-                      </DialogFooter>
-                    </DialogContent>
-                  </Dialog>
+                  <FormDialog
+                    open={addDeliverableOpen}
+                    onOpenChange={setAddDeliverableOpen}
+                    title="Add Deliverable"
+                    description={`Add a deliverable to ${selectedService.name}.`}
+                    pending={isPending}
+                    submitLabel="Add"
+                    pendingLabel="Adding..."
+                    onSubmitClick={handleAddDeliverable}
+                    trigger={<DialogTrigger asChild><Button size="sm"><Plus className="h-4 w-4 mr-1" />Add</Button></DialogTrigger>}
+                  >
+                    <div className="space-y-4">
+                      <div><Label>Name *</Label><Input value={deliverableForm.name} onChange={e => setDeliverableForm(f => ({ ...f, name: e.target.value }))} /></div>
+                      <div><Label>Description</Label><Input value={deliverableForm.description} onChange={e => setDeliverableForm(f => ({ ...f, description: e.target.value }))} /></div>
+                      <div><Label>Estimated Hours</Label><Input type="number" value={deliverableForm.estimatedHours} onChange={e => setDeliverableForm(f => ({ ...f, estimatedHours: e.target.value }))} /></div>
+                    </div>
+                  </FormDialog>
                 </div>
                 {loadingDeliverables ? (
                   <div className="py-8 text-center text-muted-foreground">Loading...</div>
@@ -305,26 +286,20 @@ export function ServicesPage() {
       </div>
 
       {/* Edit Dialog */}
-      <Dialog open={!!editingService} onOpenChange={open => { if (!open) { setEditingService(null); setForm({ ...emptyServiceForm }) } }}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Edit Service</DialogTitle>
-            <DialogDescription>Update service details.</DialogDescription>
-          </DialogHeader>
-          <div className="space-y-4">
-            <div><Label>Name *</Label><Input value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} /></div>
-            <div><Label>Description</Label><Input value={form.description} onChange={e => setForm(f => ({ ...f, description: e.target.value }))} /></div>
-            <div className="grid grid-cols-2 gap-4">
-              <div><Label>Category</Label><Input value={form.category} onChange={e => setForm(f => ({ ...f, category: e.target.value }))} /></div>
-              <div><Label>Default Price</Label><Input type="number" value={form.defaultPrice} onChange={e => setForm(f => ({ ...f, defaultPrice: e.target.value }))} /></div>
-            </div>
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => { setEditingService(null); setForm({ ...emptyServiceForm }) }}>Cancel</Button>
-            <Button onClick={handleUpdate} disabled={isPending}>{isPending ? "Saving..." : "Save"}</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <FormDialog
+        open={!!editingService}
+        onOpenChange={open => { if (!open) { setEditingService(null); setForm({ ...emptyServiceForm }) } }}
+        title="Edit Service"
+        description="Update service details."
+        pending={isPending}
+        submitLabel="Save"
+        pendingLabel="Saving..."
+        onSubmitClick={handleUpdate}
+      >
+        <div className="space-y-4">
+          <ServiceFormFields idPrefix="edit" values={form} onChange={patch => setForm(f => ({ ...f, ...patch }))} />
+        </div>
+      </FormDialog>
     </div>
   )
 }
