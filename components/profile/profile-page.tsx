@@ -17,29 +17,18 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
 import { Separator } from "@/components/ui/separator"
 import { useToast } from "@/hooks/use-toast"
-import { updateProfile, updatePassword } from "@/lib/appwrite/auth-actions"
+import { updateProfile } from "@/lib/appwrite/auth-actions"
+import { PasswordChangeForm } from "@/components/auth/password-change-form"
 import { User, Mail, Lock, Loader2, CheckCircle2 } from "lucide-react"
 
 const profileSchema = z.object({
   name: nameSchema,
 })
 
-const passwordSchema = z
-  .object({
-    currentPassword: z.string().min(8, "Password must be at least 8 characters"),
-    newPassword: z.string().min(8, "Password must be at least 8 characters"),
-    confirmPassword: z.string().min(8, "Password must be at least 8 characters"),
-  })
-  .refine((data) => data.newPassword === data.confirmPassword, {
-    message: "Passwords don't match",
-    path: ["confirmPassword"],
-  })
-
 export function ProfilePage() {
   const { user, refresh } = useAuth()
   const { toast } = useToast()
   const [isPendingProfile, startProfileTransition] = useTransition()
-  const [isPendingPassword, startPasswordTransition] = useTransition()
 
   const currentRole = user?.role ?? null
 
@@ -56,15 +45,6 @@ export function ProfilePage() {
       profileForm.reset({ name: user.name })
     }
   }, [user?.name, profileForm])
-
-  const passwordForm = useForm<z.infer<typeof passwordSchema>>({
-    resolver: zodResolver(passwordSchema),
-    defaultValues: {
-      currentPassword: "",
-      newPassword: "",
-      confirmPassword: "",
-    },
-  })
 
   const onProfileSubmit = (data: z.infer<typeof profileSchema>) => {
     startProfileTransition(async () => {
@@ -85,31 +65,6 @@ export function ProfilePage() {
           variant: "destructive",
           title: "Error",
           description: error instanceof Error ? error.message : "Failed to update profile",
-        })
-      }
-    })
-  }
-
-  const onPasswordSubmit = (data: z.infer<typeof passwordSchema>) => {
-    startPasswordTransition(async () => {
-      try {
-        const formData = new FormData()
-        formData.append("currentPassword", data.currentPassword)
-        formData.append("newPassword", data.newPassword)
-        const result = await updatePassword(formData)
-        if (!result.success) {
-          throw new Error(result.error)
-        }
-        passwordForm.reset()
-        toast({
-          title: "Password updated",
-          description: "Your password has been changed successfully.",
-        })
-      } catch (error) {
-        toast({
-          variant: "destructive",
-          title: "Error",
-          description: error instanceof Error ? error.message : "Failed to update password",
         })
       }
     })
@@ -224,60 +179,7 @@ export function ProfilePage() {
               <CardDescription>Update your password to keep your account secure</CardDescription>
             </CardHeader>
             <CardContent>
-              <form onSubmit={passwordForm.handleSubmit(onPasswordSubmit)} className="space-y-4">
-                <div className="space-y-2">
-                  <Label htmlFor="currentPassword">Current Password</Label>
-                  <Input
-                    id="currentPassword"
-                    type="password"
-                    placeholder="Enter current password"
-                    {...passwordForm.register("currentPassword")}
-                    disabled={isPendingPassword}
-                  />
-                  {passwordForm.formState.errors.currentPassword && (
-                    <p className="text-sm text-destructive">{passwordForm.formState.errors.currentPassword.message}</p>
-                  )}
-                </div>
-
-                <div className="space-y-2">
-                  <Label htmlFor="newPassword">New Password</Label>
-                  <Input
-                    id="newPassword"
-                    type="password"
-                    placeholder="Enter new password"
-                    {...passwordForm.register("newPassword")}
-                    disabled={isPendingPassword}
-                  />
-                  {passwordForm.formState.errors.newPassword && (
-                    <p className="text-sm text-destructive">{passwordForm.formState.errors.newPassword.message}</p>
-                  )}
-                </div>
-
-                <div className="space-y-2">
-                  <Label htmlFor="confirmPassword">Confirm New Password</Label>
-                  <Input
-                    id="confirmPassword"
-                    type="password"
-                    placeholder="Confirm new password"
-                    {...passwordForm.register("confirmPassword")}
-                    disabled={isPendingPassword}
-                  />
-                  {passwordForm.formState.errors.confirmPassword && (
-                    <p className="text-sm text-destructive">{passwordForm.formState.errors.confirmPassword.message}</p>
-                  )}
-                </div>
-
-                <Button type="submit" disabled={isPendingPassword}>
-                  {isPendingPassword ? (
-                    <>
-                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                      Updating...
-                    </>
-                  ) : (
-                    "Change Password"
-                  )}
-                </Button>
-              </form>
+              <PasswordChangeForm idPrefix="profile-password" onSuccess={() => toast({ title: "Password updated", description: "Your password has been changed successfully." })} />
             </CardContent>
           </Card>
         </div>

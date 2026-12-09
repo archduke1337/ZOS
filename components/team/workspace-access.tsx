@@ -5,6 +5,7 @@ import { assignUserRole, addClientUser } from "@/lib/appwrite/data-actions"
 import { Button } from "@/components/ui/button"
 import { SelectField } from "@/components/ui/select"
 import { Input } from "@/components/ui/input"
+import { actionErrorMessage } from "@/lib/ui/action-error"
 
 type Option = { id: string; name: string }
 
@@ -24,8 +25,8 @@ export function WorkspaceAccess({ roles, clients }: { roles: Option[]; clients: 
       if (kind === "staff") await assignUserRole(id, target)
       else await addClientUser(target, id)
       setMessage("Access saved. The account holder can now refresh their workspace.")
-    } catch {
-      setMessage("Access could not be saved. Check the account ID, existing access and your permissions.")
+    } catch (error) {
+      setMessage(actionErrorMessage(error, "Access could not be saved. Check the account ID, existing access and your permissions."))
     } finally {
       setPending(false)
     }
