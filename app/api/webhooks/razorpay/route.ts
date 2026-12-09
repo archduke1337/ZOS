@@ -5,7 +5,7 @@ import { recordGatewayPayment } from "@/lib/payments/record"
  * Razorpay webhook receiver — the one sanctioned API route (see AGENTS.md):
  * gateway webhooks cannot be server actions. The HMAC signature over the raw
  * body is the only authentication; nothing here trusts browser callbacks.
- * Configure the dashboard webhook URL to https://<workspace-domain>/api/webhooks/razorpay
+ * Configure the dashboard webhook URL to https://zos.zocav.tech/api/webhooks/razorpay
  * with the `payment_link.paid` event (see docs/PAYMENTS.md).
  */
 export async function POST(request: Request) {
