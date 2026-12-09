@@ -1625,8 +1625,10 @@ export async function getInvoiceStats(): Promise<{ total: number; totalInvoiced:
       listAllDocuments<Invoice>(databases, C.invoices, [
         Query.select(["status", "total", "dueDate"]), Query.orderAsc("$id"),
       ]),
+      // No Query.select here: "invoice" is a relationship column and
+      // TablesDB rejects selecting relationship attributes (400).
       listAllDocuments<InvoicePayment>(databases, C.invoicePayments, [
-        Query.select(["amount", "paymentDate", "invoice"]), Query.orderAsc("$id"),
+        Query.orderAsc("$id"),
       ]),
     ])
     const collections = summarizeCollections(invoices, payments)
@@ -2353,8 +2355,10 @@ export async function getDashboardOverview() {
       listAllDocuments<Expense>(databases, C.expenses, [Query.orderDesc("$createdAt"), Query.orderDesc("$id")]),
       listAllDocuments<Invoice>(databases, C.invoices, [Query.orderDesc("$createdAt"), Query.orderDesc("$id")]),
       listAllDocuments<Quotation>(databases, C.quotations, [Query.orderDesc("$createdAt"), Query.orderDesc("$id")]),
+      // No Query.select here: "project" is a relationship column and
+      // TablesDB rejects selecting relationship attributes (400).
       listAllDocuments<Budget>(databases, C.budgets, [
-        Query.select(["totalAmount", "project"]), Query.orderAsc("$id"),
+        Query.orderAsc("$id"),
       ]),
       getWorkspaceStaff(),
       listAllDocuments<ClientUser>(databases, C.clientUsers, [
@@ -2401,16 +2405,18 @@ export async function getReportsOverview(range: ReportsRange) {
     const { databases } = await createStaffClient()
     const paymentsAttempt = fetchPaymentsAttempt(databases)
     const [projects, clients, staff, expenses, invoices, quotations, tasks, paymentsResult] = await Promise.all([
+      // No Query.select here: "client" is a relationship column (400 if selected).
       listAllDocuments<Project>(databases, C.projects, [
-        Query.select(["status", "client"]), Query.orderAsc("$id"),
+        Query.orderAsc("$id"),
       ]),
       listAllDocuments<Client>(databases, C.clients, [
         Query.select(["name"]), Query.orderAsc("$id"),
       ]),
       getWorkspaceStaff(),
       listAllDocuments<Expense>(databases, C.expenses, [Query.orderDesc("$createdAt"), Query.orderDesc("$id")]),
+      // No Query.select here: "client" is a relationship column (400 if selected).
       listAllDocuments<Invoice>(databases, C.invoices, [
-        Query.select(["status", "total", "issueDate", "client"]), Query.orderAsc("$id"),
+        Query.orderAsc("$id"),
       ]),
       listAllDocuments<Quotation>(databases, C.quotations, [
         Query.select(["status", "total"]), Query.orderAsc("$id"),
