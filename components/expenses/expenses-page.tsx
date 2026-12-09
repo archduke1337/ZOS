@@ -22,6 +22,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog"
+import { FormDialog } from "@/components/ui/form-dialog"
 import { NONE_SELECT_VALUE, NoneSelectItem, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { TableSkeleton } from "@/components/dashboard/loading-skeleton"
@@ -183,19 +184,22 @@ export function ExpensesPage() {
             {allExpenses.length} expense{allExpenses.length !== 1 ? "s" : ""} recorded
           </p>
         </div>
-        <Dialog open={addExpenseOpen} onOpenChange={(open) => {
-          setAddExpenseOpen(open)
-          if (!open) setForm({ ...emptyForm })
-        }}>
-          <DialogTrigger asChild>
-            <Button><Plus className="h-4 w-4 mr-2" /> Add Expense</Button>
-          </DialogTrigger>
-          <DialogContent className="sm:max-w-[500px]">
-            <DialogHeader>
-              <DialogTitle>Add Expense</DialogTitle>
-              <DialogDescription>Record a new project expense</DialogDescription>
-            </DialogHeader>
-            <div className="space-y-4">
+        <FormDialog
+          open={addExpenseOpen}
+          onOpenChange={(open) => {
+            setAddExpenseOpen(open)
+            if (!open) setForm({ ...emptyForm })
+          }}
+          title="Add Expense"
+          description="Record a new project expense"
+          pending={isPending}
+          submitLabel="Add Expense"
+          pendingLabel="Adding..."
+          onSubmitClick={handleAddExpense}
+          contentClassName="sm:max-w-[500px]"
+          trigger={<DialogTrigger asChild><Button><Plus className="h-4 w-4 mr-2" /> Add Expense</Button></DialogTrigger>}
+        >
+          <div className="space-y-4">
               {/* Project + Task */}
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
@@ -266,25 +270,18 @@ export function ExpensesPage() {
               </div>
 
               {/* Description */}
-              <div className="space-y-2">
-                <Label htmlFor="exp-description">Description</Label>
-                <Textarea
-                  id="exp-description"
-                  value={form.description}
-                  onChange={(e) => setForm({ ...form, description: e.target.value })}
-                  placeholder="Notes about this expense..."
-                  rows={2}
-                />
-              </div>
+            <div className="space-y-2">
+              <Label htmlFor="exp-description">Description</Label>
+              <Textarea
+                id="exp-description"
+                value={form.description}
+                onChange={(e) => setForm({ ...form, description: e.target.value })}
+                placeholder="Notes about this expense..."
+                rows={2}
+              />
             </div>
-            <DialogFooter>
-              <Button variant="outline" onClick={() => setAddExpenseOpen(false)}>Cancel</Button>
-              <Button onClick={handleAddExpense} disabled={isPending}>
-                {isPending ? "Adding..." : "Add Expense"}
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
+          </div>
+        </FormDialog>
       </div>
 
       {/* Stats Cards */}
