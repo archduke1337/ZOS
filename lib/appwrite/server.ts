@@ -1,5 +1,6 @@
 import "server-only"
 
+import { cache } from "react"
 import { Client, Account, TablesDB, Storage, Tokens, Users } from "node-appwrite"
 import { connection } from "next/server"
 import { cookies, headers } from "next/headers"
@@ -94,8 +95,9 @@ export async function createSessionClient() {
   }
 }
 
-// Get current logged in user
-export async function getLoggedInUser() {
+// Get current logged in user (once per request: guards, actions, and the
+// activity logger all need it and previously refetched the account each time)
+export const getLoggedInUser = cache(async () => {
   await connection()
   try {
     const { account } = await createSessionClient()
@@ -104,7 +106,7 @@ export async function getLoggedInUser() {
   } catch {
     return null
   }
-}
+})
 
 // Set session cookie
 export async function setSessionCookie(secret: string) {
