@@ -1416,6 +1416,56 @@ export async function getQuotation(id: string): Promise<Quotation | null> {
   }
 }
 
+// ── Document items ──────────────────────────────────────────────────────
+// Shared skeleton for quotation/invoice line items. The divergent rules stay
+// explicit at the call sites: quotations carry serviceId and freeze on
+// accept/reject; invoices recalculate through the payment-aware path.
+
+type DocumentItemInput = { description: string; quantity: number; unitPrice: number; serviceId?: string }
+
+async function insertDocumentItems(databases: StaffDatabases, itemsTableId: string, parentField: string, parentId: string, items: DocumentItemInput[], transactionId: string) {
+  const databaseId = await workspaceDatabaseId()
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i]
+    await databases.createRow({ databaseId, tableId: itemsTableId, rowId: ID.unique(), data: {
+      [parentField]: parentId,
+      ...("serviceId" in item ? { serviceId: item.serviceId || null } : {}),
+      description: item.description,
+      quantity: item.quantity,
+      unitPrice: item.unitPrice,
+      amount: lineAmount(item.quantity, item.unitPrice),
+      sortOrder: i,
+    }, permissions: undefined, transactionId })
+  }
+}
+
+async function insertDocumentItem(databases: StaffDatabases, itemsTableId: string, parentField: string, parentId: string, item: DocumentItemInput & { sortOrder?: number }, transactionId: string) {
+  const databaseId = await workspaceDatabaseId()
+  return databases.createRow({ databaseId, tableId: itemsTableId, rowId: ID.unique(), data: {
+    [parentField]: parentId,
+    ...("serviceId" in item ? { serviceId: item.serviceId || null } : {}),
+    description: item.description,
+    quantity: item.quantity,
+    unitPrice: item.unitPrice,
+    amount: lineAmount(item.quantity, item.unitPrice),
+    sortOrder: item.sortOrder ?? 0,
+  }, permissions: undefined, transactionId })
+}
+
+async function removeDocumentItem(databases: StaffDatabases, itemsTableId: string, id: string, parentField: string, hooks: {
+  beforeDelete?: (parentId: string, transactionId: string) => Promise<void>
+  afterDelete?: (parentId: string, transactionId: string) => Promise<void>
+}) {
+  const databaseId = await workspaceDatabaseId()
+  await withTransaction(databases, async transactionId => {
+    const item = await databases.getRow({ databaseId, tableId: itemsTableId, rowId: id, transactionId }) as unknown as Record<string, unknown>
+    const parentId = relationId(item[parentField])
+    if (parentId && hooks.beforeDelete) await hooks.beforeDelete(parentId, transactionId)
+    await databases.deleteRow({ databaseId, tableId: itemsTableId, rowId: id, transactionId })
+    if (parentId && hooks.afterDelete) await hooks.afterDelete(parentId, transactionId)
+  })
+}
+
 export async function createQuotation(data: Parameters<typeof createQuotationImpl>[0]) {
   return mutate("create quotation", () => createQuotationImpl(data))
 }
@@ -1458,18 +1508,7 @@ async function createQuotationImpl(data: {
       createdBy: user.$id,
     }, permissions: undefined, transactionId })
 
-    for (let i = 0; i < parsed.items.length; i++) {
-      const item = parsed.items[i]
-      await databases.createRow({ databaseId, tableId: C.quotationItems, rowId: ID.unique(), data: {
-        quotation: quotation.$id,
-        serviceId: item.serviceId || null,
-        description: item.description,
-        quantity: item.quantity,
-        unitPrice: item.unitPrice,
-        amount: lineAmount(item.quantity, item.unitPrice),
-        sortOrder: i,
-      }, permissions: undefined, transactionId })
-    }
+    await insertDocumentItems(databases, C.quotationItems, "quotation", quotation.$id, parsed.items, transactionId)
     return quotation
   })
 
@@ -1560,15 +1599,7 @@ export async function addQuotationItem(quotationId: string, data: {
     const doc = await withTransaction(databases, async transactionId => {
       const quotation = await databases.getRow({ databaseId, tableId: C.quotations, rowId: quotationId, transactionId })
       assertQuotationEditable(String(quotation.status))
-      const item = await databases.createRow({ databaseId, tableId: C.quotationItems, rowId: ID.unique(), data: {
-        quotation: quotationId,
-        serviceId: data.serviceId || null,
-        description: data.description,
-        quantity: data.quantity,
-        unitPrice: data.unitPrice,
-        amount: lineAmount(data.quantity, data.unitPrice),
-        sortOrder: data.sortOrder ?? 0,
-      }, permissions: undefined, transactionId })
+      const item = await insertDocumentItem(databases, C.quotationItems, "quotation", quotationId, data, transactionId)
       await recalculateQuotationTotals(databases, quotationId, transactionId)
       return item
     })
@@ -1587,16 +1618,12 @@ async function deleteQuotationItemImpl(id: string) {
   await requireFinanceWrite()
   assertInput(idSchema, id)
   const { databases } = await createStaffClient()
-  const databaseId = await workspaceDatabaseId()
-  await withTransaction(databases, async transactionId => {
-    const item = await databases.getRow({ databaseId, tableId: C.quotationItems, rowId: id, transactionId })
-    const quotationId = relationId(item.quotation)
-    if (quotationId) {
-      const quotation = await databases.getRow({ databaseId, tableId: C.quotations, rowId: quotationId, transactionId })
+  await removeDocumentItem(databases, C.quotationItems, id, "quotation", {
+    beforeDelete: async (quotationId, transactionId) => {
+      const quotation = await databases.getRow({ databaseId: await workspaceDatabaseId(), tableId: C.quotations, rowId: quotationId, transactionId })
       assertQuotationEditable(String(quotation.status))
-    }
-    await databases.deleteRow({ databaseId, tableId: C.quotationItems, rowId: id, transactionId })
-    if (quotationId) await recalculateQuotationTotals(databases, quotationId, transactionId)
+    },
+    afterDelete: (quotationId, transactionId) => recalculateQuotationTotals(databases, quotationId, transactionId),
   })
   revalidatePath("/quotes")
 }
@@ -1705,17 +1732,7 @@ async function createInvoiceImpl(data: {
       createdBy: user.$id,
     }, permissions: undefined, transactionId })
 
-    for (let i = 0; i < parsed.items.length; i++) {
-      const item = parsed.items[i]
-      await databases.createRow({ databaseId, tableId: C.invoiceItems, rowId: ID.unique(), data: {
-        invoice: invoice.$id,
-        description: item.description,
-        quantity: item.quantity,
-        unitPrice: item.unitPrice,
-        amount: lineAmount(item.quantity, item.unitPrice),
-        sortOrder: i,
-      }, permissions: undefined, transactionId })
-    }
+    await insertDocumentItems(databases, C.invoiceItems, "invoice", invoice.$id, parsed.items, transactionId)
     return invoice
   })
 
@@ -1815,16 +1832,8 @@ export async function addInvoiceItem(invoiceId: string, data: {
     assertInput(idSchema, invoiceId)
     if (data.sortOrder !== undefined && (!Number.isInteger(data.sortOrder) || data.sortOrder < 0)) throw new AppError("invalid", "Sort order must be a nonnegative integer.")
     const { databases } = await createStaffClient()
-    const databaseId = await workspaceDatabaseId()
     const doc = await withTransaction(databases, async transactionId => {
-      const item = await databases.createRow({ databaseId, tableId: C.invoiceItems, rowId: ID.unique(), data: {
-        invoice: invoiceId,
-        description: data.description,
-        quantity: data.quantity,
-        unitPrice: data.unitPrice,
-        amount: lineAmount(data.quantity, data.unitPrice),
-        sortOrder: data.sortOrder ?? 0,
-      }, permissions: undefined, transactionId })
+      const item = await insertDocumentItem(databases, C.invoiceItems, "invoice", invoiceId, data, transactionId)
       await recalculateInvoiceTotals(databases, invoiceId, transactionId)
       return item
     })
@@ -1843,12 +1852,8 @@ async function deleteInvoiceItemImpl(id: string) {
   await requireFinanceWrite()
   assertInput(idSchema, id)
   const { databases } = await createStaffClient()
-  const databaseId = await workspaceDatabaseId()
-  await withTransaction(databases, async transactionId => {
-    const item = await databases.getRow({ databaseId, tableId: C.invoiceItems, rowId: id, transactionId })
-    const invoiceId = relationId(item.invoice)
-    await databases.deleteRow({ databaseId, tableId: C.invoiceItems, rowId: id, transactionId })
-    if (invoiceId) await recalculateInvoiceTotals(databases, invoiceId, transactionId)
+  await removeDocumentItem(databases, C.invoiceItems, id, "invoice", {
+    afterDelete: (invoiceId, transactionId) => recalculateInvoiceTotals(databases, invoiceId, transactionId),
   })
   revalidatePath("/invoices")
 }
