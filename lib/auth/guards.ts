@@ -146,9 +146,21 @@ export const workspaceDestination = cache(async () => {
     await requireStaff()
     return "/dashboard"
   } catch (error) {
-    if (!(error instanceof AppError) || error.code !== "forbidden") throw error
+    // Auth pages call this during render. Rethrowing a transient config/DB
+    // failure there surfaces as a server-render error (React #441 in
+    // production) and strands the user off the login form, so degrade to
+    // /login instead and keep the detail in the server log.
+    if (!(error instanceof AppError) || error.code !== "forbidden") {
+      console.error("[auth] unable to resolve workspace destination", error)
+      return "/login"
+    }
   }
-  const { databases } = await createAdminClient()
-  const links = await databases.listRows({ databaseId: await workspaceDatabaseId(), tableId: C.clientUsers, queries: [Query.equal("userId", user.$id), Query.limit(1)] })
-  return links.rows.length ? "/portal" : "/access"
+  try {
+    const { databases } = await createAdminClient()
+    const links = await databases.listRows({ databaseId: await workspaceDatabaseId(), tableId: C.clientUsers, queries: [Query.equal("userId", user.$id), Query.limit(1)] })
+    return links.rows.length ? "/portal" : "/access"
+  } catch (error) {
+    console.error("[auth] unable to resolve portal link", error)
+    return "/login"
+  }
 })
