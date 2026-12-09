@@ -12,6 +12,7 @@ import { cancelPaymentLink, createPaymentLink, notifyPaymentLink } from "@/lib/p
 import { stageInvoiceForPayment, syncInvoicePaymentStatus } from "@/lib/payments/record"
 import type { GatewayProviderId } from "@/lib/payments/types"
 import { summarizeCollections } from "@/lib/finance/collections"
+import { utcTodayKey } from "@/lib/dates"
 import { rupeeLabel } from "@/lib/finance/money"
 import { buildDashboardOverview } from "@/lib/dashboard/overview"
 import { buildReportsOverview, type ReportsRange } from "@/lib/reports/overview"
@@ -53,6 +54,7 @@ import type {
   InvoiceItem,
   InvoicePayment,
   PaymentLink,
+  GatewayEvent,
   Activity,
   Service,
   Deliverable,
@@ -2698,6 +2700,100 @@ export async function getDashboardOverview() {
     })
   } catch (error) {
     throw toActionError(error, "dashboard overview")
+  }
+}
+
+/**
+ * Operational exceptions needing a human: gateway money that could not be
+ * booked (dead-lettered webhook events), agency payment links that expired
+ * while still unpaid, and overdue open invoices. Data already exists in
+ * `gateway_events` / `payment_links` / invoices — this surfaces it on the
+ * dashboard instead of leaving it in tables and logs.
+ */
+export async function getAttentionItems() {
+  try {
+    const { databases } = await createStaffClient()
+    const databaseId = await workspaceDatabaseId()
+    const today = utcTodayKey()
+    const nowIso = new Date().toISOString()
+
+    const [eventsResult, expiredResult, openResult] = await Promise.all([
+      databases.listRows({
+        databaseId, tableId: C.gatewayEvents,
+        queries: [Query.orderDesc("$createdAt"), Query.orderDesc("$id"), Query.limit(10)],
+      }),
+      databases.listRows({
+        databaseId, tableId: C.paymentLinks,
+        queries: [
+          Query.equal("status", "active"),
+          Query.lessThan("expiresAt", nowIso),
+          Query.orderDesc("expiresAt"), Query.orderDesc("$id"), Query.limit(10),
+        ],
+      }),
+      databases.listRows({
+        databaseId, tableId: C.invoices,
+        queries: [
+          Query.equal("status", ["sent", "partially_paid", "overdue"]),
+          Query.select(["invoiceNumber", "status", "total", "dueDate"]),
+          Query.orderAsc("dueDate"), Query.orderAsc("$id"), Query.limit(100),
+        ],
+      }),
+    ])
+
+    const openInvoices = openResult.rows as unknown as Pick<Invoice, "$id" | "invoiceNumber" | "status" | "total" | "dueDate">[]
+    const openPayments = openInvoices.length === 0 ? [] : await listAllDocuments<InvoicePayment>(databases, C.invoicePayments, [
+      Query.equal("invoice", openInvoices.map(invoice => invoice.$id)), Query.orderAsc("$id"),
+    ])
+    const overdue = openInvoices
+      .filter(invoice => invoice.dueDate.slice(0, 10) < today)
+      .map(invoice => ({
+        invoiceId: invoice.$id,
+        invoiceNumber: invoice.invoiceNumber,
+        status: invoice.status,
+        dueDate: invoice.dueDate,
+        balance: remainingCents(Number(invoice.total), openPayments.filter(p => relationId(p.invoice) === invoice.$id)) / 100,
+      }))
+      .filter(row => row.balance > 0)
+      .slice(0, 10)
+
+    const referencedIds = new Set<string>()
+    for (const row of eventsResult.rows) {
+      const event = row as unknown as GatewayEvent
+      if (event.invoiceId) referencedIds.add(event.invoiceId)
+    }
+    for (const row of expiredResult.rows) {
+      const link = row as unknown as PaymentLink
+      if (link.invoiceId) referencedIds.add(link.invoiceId)
+    }
+    const numberById = new Map<string, string>()
+    if (referencedIds.size > 0) {
+      const referenced = await listAllDocuments<Pick<Invoice, "$id" | "invoiceNumber">>(databases, C.invoices, [
+        Query.equal("$id", [...referencedIds]), Query.select(["invoiceNumber"]),
+      ])
+      for (const invoice of referenced) numberById.set(invoice.$id, invoice.invoiceNumber)
+    }
+
+    return {
+      gatewayEvents: (eventsResult.rows as unknown as GatewayEvent[]).map(event => ({
+        id: event.$id,
+        eventType: event.eventType,
+        reason: event.reason,
+        amountCents: event.amountCents,
+        invoiceId: event.invoiceId,
+        invoiceNumber: event.invoiceId ? (numberById.get(event.invoiceId) ?? null) : null,
+        createdAt: event.$createdAt,
+      })),
+      expiredLinks: (expiredResult.rows as unknown as PaymentLink[]).map(link => ({
+        id: link.$id,
+        invoiceId: link.invoiceId,
+        invoiceNumber: numberById.get(link.invoiceId) ?? null,
+        amount: link.amount,
+        expiredAt: link.expiresAt,
+      })),
+      overdue,
+    }
+  } catch (error) {
+    throw toActionError(error, "attention items")
   }
 }
 

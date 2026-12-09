@@ -2,7 +2,7 @@
 
 import { initials } from "@/lib/ui/names"
 import { formatDate } from "@/lib/dates"
-import { formatCompactCurrency } from "@/lib/finance/money"
+import { formatCompactCurrency, formatCurrency } from "@/lib/finance/money"
 import { humanizeStatus, projectStatusClasses } from "@/lib/ui/status"
 import { PageHeading } from "@/components/ui/page-heading"
 
@@ -13,7 +13,7 @@ import { Progress } from "@/components/ui/progress"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { KPICardSkeleton, TableSkeleton } from "./loading-skeleton"
 import { FirstRunChecklist } from "./first-run-checklist"
-import { useDashboardOverview } from "@/hooks/use-data"
+import { useDashboardOverview, useAttentionItems } from "@/hooks/use-data"
 import {
   FolderKanban,
   AlertTriangle,
@@ -176,6 +176,8 @@ export function DashboardOverview() {
           </Button>
         </div>
       </div>
+
+      <NeedsAttentionSection />
 
       {/* Primary KPI Cards */}
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
@@ -655,5 +657,90 @@ export function DashboardOverview() {
         </CardContent>
       </Card>
     </div>
+  )
+}
+
+const GATEWAY_EVENT_LABELS: Record<string, string> = {
+  invoice_not_found: "Payment received for a missing/deleted invoice",
+  cancelled: "Payment received after the invoice was cancelled",
+  draft: "Payment received while the invoice was still a draft",
+  already_paid: "An extra payment arrived after the invoice was settled",
+  excess_unrecorded: "Collected more than the remaining balance",
+  duplicate: "Duplicate payment notification",
+  unhandled_event: "Gateway event needing review",
+}
+
+/**
+ * Operational exceptions that need a human: money Razorpay collected but we
+ * could not book, payment links that expired unpaid, and overdue invoices.
+ * Renders nothing when everything is clean.
+ */
+function NeedsAttentionSection() {
+  const { attention, isLoading } = useAttentionItems()
+  if (isLoading || !attention) return null
+  const total = attention.gatewayEvents.length + attention.expiredLinks.length + attention.overdue.length
+  if (total === 0) return null
+
+  return (
+    <Card className="border-warning/50 bg-warning/10 shadow-sm" role="region" aria-label="Needs attention">
+      <CardHeader className="pb-3">
+        <CardTitle className="flex items-center gap-2 text-base">
+          <AlertTriangle className="h-5 w-5 text-warning" aria-hidden />
+          Needs attention
+          <Badge variant="secondary">{total}</Badge>
+        </CardTitle>
+        <CardDescription className="text-muted-foreground">
+          Payments and invoices that need a look — nothing here resolves itself.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4 text-sm">
+        {attention.gatewayEvents.length > 0 && (
+          <div>
+            <p className="mb-1 font-medium">Gateway payments needing reconciliation</p>
+            <ul className="space-y-1">
+              {attention.gatewayEvents.map(event => (
+                <li key={event.id} className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <span>{GATEWAY_EVENT_LABELS[event.reason ?? ""] ?? event.eventType}</span>
+                  {event.invoiceNumber
+                    ? <Link href="/invoices" className="font-medium text-primary hover:underline">{event.invoiceNumber}</Link>
+                    : <span className="text-muted-foreground">(invoice not found)</span>}
+                  {event.amountCents != null && <span className="text-muted-foreground">{formatCurrency(event.amountCents / 100)}</span>}
+                  <span className="text-xs text-muted-foreground">{formatDate(event.createdAt)}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {attention.expiredLinks.length > 0 && (
+          <div>
+            <p className="mb-1 font-medium">Payment links expired before payment</p>
+            <ul className="space-y-1">
+              {attention.expiredLinks.map(link => (
+                <li key={link.id} className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  {link.invoiceNumber
+                    ? <Link href="/invoices" className="font-medium text-primary hover:underline">{link.invoiceNumber}</Link>
+                    : <span className="text-muted-foreground">Invoice</span>}
+                  <span>{formatCurrency(link.amount)} link expired {formatDate(link.expiredAt ?? "")} — re-issue from the invoice if still due.</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {attention.overdue.length > 0 && (
+          <div>
+            <p className="mb-1 font-medium">Overdue invoices</p>
+            <ul className="space-y-1">
+              {attention.overdue.map(row => (
+                <li key={row.invoiceId} className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <Link href="/invoices" className="font-medium text-primary hover:underline">{row.invoiceNumber}</Link>
+                  <span>{formatCurrency(row.balance)} due since {formatDate(row.dueDate)}</span>
+                  <Badge variant="destructive">Overdue</Badge>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </CardContent>
+    </Card>
   )
 }

@@ -27,6 +27,7 @@ import {
   getPortalQuotations,
   getPortalOverview,
   getDashboardOverview,
+  getAttentionItems,
   getReportsOverview,
   getInvoiceStats,
   getClientStats,
@@ -391,6 +392,11 @@ export function useWorkspaceStaff(options = realtimeOptions) {
 export function useDashboardOverview(options = overviewOptions) {
   const { data, isLoading, isValidating, isError, refresh } = useAction<DashboardOverviewData>(["dashboardOverview"], () => getDashboardOverview(), options)
   return { overview: data, isLoading, isValidating, isError, refresh }
+}
+
+export function useAttentionItems(options = overviewOptions) {
+  const { data, isLoading, isError, refresh } = useAction(["attentionItems"], () => getAttentionItems(), options)
+  return { attention: data, isLoading, isError, refresh }
 }
 
 export function useReportsOverview(range: ReportsRange, options = overviewOptions) {

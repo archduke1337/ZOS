@@ -91,7 +91,11 @@ export function Sidebar({ collapsed, onToggle, workspaceName }: SidebarProps & {
   return (
     <aside className={cn("hidden shrink-0 flex-col border-r bg-sidebar md:flex", collapsed ? "w-14" : "w-56")}>
       <div className="flex h-16 items-center justify-between gap-1 border-b px-2">
-        {!collapsed && <Link href="/dashboard" className="truncate px-2 font-semibold">{workspaceName}</Link>}
+        <Link href="/dashboard" className="flex min-w-0 items-center gap-2 px-2" aria-label={workspaceName}>
+          {/* eslint-disable-next-line @next/next/no-img-element -- fixed brand asset, square logo */}
+          <img src="/logo.png" alt="" className="h-9 w-9 shrink-0 rounded-md object-contain" />
+          {!collapsed && <span className="truncate font-semibold">{workspaceName}</span>}
+        </Link>
         <Button variant="ghost" size="icon" onClick={onToggle} aria-label={collapsed ? "Expand navigation" : "Collapse navigation"}>
           <ChevronLeft className={cn("size-4", collapsed && "rotate-180")} />
         </Button>
@@ -109,7 +113,11 @@ export function MobileSidebar({ workspaceName }: { workspaceName: string }) {
         <Button variant="ghost" size="icon" className="md:hidden" aria-label="Open workspace navigation"><Menu className="size-5" /></Button>
       </SheetTrigger>
       <SheetContent side="left" className="flex w-64 flex-col bg-sidebar p-0">
-        <SheetTitle className="flex h-16 shrink-0 items-center border-b px-4">{workspaceName}</SheetTitle>
+        <SheetTitle className="flex h-16 shrink-0 items-center gap-2 border-b px-4">
+          {/* eslint-disable-next-line @next/next/no-img-element -- fixed brand asset, square logo */}
+          <img src="/logo.png" alt="" className="h-9 w-9 rounded-md object-contain" />
+          <span className="truncate">{workspaceName}</span>
+        </SheetTitle>
         <ScrollArea className="min-h-0 flex-1"><Navigation onNavigate={() => setOpen(false)} /></ScrollArea>
       </SheetContent>
     </Sheet>

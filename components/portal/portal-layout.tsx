@@ -42,7 +42,11 @@ export function PortalLayout({ children }: { children: React.ReactNode }) {
       <header className="sticky top-0 z-50 border-b bg-background">
         <div className="mx-auto max-w-7xl px-4 sm:px-8">
           <div className="flex h-14 items-center justify-between gap-3">
-            <Link href="/portal" className="min-w-0 truncate font-semibold">{client?.name ?? "Client portal"}</Link>
+            <Link href="/portal" className="flex min-w-0 items-center gap-2 font-semibold">
+              {/* eslint-disable-next-line @next/next/no-img-element -- fixed brand asset, square logo */}
+              <img src="/logo.png" alt="" className="h-9 w-9 shrink-0 rounded-md object-contain" />
+              <span className="truncate">{client?.name ?? "Client portal"}</span>
+            </Link>
             <Button variant="ghost" size="sm" disabled={signingOut} onClick={handleSignOut}>
               <LogOut className="size-4" aria-hidden /> Sign out
             </Button>
