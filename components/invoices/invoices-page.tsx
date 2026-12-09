@@ -83,6 +83,7 @@ interface InvoiceFormState {
   taxRate: number
   discount: number
   notes: string
+  internalNotes: string
   upiId: string
   items: LineItem[]
 }
@@ -96,6 +97,7 @@ const emptyForm: InvoiceFormState = {
   taxRate: 18,
   discount: 0,
   notes: "",
+  internalNotes: "",
   upiId: "",
   items: [{ description: "", quantity: 1, unitPrice: 0 }],
 }
@@ -198,6 +200,7 @@ export function InvoicesPage() {
           issueDate: form.issueDate,
           dueDate: form.dueDate,
           notes: form.notes || undefined,
+          internalNotes: form.internalNotes || undefined,
           upiId: form.upiId || undefined,
         })
         toast({ title: "Invoice created", description: `Invoice ${form.invoiceNumber} created successfully` })
@@ -386,12 +389,22 @@ export function InvoicesPage() {
               {/* Notes & UPI */}
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
-                  <Label htmlFor="inv-notes">Notes</Label>
+                  <Label htmlFor="inv-notes">Notes (client-visible)</Label>
                   <Textarea
                     id="inv-notes"
                     value={form.notes}
                     onChange={(e) => setForm({ ...form, notes: e.target.value })}
                     placeholder="Payment terms, thank you note, etc."
+                    rows={3}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="inv-internal-notes">Internal notes (staff only)</Label>
+                  <Textarea
+                    id="inv-internal-notes"
+                    value={form.internalNotes}
+                    onChange={(e) => setForm({ ...form, internalNotes: e.target.value })}
+                    placeholder="Working notes — never shown in the client portal"
                     rows={3}
                   />
                 </div>
@@ -644,6 +657,12 @@ export function InvoicesPage() {
                 <div className="text-sm">
                   <span className="text-muted-foreground">Notes</span>
                   <p className="mt-1">{viewInvoice.notes}</p>
+                </div>
+              )}
+              {viewInvoice.internalNotes && (
+                <div className="text-sm">
+                  <span className="text-muted-foreground">Internal notes (staff only)</span>
+                  <p className="mt-1">{viewInvoice.internalNotes}</p>
                 </div>
               )}
               {viewInvoice.upiId && (

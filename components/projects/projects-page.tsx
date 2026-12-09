@@ -139,6 +139,7 @@ export function ProjectsPage() {
     const data = {
       name: createFormState.name,
       description: createFormState.description || undefined,
+      internalNotes: createFormState.internalNotes || undefined,
       clientId: createFormState.clientId || undefined,
       priority: createFormState.priority || "medium",
       startDate: createFormState.startDate || undefined,
@@ -199,6 +200,7 @@ export function ProjectsPage() {
     setEditFormState({
       name: project.name,
       description: project.description || "",
+      internalNotes: project.internalNotes || "",
       clientId: relationId(project.client) ?? "",
       priority: project.priority || "medium",
       startDate: project.startDate ? new Date(project.startDate).toISOString().split("T")[0] : "",
@@ -215,6 +217,7 @@ export function ProjectsPage() {
         await updateProject(editingProject.$id, {
           name: editFormState.name,
           description: editFormState.description || null,
+          internalNotes: editFormState.internalNotes || null,
           clientId: editFormState.clientId || null,
           priority: editFormState.priority,
           startDate: editFormState.startDate || null,
@@ -594,6 +597,13 @@ export function ProjectsPage() {
                   <div>
                     <Label className="text-sm text-muted-foreground">Description</Label>
                     <p className="mt-1">{viewingProject.description}</p>
+                  </div>
+                )}
+
+                {viewingProject.internalNotes && (
+                  <div>
+                    <Label className="text-sm text-muted-foreground">Internal notes (staff only)</Label>
+                    <p className="mt-1">{viewingProject.internalNotes}</p>
                   </div>
                 )}
 

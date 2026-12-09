@@ -156,6 +156,7 @@ export interface ClientUser extends Models.Row {
 export interface Project extends Models.Row {
   name: string;
   description: string | null;
+  internalNotes: string | null;
   status: ProjectStatus;
   priority: ProjectPriority;
   startDate: string | null;
@@ -297,6 +298,7 @@ export interface Invoice extends Models.Row {
   issueDate: string;
   dueDate: string;
   notes: string | null;
+  internalNotes: string | null;
   upiId: string | null;
   createdBy: string | null;
   // Relationship FK

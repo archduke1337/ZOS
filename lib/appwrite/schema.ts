@@ -146,6 +146,7 @@ const projects: CollDef = {
   attributes: [
     { key: "name", type: "string", size: 200, required: true },
     { key: "description", type: "string", size: 10000, required: false },
+    { key: "internalNotes", type: "string", size: 10000, required: false },
     {
       key: "status",
       type: "enum",
@@ -377,6 +378,7 @@ const invoices: CollDef = {
     { key: "issueDate", type: "datetime", required: true },
     { key: "dueDate", type: "datetime", required: true },
     { key: "notes", type: "string", size: 10000, required: false },
+    { key: "internalNotes", type: "string", size: 10000, required: false },
     { key: "upiId", type: "string", size: 100, required: false },
     { key: "createdBy", type: "string", size: 36, required: false },
     // 'client' is a relationship → clients

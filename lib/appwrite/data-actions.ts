@@ -734,6 +734,7 @@ export async function createProject(data: {
   const doc = await databases.createRow({ databaseId: await workspaceDatabaseId(), tableId: C.projects, rowId: ID.unique(), data: {
     name: parsed.name,
     description: parsed.description || null,
+    internalNotes: parsed.internalNotes || null,
     client: parsed.clientId || null,
     status: parsed.status,
     priority: parsed.priority,
@@ -1664,6 +1665,7 @@ async function createInvoiceImpl(data: {
   issueDate: string
   dueDate: string
   notes?: string
+  internalNotes?: string
   upiId?: string
 }) {
   const user = await requireFinanceWrite()
@@ -1696,6 +1698,7 @@ async function createInvoiceImpl(data: {
       issueDate: parsed.issueDate,
       dueDate: parsed.dueDate,
       notes: parsed.notes || null,
+      internalNotes: parsed.internalNotes || null,
       upiId: parsed.upiId || null,
       createdBy: user.$id,
     }, permissions: undefined, transactionId })

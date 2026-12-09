@@ -8,6 +8,7 @@ import type { Client } from "@/lib/appwrite/types"
 export type ProjectFormData = {
   name: string
   description: string
+  internalNotes: string
   clientId: string
   priority: string
   startDate: string
@@ -17,6 +18,7 @@ export type ProjectFormData = {
 export const emptyProjectForm: ProjectFormData = {
   name: "",
   description: "",
+  internalNotes: "",
   clientId: "",
   priority: "medium",
   startDate: "",
@@ -54,6 +56,18 @@ export function ProjectFormFields({ idPrefix, values, onChange, clients }: {
           rows={2}
           value={values.description}
           onChange={(e) => onChange({ description: e.target.value })}
+        />
+      </div>
+
+      <div className="grid gap-2">
+        <Label htmlFor={id("internalNotes")}>Internal notes (staff only)</Label>
+        <textarea
+          id={id("internalNotes")}
+          placeholder="Working notes — never shown in the client portal"
+          className="w-full px-3 py-2 border rounded-md text-sm resize-none bg-transparent"
+          rows={2}
+          value={values.internalNotes}
+          onChange={(e) => onChange({ internalNotes: e.target.value })}
         />
       </div>
 
