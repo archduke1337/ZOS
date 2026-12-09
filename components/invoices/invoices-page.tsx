@@ -89,6 +89,9 @@ interface InvoiceFormState {
   notes: string
   internalNotes: string
   items: LineItem[]
+  // Agency-controlled initiation: on create, send the invoice and issue the
+  // Razorpay link immediately (client gets Razorpay SMS/email notification).
+  initiatePayment: boolean
 }
 
 function dateInDays(days: number): string {
@@ -119,6 +122,7 @@ function emptyInvoiceForm(): InvoiceFormState {
     notes: "",
     internalNotes: "",
     items: [{ description: "", quantity: 1, unitPrice: 0 }],
+    initiatePayment: true,
   }
 }
 
@@ -253,7 +257,24 @@ export function InvoicesPage() {
           notes: form.notes.trim() || undefined,
           internalNotes: form.internalNotes.trim() || undefined,
         })
+        // Payment initiation is agency-controlled: with the toggle on, the
+        // invoice is sent immediately and Razorpay issues the link (with
+        // client SMS/email notification) right away. Failures here never
+        // fail the creation — the invoice exists and the link can be issued
+        // from its view dialog later.
+        let sentForPayment = false
+        if (form.initiatePayment) {
+          try {
+            await updateInvoice(created.$id, { status: "sent" })
+            sentForPayment = true
+          } catch (sendError) {
+            toast({ title: "Invoice created as draft", description: actionErrorMessage(sendError, "Sending failed — send it from the invoice list when ready."), variant: "destructive" })
+          }
+        }
         toast({ title: "Invoice created", description: `Invoice ${created.invoiceNumber} created successfully` })
+        if (sentForPayment) {
+          await initiatePaymentLink(created.$id, created.invoiceNumber)
+        }
         setAddInvoiceOpen(false)
         setForm(emptyInvoiceForm())
         mutate(); refreshStats(); void globalSWRMutate(["invoices"]); void globalSWRMutate(["dashboardOverview"])
@@ -263,10 +284,25 @@ export function InvoicesPage() {
     })
   }
 
+  // Issue the Razorpay link for a sent invoice (revokes any previous live
+  // link, Razorpay notifies the client). Never throws into the caller: the
+  // invoice change already succeeded, so failure is a warning, not an error.
+  async function initiatePaymentLink(invoiceId: string, invoiceNumber: string) {
+    try {
+      await createStaffPaymentLink(invoiceId, "razorpay")
+      toast({ title: "Payment link issued", description: `Razorpay has been asked to notify the client for ${invoiceNumber} by SMS/email.` })
+    } catch (error) {
+      toast({ title: "Invoice saved — payment link not created", description: actionErrorMessage(error, "Issue it from the invoice view when ready."), variant: "destructive" })
+    }
+  }
+
   function handleStatusChange(invoice: Invoice, status: string) {
     startTransition(async () => {
       try {
         await updateInvoice(invoice.$id, { status })
+        if (status === "sent") {
+          await initiatePaymentLink(invoice.$id, invoice.invoiceNumber)
+        }
         toast({ title: "Status updated", description: `${invoice.invoiceNumber} → ${statusConfig[status]?.label || status}` })
         mutate(); refreshStats(); void globalSWRMutate(["invoices"]); void globalSWRMutate(["dashboardOverview"])
       } catch (error) {
@@ -447,6 +483,23 @@ export function InvoicesPage() {
                   />
                 </div>
               </div>
+              <label htmlFor="inv-initiate-payment" className="flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border p-3 sm:min-h-0">
+                <input
+                  id="inv-initiate-payment"
+                  type="checkbox"
+                  className="mt-1 h-4 w-4 shrink-0 accent-primary"
+                  checked={form.initiatePayment}
+                  onChange={(e) => patchForm({ initiatePayment: e.target.checked })}
+                />
+                <span className="text-sm">
+                  <span className="font-medium">Send invoice &amp; issue payment link now</span>
+                  <span className="block text-muted-foreground">
+                    The invoice goes straight to “sent”, Razorpay creates the payment link, and the client is
+                    notified by SMS/email. The client portal shows it as pending with a Pay button — clients
+                    cannot create their own links.
+                  </span>
+                </span>
+              </label>
             </div>
         </FormDialog>
       </div>

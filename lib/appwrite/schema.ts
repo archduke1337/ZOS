@@ -446,6 +446,9 @@ const paymentLinks: CollDef = {
     { key: "status", type: "enum", elements: ["active", "paid", "cancelled", "expired"], required: true, defaultValue: "active" },
     { key: "channel", type: "string", size: 20, required: false },
     { key: "expiresAt", type: "datetime", required: false },
+    // The provider short URL the payer opens. Persisted so the agency-issued
+    // link can be surfaced in the client portal (initiation is agency-side).
+    { key: "url", type: "string", size: 500, required: false },
   ],
 };
 

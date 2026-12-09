@@ -129,6 +129,16 @@ export function PortalOverview() {
                       <div className="flex shrink-0 items-center gap-2">
                         <span className="text-sm font-medium">{formatWholeRupees(inv.total)}</span>
                         <Badge variant={meta.variant}>{inv.status === "sent" ? "Pending payment" : inv.status === "overdue" ? "Payment overdue" : meta.label}</Badge>
+                        {inv.paymentUrl && client?.role !== "viewer" && ["sent", "overdue", "partially_paid"].includes(inv.status) && (
+                          <a
+                            href={inv.paymentUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex min-h-11 items-center rounded-md bg-primary px-2.5 text-xs font-medium text-primary-foreground hover:bg-primary/90 md:min-h-8"
+                          >
+                            Pay invoice
+                          </a>
+                        )}
                       </div>
                     </li>
                   )

@@ -6,15 +6,13 @@ import { DocumentTotalsSummary } from "@/components/finance/document-totals-summ
 import { formatDate, localToday } from "@/lib/dates"
 import { PageHeading } from "@/components/ui/page-heading"
 
-import { usePortalInvoices, usePaymentProviders, usePortalClient, usePortalInvoiceDetail } from "@/hooks/use-data"
-import { PaymentOptions } from "@/components/payments/payment-options"
+import { usePortalInvoices, usePortalClient, usePortalInvoiceDetail } from "@/hooks/use-data"
 import { Card } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Input } from "@/components/ui/input"
 import { useState, useTransition } from "react"
-import { createPortalPaymentLink } from "@/lib/appwrite/data-actions"
 import { formatCurrency, formatWholeRupees } from "@/lib/finance/money"
 import { Button } from "@/components/ui/button"
 import { humanizeStatus, invoiceStatusConfig } from "@/lib/ui/status"
@@ -34,7 +32,6 @@ function portalPaymentLabel(status: string): string {
 
 export function PortalInvoices() {
   const { invoices, isLoading } = usePortalInvoices()
-  const { providers } = usePaymentProviders()
   const { client: portalClient } = usePortalClient()
   const viewOnly = portalClient?.role === "viewer"
   const [search, setSearch] = useState("")
@@ -93,9 +90,18 @@ export function PortalInvoices() {
                       </Badge>
                     </TableCell>
                     <TableCell className="text-right">
-                      <Button size="sm" variant="outline" disabled={isPending} onClick={() => openInvoice(inv.$id)}>
-                        View
-                      </Button>
+                      <div className="flex items-center justify-end gap-2">
+                        {inv.paymentUrl && !viewOnly && ["sent", "overdue", "partially_paid"].includes(inv.status) ? (
+                          <Button size="sm" asChild className="min-h-11 md:min-h-8">
+                            <a href={inv.paymentUrl} target="_blank" rel="noopener noreferrer">Pay invoice</a>
+                          </Button>
+                        ) : !viewOnly && ["sent", "overdue", "partially_paid"].includes(inv.status) ? (
+                          <span className="hidden text-xs text-muted-foreground sm:inline">Agency link awaited</span>
+                        ) : null}
+                        <Button size="sm" variant="outline" disabled={isPending} className="min-h-11 md:min-h-8" onClick={() => openInvoice(inv.$id)}>
+                          View
+                        </Button>
+                      </div>
                     </TableCell>
                   </TableRow>
                 ))}
@@ -146,13 +152,28 @@ export function PortalInvoices() {
                 <DocumentTotalsSummary subtotal={detail.invoice.subtotal} taxRate={detail.invoice.taxRate} taxAmount={detail.invoice.taxAmount} discount={detail.invoice.discount} total={detail.invoice.total} paid={detail.paid} balance={detail.balance} />
               </div>
               {detail.invoice.notes && <p className="text-muted-foreground">{detail.invoice.notes}</p>}
-              {detail.invoice.status !== "paid" && detail.invoice.status !== "cancelled" && detail.balance > 0 && !viewOnly && (
-                <PaymentOptions
-                  amount={detail.balance}
-                  providers={providers}
-                  invoiceNumber={detail.invoice.invoiceNumber}
-                  onCreateLink={provider => createPortalPaymentLink(detail.invoice.$id, provider)}
-                />
+              {detail.invoice.status !== "paid" && detail.invoice.status !== "cancelled" && detail.balance > 0 && (
+                viewOnly ? (
+                  <p role="status" className="text-muted-foreground">Your portal access is view-only. Contact your agency to make this payment.</p>
+                ) : detail.paymentLink ? (
+                  <div className="space-y-2">
+                    <Button asChild className="min-h-11 w-full">
+                      <a href={detail.paymentLink.url} target="_blank" rel="noopener noreferrer">
+                        Pay invoice · {formatCurrency(detail.balance)}
+                      </a>
+                    </Button>
+                    <p className="text-xs text-muted-foreground">
+                      Secure payment via Razorpay. This link was issued by your agency
+                      {detail.paymentLink.expiresAt ? ` and expires ${formatDate(detail.paymentLink.expiresAt)}` : ""}.
+                      After paying, this invoice updates automatically.
+                    </p>
+                  </div>
+                ) : (
+                  <p role="status" className="text-muted-foreground">
+                    Payment pending — your agency will share a secure Razorpay payment link for this invoice.
+                    You will also receive it by SMS/email if your contact details are on record.
+                  </p>
+                )
               )}
             </div>
           )}

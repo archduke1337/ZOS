@@ -13,15 +13,26 @@ staff can always record payments received by any means manually.
   reference derived from the invoice id). Staff-created links pass the
   client's contact with `notify` set, so Razorpay SMS/emails the link
   automatically (its API has no WhatsApp medium — the staff UI offers a
-  copy + WhatsApp-share button for the same link instead). Portal-created
-  links skip notify: the client is already on the checkout.
+  copy + WhatsApp-share button for the same link instead).
 - `lib/payments/config.ts` — server-only env reading; the browser only ever
   receives provider names and configured/not-configured flags
 - Server actions in `lib/appwrite/data-actions.ts`:
   - `getPaymentProviders()` — flags for the UI (any signed-in user)
   - `createStaffPaymentLink()` — administrators (`requireFinanceWrite`),
     amount = remaining balance
-  - `createPortalPaymentLink()` — the linked client, own issued invoices only
+  - `createPortalPaymentLink()` — kept for compatibility; payment initiation
+    is agency-controlled, so it now only returns the agency-issued active
+    link (never mints one)
+
+**Initiation is agency-controlled.** Links are minted by staff actions —
+automatically when an invoice is sent (the create form's default-on toggle
+sends + issues in one step), or manually from the invoice view. Links are
+persisted (`payment_links`: URL, amount, 48h expiry; issuing a new one cancels
+the previous live link at Razorpay) and surfaced in the client portal as a
+"Pay invoice" button on pending invoices. The portal never creates links:
+until the agency issues one, the client sees the pending balance with an
+"agency will share the link" notice. Paid-but-unbookable webhook events land
+in `gateway_events` for reconciliation.
 
 Links are created for the **remaining balance**, never the invoice total, and
 draft/cancelled/paid invoices are rejected before any provider call.

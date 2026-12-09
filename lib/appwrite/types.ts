@@ -336,6 +336,7 @@ export interface PaymentLink extends Models.Row {
   status: "active" | "paid" | "cancelled" | "expired";
   channel: string | null;
   expiresAt: string | null;
+  url: string | null;
 }
 
 export interface GatewayEvent extends Models.Row {

@@ -52,6 +52,7 @@ import type {
   Invoice,
   InvoiceItem,
   InvoicePayment,
+  PaymentLink,
   Activity,
   Service,
   Deliverable,
@@ -2074,6 +2075,7 @@ async function persistPaymentLink(databases: StaffDatabases, invoiceId: string, 
         status: "active",
         channel,
         expiresAt: new Date(Date.now() + 48 * 60 * 60 * 1000).toISOString(),
+        url: link.url,
       },
     })
   } catch (error) {
@@ -2081,6 +2083,30 @@ async function persistPaymentLink(databases: StaffDatabases, invoiceId: string, 
     // a persistence failure degrades tracking, it must not lose the link.
     console.error("[payments] payment link persistence failed", { invoiceId, error: error instanceof Error ? error.message : "unknown" })
   }
+}
+
+interface ActivePaymentLink { url: string; expiresAt: string | null; amount: number }
+
+/**
+ * The live agency-issued link for an invoice, if any: newest active,
+ * unexpired row carrying a provider URL. Payment initiation is
+ * agency-controlled, so the portal only ever surfaces links minted by
+ * staff — it never creates one.
+ */
+async function batchActivePaymentLinks(databases: StaffDatabases, invoiceIds: string[]): Promise<Map<string, ActivePaymentLink>> {
+  const byInvoice = new Map<string, ActivePaymentLink>()
+  if (invoiceIds.length === 0) return byInvoice
+  const links = await listAllDocuments<PaymentLink>(databases, C.paymentLinks, [
+    Query.equal("invoiceId", invoiceIds), Query.equal("status", "active"),
+    Query.orderDesc("$createdAt"), Query.orderDesc("$id"),
+  ])
+  const now = Date.now()
+  for (const link of links) {
+    if (!link.url || byInvoice.has(link.invoiceId)) continue
+    if (link.expiresAt && new Date(link.expiresAt).getTime() <= now) continue
+    byInvoice.set(link.invoiceId, { url: link.url, expiresAt: link.expiresAt, amount: link.amount })
+  }
+  return byInvoice
 }
 
 async function payableInvoiceBalance(databases: StaffDatabases, invoiceId: string) {
@@ -2737,14 +2763,18 @@ export async function getPortalProjects(): Promise<Pick<Project, "$id" | "name" 
   }
 }
 
-/** Invoices for this client */
-export async function getPortalInvoices(): Promise<Pick<Invoice, "$id" | "invoiceNumber" | "status" | "total" | "issueDate" | "dueDate">[]> {
+/** Invoices for this client, with the agency-issued payment link when one is live (`paymentUrl`). */
+export async function getPortalInvoices() {
   try {
     const client = await getMyClient()
     if (!client) return []
     const { databases } = await createAdminClient()
     const rows = await listForPortalClient<Pick<Invoice, "$id" | "invoiceNumber" | "status" | "total" | "issueDate" | "dueDate">>(databases, client.$id, C.invoices, ["invoiceNumber", "status", "total", "issueDate", "dueDate"], [Query.orderDesc("$createdAt"), Query.orderDesc("$id")])
-    return rows.map(({ $id, invoiceNumber, status, total, issueDate, dueDate }) => ({ $id, invoiceNumber, status, total, issueDate, dueDate }))
+    const links = await batchActivePaymentLinks(databases as StaffDatabases, rows.map(row => row.$id))
+    return rows.map(({ $id, invoiceNumber, status, total, issueDate, dueDate }) => ({
+      $id, invoiceNumber, status, total, issueDate, dueDate,
+      paymentUrl: links.get($id)?.url ?? null,
+    }))
   } catch (error) {
     throw toActionError(error)
   }
@@ -2805,10 +2835,14 @@ export async function getPortalOverview() {
       Query.equal("invoice", invoiceIds), Query.orderAsc("$id"),
     ])
     const collections = summarizeCollections(invoices, payments)
+    const links = await batchActivePaymentLinks(databases as StaffDatabases, invoiceIds)
     return {
       client,
       projects: projects.map(({ $id, name, status, priority, description, expectedEndDate }) => ({ $id, name, status, priority, description, expectedEndDate })),
-      invoices: invoices.map(({ $id, invoiceNumber, status, total, issueDate, dueDate }) => ({ $id, invoiceNumber, status, total, issueDate, dueDate })),
+      invoices: invoices.map(({ $id, invoiceNumber, status, total, issueDate, dueDate }) => ({
+        $id, invoiceNumber, status, total, issueDate, dueDate,
+        paymentUrl: links.get($id)?.url ?? null,
+      })),
       quotations: quotations.map(({ $id, quotationNumber, status, total, validUntil }) => ({ $id, quotationNumber, status, total, validUntil })),
       financials: { totalInvoiced: collections.invoiced, totalPaid: collections.collected, outstanding: collections.outstanding, overdue: collections.overdue },
     }
@@ -2829,10 +2863,14 @@ export async function getPortalInvoiceDetail(invoiceId: string) {
     const payments = await listAllDocuments<InvoicePayment>(databases, C.invoicePayments, [
       Query.equal("invoice", invoiceId), Query.orderAsc("$id"),
     ])
+    const links = await batchActivePaymentLinks(databases as StaffDatabases, [invoiceId])
+    const balance = remainingCents(Number(invoice.total), payments) / 100
     // Field-pick the invoice: the portal must never receive the raw row
     // (creator id, internal relations, permissions). Paid/balance ride
-    // along so the client pays the remainder, not the full total.
+    // along so the client pays the remainder, not the full total. The
+    // payment link is the agency-issued one (null until the agency sends it).
     return {
+      paymentLink: balance > 0 && invoice.status !== "cancelled" ? (links.get(invoiceId) ?? null) : null,
       invoice: {
         $id: invoice.$id,
         invoiceNumber: invoice.invoiceNumber,
@@ -2855,21 +2893,26 @@ export async function getPortalInvoiceDetail(invoiceId: string) {
   }
 }
 
-/** A client creating a payment link for their own issued invoice. */
+/**
+ * Payment initiation is agency-controlled: the portal never mints a link.
+ * This returns the agency-issued active link for the client's own invoice
+ * (staff create it when sending the invoice), or explains that the agency
+ * has not issued one yet. Kept under its historical name for callers.
+ */
 export async function createPortalPaymentLink(invoiceId: string, provider: GatewayProviderId) {
   try {
     await requireUser()
     assertInput(idSchema, invoiceId)
     assertInput(gatewayProviderSchema, provider)
-    const { invoice, databases } = await requirePortalInvoice(invoiceId, true)
-    const { amount } = await payableInvoiceBalance(databases as StaffDatabases, invoiceId)
-    await revokeActivePaymentLinks(databases as StaffDatabases, invoiceId)
-    const link = await createPaymentLink(
-      { invoiceId, invoiceNumber: invoice.invoiceNumber, amount },
-      `${await siteOrigin()}/portal/invoices`,
-    )
-    await persistPaymentLink(databases as StaffDatabases, invoiceId, amount, "portal", link)
-    return link
+    await requirePortalInvoice(invoiceId, true)
+    const { databases } = await createAdminClient()
+    await payableInvoiceBalance(databases as StaffDatabases, invoiceId)
+    const links = await batchActivePaymentLinks(databases as StaffDatabases, [invoiceId])
+    const active = links.get(invoiceId)
+    if (!active) {
+      throw new AppError("invalid", "Your agency has not issued a payment link for this invoice yet. Payment links are sent by your agency — contact them if you would like to pay now.")
+    }
+    return { provider: "razorpay" as const, url: active.url, referenceId: "" }
   } catch (error) {
     throw toActionError(error, "portal payment link")
   }
