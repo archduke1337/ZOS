@@ -9,6 +9,7 @@
     "test": "tsx --conditions=react-server --test \"tests/**/*.test.ts\"",
     "start": "next start",
     "smoke": "node scripts/smoke.mjs",
+    "test:e2e": "playwright test",
     "setup-db": "tsx scripts/setup-database.ts",
     "setup-db:reset": "tsx scripts/setup-database.ts --reset",
     "create-owner": "tsx scripts/create-owner.ts",
@@ -38,6 +39,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.2",
     "@tailwindcss/postcss": "^4.1.9",
     "@types/node": "^22.19.3",
     "@types/react": "^19",
