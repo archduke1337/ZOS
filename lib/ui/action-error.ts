@@ -6,7 +6,19 @@
  * those behind bare `catch {}` blocks and generic copy, so the rules built
  * server-side were invisible when they fired.
  */
+/**
+ * Production masks thrown server-action errors behind React #441
+ * ("An error occurred in the Server Components render…"), so the precise
+ * AppError message never reaches the browser. Never show that raw text:
+ * callers pass a contextual fallback instead.
+ */
+export function isMaskedServerError(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error ?? "")
+  return /minified react error #441/i.test(message) || /server components render/i.test(message)
+}
+
 export function actionErrorMessage(error: unknown, fallback: string): string {
+  if (isMaskedServerError(error)) return fallback
   return error instanceof Error && error.message ? error.message : fallback
 }
 

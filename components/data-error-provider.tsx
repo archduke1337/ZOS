@@ -4,6 +4,7 @@ import { useCallback, useRef, useState, type ReactNode } from "react"
 import { SWRConfig } from "swr"
 import { AlertTriangle, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { isMaskedServerError } from "@/lib/ui/action-error"
 
 /**
  * Surfaces data-loading failures that would otherwise look like empty data.
@@ -20,8 +21,8 @@ const DEDUPE_WINDOW_MS = 60_000
 
 function readMessage(error: unknown): string {
   if (error instanceof Error && error.message) {
-    // Next.js masks server action errors in production; don't show the digest.
-    if (/server components render/i.test(error.message)) return GENERIC_MESSAGE
+    // Next.js masks server action errors in production (#441); don't show it.
+    if (isMaskedServerError(error)) return GENERIC_MESSAGE
     return error.message
   }
   return GENERIC_MESSAGE

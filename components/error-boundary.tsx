@@ -4,6 +4,7 @@ import { Component, type ReactNode } from "react"
 import { AlertTriangle } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
+import { isMaskedServerError } from "@/lib/ui/action-error"
 
 interface Props {
   children: ReactNode
@@ -38,7 +39,9 @@ export class ErrorBoundary extends Component<Props, State> {
             </div>
             <h2 className="text-xl font-semibold mb-2">Something went wrong</h2>
             <p className="text-sm text-muted-foreground mb-4">
-              {this.state.error?.message || "An unexpected error occurred"}
+              {this.state.error && !isMaskedServerError(this.state.error) && this.state.error.message
+                ? this.state.error.message
+                : "An unexpected error occurred"}
             </p>
             <Button
               onClick={() => {
