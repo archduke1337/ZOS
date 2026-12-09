@@ -3,13 +3,14 @@
 import { FinanceReadOnlyNotice } from "@/components/finance/finance-readonly-notice"
 import { EmptyState } from "@/components/ui/empty-state"
 import { actionErrorMessage } from "@/lib/ui/action-error"
-import { formatDate } from "@/lib/dates"
+import { formatDate, localDateKey, localToday, parseDateValue } from "@/lib/dates"
 import { relationId } from "@/lib/appwrite/activity-project"
 import { formatCurrency } from "@/lib/finance/money"
 import { PageHeading } from "@/components/ui/page-heading"
 
 import { useRouter } from "next/navigation"
 import { useState, useTransition, useMemo, type FormEvent } from "react"
+import useSWR from "swr"
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -28,11 +29,12 @@ import { useBudgets, useInstallments, useProjects } from "@/hooks/use-data"
 import {
   createBudget, updateBudget, deleteBudget,
   createInstallment, updateInstallment, deleteInstallment,
+  getRecurringExpenses, createRecurringExpense, updateRecurringExpense, deleteRecurringExpense,
 } from "@/lib/appwrite/data-actions"
-import type { Budget, BudgetInstallment } from "@/lib/appwrite/types"
+import type { Budget, BudgetInstallment, Project, RecurringExpense } from "@/lib/appwrite/types"
 import { useToast } from "@/hooks/use-toast"
 import {
-  Plus, ChevronRight, Calendar, CheckCircle2, Clock, Receipt,
+  Plus, ChevronRight, Calendar, CheckCircle2, Clock, Receipt, Trash2,
 } from "lucide-react"
 import { confirmDelete } from "@/lib/ui/confirm"
 import { getStatusMeta, installmentStatusConfig } from "@/lib/ui/status"
@@ -44,6 +46,205 @@ interface InstallmentForm {
 }
 
 const emptyInstallmentForm: InstallmentForm = { amount: "", dueDate: "", notes: "" }
+
+interface RecurringExpenseForm {
+  projectId: string
+  category: string
+  amount: string
+  intervalMonths: string
+  nextDate: string
+  description: string
+}
+
+function recurringExpenseStartDate(): string {
+  const date = parseDateValue(localToday()) ?? new Date()
+  date.setDate(date.getDate() + 30)
+  return localDateKey(date)
+}
+
+function emptyRecurringExpenseForm(projectId = ""): RecurringExpenseForm {
+  return { projectId, category: "other", amount: "", intervalMonths: "1", nextDate: recurringExpenseStartDate(), description: "" }
+}
+
+const RECURRING_EXPENSE_CATEGORIES = [
+  { value: "travel", label: "Travel" },
+  { value: "software", label: "Software" },
+  { value: "hardware", label: "Hardware" },
+  { value: "contractor", label: "Contractor" },
+  { value: "marketing", label: "Marketing" },
+  { value: "office", label: "Office" },
+  { value: "other", label: "Other" },
+]
+
+const RECURRING_INTERVAL_OPTIONS = [
+  { value: "1", label: "Every month" },
+  { value: "3", label: "Every 3 months" },
+  { value: "6", label: "Every 6 months" },
+  { value: "12", label: "Every 12 months" },
+]
+
+function RecurringExpensesPanel({ projects, defaultProjectId }: { projects: Project[]; defaultProjectId: string }) {
+  const { toast } = useToast()
+  const { data: recurringExpenses = [], isLoading, error: recurringError, mutate: mutateRecurring } = useSWR<RecurringExpense[]>(
+    ["recurringExpenses"],
+    () => getRecurringExpenses(),
+  )
+  const [createOpen, setCreateOpen] = useState(false)
+  const [form, setForm] = useState<RecurringExpenseForm>(() => emptyRecurringExpenseForm(defaultProjectId))
+  const patchForm = (patch: Partial<RecurringExpenseForm>) => setForm(current => ({ ...current, ...patch }))
+  const [isPending, startTransition] = useTransition()
+  const amount = Number(form.amount)
+  const canCreate = Boolean(form.projectId && form.category && form.nextDate) && Number.isFinite(amount) && amount > 0
+
+  function openCreate() {
+    setForm(current => ({ ...current, projectId: current.projectId || defaultProjectId }))
+    setCreateOpen(true)
+  }
+
+  function handleCreate(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!canCreate) return
+    startTransition(async () => {
+      try {
+        await createRecurringExpense({
+          projectId: form.projectId,
+          category: form.category,
+          amount,
+          intervalMonths: Number(form.intervalMonths),
+          nextDate: form.nextDate,
+          description: form.description.trim() || undefined,
+        })
+        toast({ title: "Recurring expense created", description: "The daily cron will record an expense on each due date." })
+        setCreateOpen(false)
+        setForm(emptyRecurringExpenseForm(defaultProjectId))
+        mutateRecurring()
+      } catch (error) {
+        toast({ title: "Error", description: actionErrorMessage(error, "Failed to create the recurring expense"), variant: "destructive" })
+      }
+    })
+  }
+
+  function handleToggle(row: RecurringExpense) {
+    startTransition(async () => {
+      try {
+        await updateRecurringExpense(row.$id, { active: !row.active })
+        toast({ title: row.active ? "Recurring expense paused" : "Recurring expense resumed" })
+        mutateRecurring()
+      } catch (error) {
+        toast({ title: "Error", description: actionErrorMessage(error, "Failed to update the recurring expense"), variant: "destructive" })
+      }
+    })
+  }
+
+  function handleDelete(row: RecurringExpense) {
+    if (!confirmDelete("this recurring expense schedule", "Future expenses for this schedule will stop being recorded.")) return
+    startTransition(async () => {
+      try {
+        await deleteRecurringExpense(row.$id)
+        toast({ title: "Recurring expense deleted" })
+        mutateRecurring()
+      } catch (error) {
+        toast({ title: "Error", description: actionErrorMessage(error, "Failed to delete the recurring expense"), variant: "destructive" })
+      }
+    })
+  }
+
+  return (
+    <Card>
+      <CardContent className="pt-6">
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="font-semibold">Recurring expenses</h3>
+              <p className="text-sm text-muted-foreground">The daily cron records an expense on each due date.</p>
+            </div>
+            <Button size="sm" variant="outline" onClick={openCreate}><Plus className="h-4 w-4 mr-1" /> Add schedule</Button>
+          </div>
+          {isLoading ? (
+            <p className="text-sm text-muted-foreground">Loading recurring expenses…</p>
+          ) : recurringError ? (
+            <p role="alert" className="text-sm text-destructive">Could not load recurring expenses.</p>
+          ) : recurringExpenses.length === 0 ? (
+            <p className="text-sm text-muted-foreground">No recurring expenses yet.</p>
+          ) : (
+            <div className="space-y-2">
+              {recurringExpenses.map(row => (
+                <div key={row.$id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3">
+                  <div>
+                    <p className="font-medium">{projects.find(project => project.$id === row.projectId)?.name ?? "Unknown project"} · {formatCurrency(row.amount)}</p>
+                    <p className="text-xs text-muted-foreground capitalize">
+                      {row.category} · {row.intervalMonths === 1 ? "every month" : `every ${row.intervalMonths} months`} · next {formatDate(row.nextDate)}{row.description ? ` · ${row.description}` : ""}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Badge variant={row.active ? "default" : "secondary"}>{row.active ? "Active" : "Paused"}</Badge>
+                    <Button type="button" size="sm" variant="outline" disabled={isPending} onClick={() => handleToggle(row)}>{row.active ? "Pause" : "Resume"}</Button>
+                    <Button type="button" size="icon" variant="ghost" disabled={isPending} aria-label="Delete recurring expense" onClick={() => handleDelete(row)}><Trash2 className="h-4 w-4" /></Button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </CardContent>
+      <FormDialog
+        open={createOpen}
+        onOpenChange={setCreateOpen}
+        title="New recurring expense"
+        description="The daily cron will record this expense on each due date."
+        pending={isPending}
+        submitDisabled={!canCreate}
+        submitLabel="Create"
+        pendingLabel="Creating..."
+        onSubmit={handleCreate}
+      >
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="space-y-2">
+              <Label htmlFor="recurring-expense-project">Project *</Label>
+              <Select value={form.projectId} onValueChange={value => patchForm({ projectId: value })}>
+                <SelectTrigger id="recurring-expense-project" className="w-full"><SelectValue placeholder="Select a project" /></SelectTrigger>
+                <SelectContent>
+                  {projects.map(project => <SelectItem key={project.$id} value={project.$id}>{project.name}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="recurring-expense-category">Category *</Label>
+              <Select value={form.category} onValueChange={value => patchForm({ category: value })}>
+                <SelectTrigger id="recurring-expense-category" className="w-full"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  {RECURRING_EXPENSE_CATEGORIES.map(option => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="recurring-expense-amount">Amount (₹) *</Label>
+              <Input id="recurring-expense-amount" type="number" required min={0.01} step={0.01} value={form.amount} onChange={e => patchForm({ amount: e.target.value })} />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="recurring-expense-interval">Interval</Label>
+              <Select value={form.intervalMonths} onValueChange={value => patchForm({ intervalMonths: value })}>
+                <SelectTrigger id="recurring-expense-interval" className="w-full"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  {RECURRING_INTERVAL_OPTIONS.map(option => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="recurring-expense-next-date">First date *</Label>
+              <Input id="recurring-expense-next-date" type="date" required value={form.nextDate} onChange={e => patchForm({ nextDate: e.target.value })} />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="recurring-expense-description">Description</Label>
+              <Input id="recurring-expense-description" value={form.description} maxLength={500} onChange={e => patchForm({ description: e.target.value })} />
+            </div>
+          </div>
+        </div>
+      </FormDialog>
+    </Card>
+  )
+}
 
 export function BudgetsPage() {
   const router = useRouter()
@@ -250,6 +451,9 @@ export function BudgetsPage() {
           </div>
         </CardContent>
       </Card>
+
+      {/* Recurring expenses (above the budgets/installments grid) */}
+      <RecurringExpensesPanel projects={projects} defaultProjectId={selectedProject} />
 
       {!selectedProject ? (
         <EmptyState message="Select a project to manage its budgets." />
