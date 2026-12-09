@@ -1,5 +1,7 @@
 "use client"
 
+import { useDragMove } from "@/components/delivery/use-drag-move"
+
 import { formatDate } from "@/lib/dates"
 import { BoardChangeDialog } from "@/components/delivery/board-change-dialog"
 import { relationId } from "@/lib/appwrite/activity-project"
@@ -50,7 +52,6 @@ import {
 } from "lucide-react"
 import { confirmDelete } from "@/lib/ui/confirm"
 import { ProjectFormFields, emptyProjectForm, type ProjectFormData } from "@/components/projects/project-form-fields"
-import { actionErrorMessage } from "@/lib/ui/action-error"
 import { clientNameFor } from "@/lib/ui/status"
 
 type ProjectStatus = "draft" | "active" | "on_hold" | "completed" | "cancelled"
@@ -73,7 +74,6 @@ export function ProjectsPage() {
   const [filterClient, setFilterClient] = useState<string[]>([])
   const [filterStatus, setFilterStatus] = useState<string[]>([])
   const [movingProject, setMovingProject] = useState<Project | null>(null)
-  const [draggedProject, setDraggedProject] = useState<string | null>(null)
   const [selectedTask, setSelectedTask] = useState<Task | null>(null)
   const [taskModalOpen, setTaskModalOpen] = useState(false)
   const [addDialogOpen, setAddDialogOpen] = useState(false)
@@ -98,36 +98,18 @@ export function ProjectsPage() {
     return matchesSearch && matchesClient && matchesStatus
   })
 
-  const handleDragStart = (e: React.DragEvent, projectId: string) => {
-    setDraggedProject(projectId)
-    e.dataTransfer.effectAllowed = "move"
-    e.dataTransfer.setData("text/plain", projectId)
-  }
-
-  const handleDragOver = (e: React.DragEvent) => {
-    e.preventDefault()
-    e.dataTransfer.dropEffect = "move"
-  }
-
   const moveProject = async (id: string, status: ProjectStatus) => {
     await updateProject(id, { status })
     void mutateProjects().catch(() => undefined)
     toast({ title: "Project status updated" })
   }
 
-  const handleDrop = (event: React.DragEvent, status: ProjectStatus) => {
-    event.preventDefault()
-    const id = draggedProject
-    setDraggedProject(null)
-    if (!id || isPending || projects.find(item => item.$id === id)?.status === status) return
-    startTransition(async () => {
-      try {
-        await moveProject(id, status)
-      } catch (error) {
-        toast({ title: "Could not move project", description: actionErrorMessage(error, "Could not move project"), variant: "destructive" })
-      }
-    })
-  }
+  const { dragged: draggedProject, handleDragStart, handleDragOver, handleDrop, clearDragged } = useDragMove<string, ProjectStatus>({
+    onMove: (id, status) => moveProject(id, status),
+    isCurrent: (id, status) => projects.find(item => item.$id === id)?.status === status,
+    disabled: isPending,
+    failureTitle: "Could not move project",
+  })
 
   const getProjectTasks = (projectId: string) => tasks.filter((t) => t.projectId === projectId)
   const getClientName = (clientId: string | null) => clientNameFor(clients, clientId)
@@ -402,7 +384,7 @@ export function ProjectsPage() {
                         key={project.$id}
                         draggable
                         onDragStart={(event) => handleDragStart(event, project.$id)}
-                        onDragEnd={() => setDraggedProject(null)}
+                        onDragEnd={clearDragged}
                         className={`cursor-grab active:cursor-grabbing transition-all hover:shadow-md border-border ${
                           draggedProject === project.$id ? "opacity-50 scale-95" : ""
                         } ${isOverdue(project.expectedEndDate) && project.status !== "completed" && project.status !== "cancelled" ? "border-destructive/50" : ""}`}

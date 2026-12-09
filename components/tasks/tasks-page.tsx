@@ -1,5 +1,7 @@
 "use client"
 
+import { useDragMove } from "@/components/delivery/use-drag-move"
+
 import { actionErrorMessage, toastActionError } from "@/lib/ui/action-error"
 import { initials } from "@/lib/ui/names"
 import { formatDate, formatDateTime } from "@/lib/dates"
@@ -86,7 +88,6 @@ export function TasksPage() {
   const { toast } = useToast()
 
   const [movingTask, setMovingTask] = useState<Task | null>(null)
-  const [draggedTask, setDraggedTask] = useState<Task | null>(null)
   const [filterProject, setFilterProject] = useState<string>("all")
   const [filterAssignee, setFilterAssignee] = useState<string>("all")
   const [filterPriority, setFilterPriority] = useState<string>("all")
@@ -132,36 +133,18 @@ export function TasksPage() {
     return matchesProject && matchesAssignee && matchesPriority
   })
 
-  const handleDragStart = (e: React.DragEvent, task: Task) => {
-    setDraggedTask(task)
-    e.dataTransfer.effectAllowed = "move"
-    e.dataTransfer.setData("text/plain", task.$id)
-  }
-
-  const handleDragOver = (e: React.DragEvent) => {
-    e.preventDefault()
-    e.dataTransfer.dropEffect = "move"
-  }
-
   const moveTask = async (id: string, status: TaskStatusType) => {
     await updateTask(id, { status })
     void mutate().catch(() => undefined)
     toast({ title: "Task status updated" })
   }
 
-  const handleDrop = (event: React.DragEvent, status: TaskStatusType) => {
-    event.preventDefault()
-    const id = draggedTask?.$id
-    setDraggedTask(null)
-    if (!id || isPending || tasks.find(item => item.$id === id)?.status === status) return
-    startTransition(async () => {
-      try {
-        await moveTask(id, status)
-      } catch (error) {
-        toastActionError(toast, error, "Could not move task", "Could not move task")
-      }
-    })
-  }
+  const { dragged: draggedTask, handleDragStart, handleDragOver, handleDrop, clearDragged } = useDragMove<Task, TaskStatusType>({
+    onMove: (task, status) => moveTask(task.$id, status),
+    isCurrent: (task, status) => tasks.find(item => item.$id === task.$id)?.status === status,
+    disabled: isPending,
+    failureTitle: "Could not move task",
+  })
 
   const handleCreateTask = async () => {
     const data = {
@@ -519,7 +502,7 @@ export function TasksPage() {
                       key={task.$id}
                       draggable
                       onDragStart={(event) => handleDragStart(event, task)}
-                      onDragEnd={() => setDraggedTask(null)}
+                      onDragEnd={clearDragged}
                       className={`cursor-grab active:cursor-grabbing transition-all hover:shadow-md border-border ${
                         draggedTask?.$id === task.$id ? "opacity-50 scale-95" : ""
                       } ${isOverdue(task.dueDate) && task.status !== "done" && task.status !== "cancelled" ? "border-destructive/50 bg-destructive/5" : ""}`}

@@ -1,5 +1,7 @@
 "use client"
 
+import { useDragMove } from "@/components/delivery/use-drag-move"
+
 import { initials } from "@/lib/ui/names"
 import { BoardChangeDialog } from "@/components/delivery/board-change-dialog"
 import { PageHeading } from "@/components/ui/page-heading"
@@ -19,7 +21,6 @@ import type { Task } from "@/lib/appwrite/types"
 import { Mail, AlertTriangle, ChevronLeft, ChevronRight, Users } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
 import { localDateKey, localDayBoundary } from "@/lib/dates"
-import { actionErrorMessage } from "@/lib/ui/action-error"
 
 const weekDays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 const WEEKLY_HOURS_TARGET = 40
@@ -59,9 +60,8 @@ export function TeamPage() {
   const { toast } = useToast()
 
   const [weekOffset, setWeekOffset] = useState(0)
-  const [isPending, startTransition] = useTransition()
+  const [isPending] = useTransition()
   const [reassigningTask, setReassigningTask] = useState<Task | null>(null)
-  const [draggedTask, setDraggedTask] = useState<Task | null>(null)
 
   const weekCalendar = generateWeekCalendar(weekOffset)
   const { timeLogs: weekTimeLogs } = useTimeLogsForRange(
@@ -97,36 +97,18 @@ export function TeamPage() {
     return "[&>div]:bg-neutral-500"
   }
 
-  const handleDragStart = (e: React.DragEvent, task: Task) => {
-    setDraggedTask(task)
-    e.dataTransfer.effectAllowed = "move"
-    e.dataTransfer.setData("text/plain", task.$id)
-  }
-
-  const handleDragOver = (e: React.DragEvent) => {
-    e.preventDefault()
-    e.dataTransfer.dropEffect = "move"
-  }
-
   async function reassignTask(task: Task, userId: string) {
     await updateTask(task.$id, { assigneeId: userId || null })
     void mutateTasks().catch(() => undefined)
     toast({ title: userId ? "Task reassigned" : "Task unassigned" })
   }
 
-  const handleDrop = (event: React.DragEvent, userId: string) => {
-    event.preventDefault()
-    const task = draggedTask
-    setDraggedTask(null)
-    if (!task || isPending || task.assigneeId === userId) return
-    startTransition(async () => {
-      try {
-        await reassignTask(task, userId)
-      } catch (error) {
-        toast({ title: "Could not reassign task", description: actionErrorMessage(error, "Could not reassign task"), variant: "destructive" })
-      }
-    })
-  }
+  const { handleDragStart, handleDragOver, handleDrop, clearDragged } = useDragMove<Task, string>({
+    onMove: (task, userId) => reassignTask(task, userId),
+    isCurrent: (task, userId) => task.assigneeId === userId,
+    disabled: isPending,
+    failureTitle: "Could not reassign task",
+  })
 
   const getProjectName = (projectId: string) => {
     return projects.find((p) => p.$id === projectId)?.name || "Unknown"
@@ -336,7 +318,7 @@ export function TeamPage() {
                             key={task.$id}
                             draggable
                             onDragStart={(event) => handleDragStart(event, task)}
-                            onDragEnd={() => setDraggedTask(null)}
+                            onDragEnd={clearDragged}
                             className="flex items-center gap-2 p-2 rounded-lg bg-muted/50 hover:bg-muted transition-colors cursor-grab active:cursor-grabbing"
                           >
                             <div
