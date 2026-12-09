@@ -1,5 +1,7 @@
 "use client"
 
+import { formatWholeRupees } from "@/lib/finance/money"
+
 import { Button } from "@/components/ui/button"
 
 import { useState, useMemo, useCallback, useDeferredValue } from "react"
@@ -73,13 +75,13 @@ export function SearchDialog({
 
     for (const inv of invoices) {
       if (inv.invoiceNumber.toLowerCase().includes(q)) {
-        items.push({ id: inv.$id, title: inv.invoiceNumber, subtitle: `${inv.status} — ₹${inv.total}`, href: "/invoices", icon: Receipt, type: "Invoice" })
+        items.push({ id: inv.$id, title: inv.invoiceNumber, subtitle: `${inv.status} — ${formatWholeRupees(inv.total)}`, href: "/invoices", icon: Receipt, type: "Invoice" })
       }
     }
 
     for (const qt of quotations) {
       if (qt.quotationNumber.toLowerCase().includes(q)) {
-        items.push({ id: qt.$id, title: qt.quotationNumber, subtitle: `${qt.status} — ₹${qt.total}`, href: "/quotes", icon: FileText, type: "Quote" })
+        items.push({ id: qt.$id, title: qt.quotationNumber, subtitle: `${qt.status} — ${formatWholeRupees(qt.total)}`, href: "/quotes", icon: FileText, type: "Quote" })
       }
     }
 

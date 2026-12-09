@@ -6,7 +6,7 @@ import { formatDate } from "@/lib/dates"
 import { PageHeading } from "@/components/ui/page-heading"
 
 import { usePortalQuotations, usePortalClient } from "@/hooks/use-data"
-import { formatCurrency } from "@/lib/finance/money"
+import { formatWholeRupees } from "@/lib/finance/money"
 import { respondToQuotation } from "@/lib/appwrite/data-actions"
 import { Button } from "@/components/ui/button"
 import { useToast } from "@/hooks/use-toast"
@@ -17,11 +17,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Input } from "@/components/ui/input"
 import { useState, useTransition } from "react"
-import { quotationStatusConfig, type StatusVariant } from "@/lib/ui/status"
-
-const statusVariant: Record<string, StatusVariant> = Object.fromEntries(
-  Object.entries(quotationStatusConfig).map(([status, meta]) => [status, meta.variant]),
-)
+import { quotationStatusConfig } from "@/lib/ui/status"
 
 export function PortalQuotes() {
   const { quotations, isLoading, mutate } = usePortalQuotations()
@@ -56,7 +52,7 @@ export function PortalQuotes() {
     q.quotationNumber.toLowerCase().includes(search.toLowerCase()),
   )
 
-  const fmt = (n: number) => formatCurrency(n, "INR", "en-IN", 0)
+
 
   return (
     <PortalLayout>
@@ -94,9 +90,9 @@ export function PortalQuotes() {
                     <TableCell>
                       {q.validUntil ? formatDate(q.validUntil) : "—"}
                     </TableCell>
-                    <TableCell className="text-right">{fmt(q.total)}</TableCell>
+                    <TableCell className="text-right">{formatWholeRupees(q.total)}</TableCell>
                     <TableCell>
-                      <Badge variant={statusVariant[q.status] ?? "secondary"}>
+                      <Badge variant={quotationStatusConfig[q.status]?.variant ?? "secondary"}>
                         {quotationStatusConfig[q.status]?.label ?? q.status}
                       </Badge>
                     </TableCell>

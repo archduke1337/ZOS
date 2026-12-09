@@ -16,14 +16,10 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Input } from "@/components/ui/input"
 import { useState, useTransition } from "react"
 import { createPortalPaymentLink } from "@/lib/appwrite/data-actions"
-import { formatCurrency } from "@/lib/finance/money"
+import { formatCurrency, formatWholeRupees } from "@/lib/finance/money"
 import { Button } from "@/components/ui/button"
-import { invoiceStatusConfig, type StatusVariant } from "@/lib/ui/status"
+import { humanizeStatus, invoiceStatusConfig } from "@/lib/ui/status"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
-
-const statusVariant: Record<string, StatusVariant> = Object.fromEntries(
-  Object.entries(invoiceStatusConfig).map(([status, meta]) => [status, meta.variant]),
-)
 
 export function PortalInvoices() {
   const { invoices, isLoading } = usePortalInvoices()
@@ -42,8 +38,6 @@ export function PortalInvoices() {
   const filtered = invoices.filter((inv) =>
     inv.invoiceNumber.toLowerCase().includes(search.toLowerCase()),
   )
-
-  const fmt = (n: number) => formatCurrency(n, "INR", "en-IN", 0)
 
   return (
     <PortalLayout>
@@ -81,10 +75,10 @@ export function PortalInvoices() {
                     <TableCell className="font-medium">{inv.invoiceNumber}</TableCell>
                     <TableCell>{formatDate(inv.issueDate)}</TableCell>
                     <TableCell>{formatDate(inv.dueDate)}</TableCell>
-                    <TableCell className="text-right">{fmt(inv.total)}</TableCell>
+                    <TableCell className="text-right">{formatWholeRupees(inv.total)}</TableCell>
                     <TableCell>
-                      <Badge variant={statusVariant[inv.status] ?? "secondary"}>
-                        {invoiceStatusConfig[inv.status]?.label ?? inv.status.replace("_", " ")}
+                      <Badge variant={invoiceStatusConfig[inv.status]?.variant ?? "secondary"}>
+                        {invoiceStatusConfig[inv.status]?.label ?? humanizeStatus(inv.status)}
                       </Badge>
                     </TableCell>
                     <TableCell className="text-right">

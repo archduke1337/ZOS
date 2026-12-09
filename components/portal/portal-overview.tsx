@@ -1,5 +1,7 @@
 "use client"
 
+import { formatWholeRupees } from "@/lib/finance/money"
+
 import { PageHeading } from "@/components/ui/page-heading"
 
 import { usePortalOverview } from "@/hooks/use-data"
@@ -97,10 +99,10 @@ export function PortalOverview() {
             </CardHeader>
             <CardContent>
               <div className="text-2xl font-bold">
-                {outstanding.toLocaleString("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 })}
+                {formatWholeRupees(outstanding)}
               </div>
               <p className="text-xs text-muted-foreground">
-                of {totalInvoiced.toLocaleString("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 })} total
+                of {formatWholeRupees(totalInvoiced)} total
               </p>
             </CardContent>
           </Card>
@@ -144,7 +146,7 @@ export function PortalOverview() {
                   <span className="font-medium text-sm">{inv.invoiceNumber}</span>
                   <div className="flex items-center gap-2">
                     <span className="text-sm text-muted-foreground">
-                      {inv.total.toLocaleString("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 })}
+                      {formatWholeRupees(inv.total)}
                     </span>
                     <Badge
                       variant={inv.status === "paid" ? "default" : inv.status === "overdue" ? "destructive" : "secondary"}

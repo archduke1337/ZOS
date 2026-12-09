@@ -54,6 +54,11 @@ export function getStatusMeta(config: Record<string, StatusMeta>, status: string
   return config[status] ?? config[fallback]
 }
 
+/** "in_progress" → "In Progress" for display when no config label exists. */
+export function humanizeStatus(status: string): string {
+  return status.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase())
+}
+
 // ── Class-based status colours (outline badges with custom classes) ──────
 
 const NEUTRAL_BADGE_CLASSES = "bg-neutral-500/10 text-neutral-500 border-neutral-500/20"

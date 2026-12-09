@@ -1,6 +1,11 @@
 /** Whole-rupee label for activity-log targets, e.g. "₹1,250". */
 export function rupeeLabel(amount: number): string {
-  return `₹${Number(amount ?? 0).toLocaleString()}`
+  return `₹${Number(amount ?? 0).toLocaleString("en-IN")}`
+}
+
+/** Whole-rupee currency formatting for list/overview displays (no paise). */
+export function formatWholeRupees(amount: number): string {
+  return formatCurrency(amount, "INR", "en-IN", 0)
 }
 
 /** Compact Cr/L/K rendering for KPI cards and chart axes. */
