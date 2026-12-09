@@ -4,7 +4,7 @@ import { initials } from "@/lib/ui/names"
 import { formatDate } from "@/lib/dates"
 import { PageHeading } from "@/components/ui/page-heading"
 
-import { useEffect, useState, useTransition } from "react"
+import { useEffect, useRef, useState, useTransition } from "react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -49,6 +49,7 @@ import { clientStatusClasses, humanizeStatus } from "@/lib/ui/status"
 
 export function ClientsPage() {
   const [searchQuery, setSearchQuery] = useState("")
+  const [leadStageFilter, setLeadStageFilter] = useState<string>("all")
   const [sortBy, setSortBy] = useState<"name" | "status">("name")
   const [sortOrder, setSortOrder] = useState<"asc" | "desc">("asc")
 
@@ -133,9 +134,46 @@ export function ClientsPage() {
     }
   }
 
+  // ?client= deep link: open the detail dialog once the linked client is in
+  // the loaded (first) page; best-effort — it may need Load more first.
+  const clientDeepLinkHandledRef = useRef(false)
+  useEffect(() => {
+    if (clientDeepLinkHandledRef.current) return
+    const clientId = new URLSearchParams(window.location.search).get("client")
+    if (!clientId || isLoading) return
+    clientDeepLinkHandledRef.current = true
+    let cancelled = false
+    let settled = false
+    void (async () => {
+      await Promise.resolve()
+      if (cancelled) return
+      settled = true
+      const found = clients.find(client => client.$id === clientId)
+      if (found) setSelectedClient(found)
+      else toast({ title: "Client not in loaded list", description: "The linked client is not on this page of results. Search or load more clients to find it." })
+    })()
+    return () => {
+      cancelled = true
+      if (!settled) clientDeepLinkHandledRef.current = false
+    }
+  }, [clients, isLoading, toast])
+
+  const leadStageOptions = [
+    { value: "all", label: "All" },
+    { value: "new", label: "New" },
+    { value: "contacted", label: "Contacted" },
+    { value: "proposal", label: "Proposal" },
+    { value: "negotiation", label: "Negotiation" },
+    { value: "won", label: "Won" },
+    { value: "lost", label: "Lost" },
+  ]
+
   // Search and sort run server-side (they key the infinite pages); the
-  // loaded rows are already filtered and ordered.
-  const filteredClients = clients
+  // loaded rows are already filtered and ordered. The lead-stage chips
+  // filter client-side over the loaded rows only.
+  const filteredClients = leadStageFilter === "all"
+    ? clients
+    : clients.filter(client => client.leadStage === leadStageFilter)
   const statsTotal = clientStats?.total ?? clients.length
 
   const getClientProjects = (clientId: string) => {
@@ -232,6 +270,7 @@ export function ClientsPage() {
           website: data.website ?? null,
           address: data.address ?? null,
           status: data.status,
+          leadStage: data.leadStage ?? null,
         })
         await mutate(); refreshStats()
         setEditingClient(null)
@@ -369,6 +408,23 @@ export function ClientsPage() {
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
+      </div>
+
+      {/* Lead-stage chips filter the loaded rows client-side (the list is
+          paginated server-side, so this applies to loaded clients only). */}
+      <div className="flex flex-wrap items-center gap-2">
+        {leadStageOptions.map(option => (
+          <Button
+            key={option.value}
+            type="button"
+            size="sm"
+            variant={leadStageFilter === option.value ? "default" : "outline"}
+            onClick={() => setLeadStageFilter(option.value)}
+          >
+            {option.label}
+          </Button>
+        ))}
+        <span className="text-xs text-muted-foreground">Lead stage filter applies to loaded clients</span>
       </div>
 
       {clients.length === 0 ? (

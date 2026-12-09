@@ -38,6 +38,23 @@ export function ClientFormFields({ idPrefix, client }: { idPrefix: string; clien
         </div>
       </div>
       <div className="grid gap-2">
+        <Label htmlFor={id("leadStage")}>Lead Stage</Label>
+        <Select name="leadStage" defaultValue={client?.leadStage || "none"}>
+          <SelectTrigger id={id("leadStage")}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="none">No stage</SelectItem>
+            <SelectItem value="new">New</SelectItem>
+            <SelectItem value="contacted">Contacted</SelectItem>
+            <SelectItem value="proposal">Proposal</SelectItem>
+            <SelectItem value="negotiation">Negotiation</SelectItem>
+            <SelectItem value="won">Won</SelectItem>
+            <SelectItem value="lost">Lost</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+      <div className="grid gap-2">
         <Label htmlFor={id("description")}>Description</Label>
         <Input id={id("description")} name="description" placeholder="Brief description" defaultValue={client?.description || ""} />
       </div>
@@ -79,6 +96,7 @@ export function ClientFormFields({ idPrefix, client }: { idPrefix: string; clien
 export function readClientForm(formData: FormData) {
   const value = (key: string) => ((formData.get(key) as string) || "").trim()
   const optional = (key: string) => value(key) || undefined
+  const leadStage = value("leadStage")
   return {
     name: value("name"),
     email: optional("email"),
@@ -90,5 +108,6 @@ export function readClientForm(formData: FormData) {
     state: optional("state"),
     gstin: optional("gstin")?.toUpperCase(),
     status: value("status") || "active",
+    leadStage: leadStage && leadStage !== "none" ? leadStage : undefined,
   }
 }

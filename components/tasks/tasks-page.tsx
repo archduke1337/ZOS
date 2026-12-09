@@ -13,7 +13,7 @@ import { TaskFormFields } from "@/components/tasks/task-form-fields"
 import { PageHeading } from "@/components/ui/page-heading"
 
 import React from "react"
-import { useState, useTransition } from "react"
+import { useEffect, useRef, useState, useTransition } from "react"
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
@@ -130,6 +130,29 @@ export function TasksPage() {
     const matchesPriority = filterPriority === "all" || task.priority === filterPriority
     return matchesProject && matchesAssignee && matchesPriority
   })
+
+  // ?task= deep link: open the view dialog once the linked task loads.
+  const taskDeepLinkHandledRef = useRef(false)
+  useEffect(() => {
+    if (taskDeepLinkHandledRef.current) return
+    const taskId = new URLSearchParams(window.location.search).get("task")
+    if (!taskId || isLoading) return
+    taskDeepLinkHandledRef.current = true
+    let cancelled = false
+    let settled = false
+    void (async () => {
+      await Promise.resolve()
+      if (cancelled) return
+      settled = true
+      const found = tasks.find(task => task.$id === taskId)
+      if (found) setViewingTask(found)
+      else toast({ title: "Task not found", description: "The linked task is not in the loaded list." })
+    })()
+    return () => {
+      cancelled = true
+      if (!settled) taskDeepLinkHandledRef.current = false
+    }
+  }, [tasks, isLoading, toast])
 
   const moveTask = async (id: string, status: TaskStatusType) => {
     await updateTask(id, { status })

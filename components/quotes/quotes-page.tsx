@@ -11,7 +11,7 @@ import { formatCurrency } from "@/lib/finance/money"
 import { PageHeading } from "@/components/ui/page-heading"
 
 import { useRouter } from "next/navigation"
-import { useState, useTransition, type FormEvent } from "react"
+import { useEffect, useRef, useState, useTransition, type FormEvent } from "react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -98,6 +98,28 @@ export function QuotesPage() {
   const openQuotation = (quotation: Quotation) => {
     setViewingQuotationId(quotation.$id)
   }
+
+  // ?quote= deep link: store the id once on mount; viewingQuotation derives
+  // from the loaded list, so the dialog opens as soon as the quote arrives.
+  const quoteDeepLinkHandledRef = useRef(false)
+  useEffect(() => {
+    if (quoteDeepLinkHandledRef.current) return
+    const quoteId = new URLSearchParams(window.location.search).get("quote")
+    if (!quoteId) return
+    quoteDeepLinkHandledRef.current = true
+    let cancelled = false
+    let settled = false
+    void (async () => {
+      await Promise.resolve()
+      if (cancelled) return
+      settled = true
+      setViewingQuotationId(quoteId)
+    })()
+    return () => {
+      cancelled = true
+      if (!settled) quoteDeepLinkHandledRef.current = false
+    }
+  }, [])
   const [isPending, startTransition] = useTransition()
 
   // Create form state

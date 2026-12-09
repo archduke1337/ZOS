@@ -14,7 +14,7 @@ import { relationId } from "@/lib/appwrite/activity-project"
 import { PageHeading } from "@/components/ui/page-heading"
 
 import type React from "react"
-import { useState, useTransition } from "react"
+import { useEffect, useRef, useState, useTransition } from "react"
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -40,7 +40,7 @@ import {
 } from "@/components/ui/dialog"
 import { KanbanSkeleton } from "@/components/dashboard/loading-skeleton"
 import { useProjects, useClients, useTasks, useProjectComments } from "@/hooks/use-data"
-import { createProject, updateProject, deleteProject, addProjectComment } from "@/lib/appwrite/data-actions"
+import { createProject, updateProject, deleteProject, addProjectComment, archiveProject, restoreProject } from "@/lib/appwrite/data-actions"
 import { Textarea } from "@/components/ui/textarea"
 import type { Task, Project } from "@/lib/appwrite/types"
 import { useToast } from "@/hooks/use-toast"
@@ -150,6 +150,7 @@ export function ProjectsPage() {
   const { toast } = useToast()
 
   const [searchQuery, setSearchQuery] = useState("")
+  const [showArchived, setShowArchived] = useState(false)
   const [filterClient, setFilterClient] = useState<string[]>([])
   const [filterStatus, setFilterStatus] = useState<string[]>([])
   const [movingProject, setMovingProject] = useState<Project | null>(null)
@@ -171,8 +172,32 @@ export function ProjectsPage() {
       clientName.toLowerCase().includes(searchQuery.toLowerCase())
     const matchesClient = filterClient.length === 0 || filterClient.includes(clientId || "")
     const matchesStatus = filterStatus.length === 0 || filterStatus.includes(project.status)
-    return matchesSearch && matchesClient && matchesStatus
+    const matchesArchived = showArchived || !project.archivedAt
+    return matchesSearch && matchesClient && matchesStatus && matchesArchived
   })
+
+  // ?project= deep link: open the view dialog once the linked project loads.
+  const projectDeepLinkHandledRef = useRef(false)
+  useEffect(() => {
+    if (projectDeepLinkHandledRef.current) return
+    const projectId = new URLSearchParams(window.location.search).get("project")
+    if (!projectId || projectsLoading) return
+    projectDeepLinkHandledRef.current = true
+    let cancelled = false
+    let settled = false
+    void (async () => {
+      await Promise.resolve()
+      if (cancelled) return
+      settled = true
+      const found = projects.find(project => project.$id === projectId)
+      if (found) setViewingProject(found)
+      else toast({ title: "Project not found", description: "The linked project is not in the loaded list." })
+    })()
+    return () => {
+      cancelled = true
+      if (!settled) projectDeepLinkHandledRef.current = false
+    }
+  }, [projects, projectsLoading, toast])
 
   const moveProject = async (id: string, status: ProjectStatus) => {
     await updateProject(id, { status })
@@ -235,6 +260,20 @@ export function ProjectsPage() {
         toast({ title: "Project deleted" })
       } catch (error) {
         toastActionError(toast, error, "Failed to delete project")
+      }
+    })
+  }
+
+  const handleArchiveToggle = (project: Project) => {
+    const archiving = !project.archivedAt
+    startTransition(async () => {
+      try {
+        if (archiving) await archiveProject(project.$id)
+        else await restoreProject(project.$id)
+        await mutateProjects()
+        toast({ title: archiving ? "Project archived" : "Project restored" })
+      } catch (error) {
+        toastActionError(toast, error, archiving ? "Failed to archive project" : "Failed to restore project")
       }
     })
   }
@@ -382,6 +421,15 @@ export function ProjectsPage() {
             ))}
           </DropdownMenuContent>
         </DropdownMenu>
+
+        <Button
+          type="button"
+          size="sm"
+          variant={showArchived ? "default" : "outline"}
+          onClick={() => setShowArchived(current => !current)}
+        >
+          Show archived
+        </Button>
       </div>
 
       {projects.length === 0 ? (
@@ -467,6 +515,9 @@ export function ProjectsPage() {
                               <DropdownMenuItem onClick={() => handleEditProject(project)}>
                                   <Pencil className="h-4 w-4 mr-2" />
                                   Edit Project
+                                </DropdownMenuItem>
+                                <DropdownMenuItem disabled={isPending} onClick={() => handleArchiveToggle(project)}>
+                                  {project.archivedAt ? "Restore project" : "Archive project"}
                                 </DropdownMenuItem>
                                 <DropdownMenuSeparator />
                                 <DropdownMenuItem className="text-destructive" onClick={() => handleDeleteProject(project.$id)}>

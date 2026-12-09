@@ -14,6 +14,7 @@ import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger,
 } from "@/components/ui/dialog"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { DocumentLinkDialog } from "./document-link-dialog"
 import { Link2 } from "lucide-react"
@@ -47,6 +48,7 @@ export function DocumentsPage() {
   const { toast } = useToast()
 
   const [uploadOpen, setUploadOpen] = useState(false)
+  const [replacesId, setReplacesId] = useState("")
   const [selection, setSelection] = useState<{ file: File; uploadId: string } | null>(null)
   const [linkTarget, setLinkTarget] = useState<{ $id: string; name: string } | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<AMSDocument | null>(null)
@@ -69,6 +71,12 @@ export function DocumentsPage() {
     return { total, totalSize }
   }, [allDocs])
 
+  // Documents named as another document's versionOf are superseded by it.
+  const supersededIds = useMemo(
+    () => new Set(allDocs.flatMap(doc => doc.versionOf ? [doc.versionOf] : [])),
+    [allDocs],
+  )
+
   function handleUpload() {
     if (!selection || uploadIssue || isPending) return
     startTransition(async () => {
@@ -76,6 +84,7 @@ export function DocumentsPage() {
         const formData = new FormData()
         formData.set("file", selection.file)
         formData.set("uploadId", selection.uploadId)
+        if (replacesId) formData.set("replacesId", replacesId)
         // Content hash so a corrected file with the same name+size can never
         // be silently swallowed as a retry of the old upload.
         try {
@@ -89,6 +98,7 @@ export function DocumentsPage() {
         toast({ title: "Document uploaded", description: selection.file.name })
         setUploadOpen(false)
         setSelection(null)
+        setReplacesId("")
         await mutate()
       } catch (error) {
         toast({ title: "Upload failed", description: actionErrorMessage(error, "Retry the upload or select the file again."), variant: "destructive" })
@@ -129,7 +139,10 @@ export function DocumentsPage() {
         <Dialog open={uploadOpen} onOpenChange={open => {
           if (isPending) return
           setUploadOpen(open)
-          if (!open) setSelection(null)
+          if (!open) {
+            setSelection(null)
+            setReplacesId("")
+          }
         }}>
           <DialogTrigger asChild>
             <Button><Plus className="h-4 w-4 mr-2" />Upload</Button>
@@ -158,10 +171,24 @@ export function DocumentsPage() {
                   {selectedFile.name} · {formatFileSize(selectedFile.size)}
                 </div>
               )}
+              <div>
+                <Label htmlFor="document-replaces">Replaces document (optional)</Label>
+                <Select value={replacesId || "none"} onValueChange={value => setReplacesId(value === "none" ? "" : value)} isDisabled={isPending}>
+                  <SelectTrigger id="document-replaces">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">None — new document</SelectItem>
+                    {allDocs.map(doc => (
+                      <SelectItem key={doc.$id} value={doc.$id}>{doc.name}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
             </div>
             {uploadIssue && <p role="alert" className="text-sm">{uploadIssue}</p>}
             <DialogFooter>
-              <Button variant="outline" disabled={isPending} onClick={() => { setUploadOpen(false); setSelection(null) }}>Cancel</Button>
+              <Button variant="outline" disabled={isPending} onClick={() => { setUploadOpen(false); setSelection(null); setReplacesId("") }}>Cancel</Button>
               <Button onClick={handleUpload} disabled={isPending || !selectedFile || !!uploadIssue}>{isPending ? "Uploading..." : "Upload"}</Button>
             </DialogFooter>
           </DialogContent>
@@ -204,9 +231,15 @@ export function DocumentsPage() {
                 return (
                   <TableRow key={doc.$id}>
                     <TableCell>
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         <Icon className="h-4 w-4 text-muted-foreground" />
                         <span className="font-medium">{doc.name}</span>
+                        {doc.versionOf && (
+                          <Badge variant="outline">
+                            Version — replaces {allDocs.find(candidate => candidate.$id === doc.versionOf)?.name ?? "earlier document"}
+                          </Badge>
+                        )}
+                        {supersededIds.has(doc.$id) && <Badge variant="secondary">Superseded</Badge>}
                       </div>
                     </TableCell>
                     <TableCell><Badge variant="secondary">{doc.mimeType?.split("/")[1] || "unknown"}</Badge></TableCell>
