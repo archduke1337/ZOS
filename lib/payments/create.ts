@@ -2,7 +2,7 @@ import "server-only"
 
 import { AppError } from "@/lib/errors"
 import { readPaymentsConfig } from "./config"
-import { cancelRazorpayPaymentLink, createRazorpayPaymentLink, notifyRazorpayPaymentLink, type PaymentLinkNotificationMedium } from "./razorpay"
+import { cancelRazorpayPaymentLink, createRazorpayPaymentLink, createRazorpayRefund, notifyRazorpayPaymentLink, type PaymentLinkNotificationMedium } from "./razorpay"
 import type { CreatedPaymentLink, PaymentLinkRequest } from "./types"
 
 /**
@@ -39,4 +39,18 @@ export async function notifyPaymentLink(referenceId: string, medium: PaymentLink
   const config = readPaymentsConfig()
   if (!config.razorpay.configured) return false
   return notifyRazorpayPaymentLink(referenceId, medium, config)
+}
+
+/**
+ * Initiate a Razorpay refund for a captured payment (full amount when
+ * `amountPaise` is omitted). Unlike link cancel/notify this is NOT
+ * best-effort: the caller books a ledger reversal only after this succeeds,
+ * so an unconfigured provider must throw instead of pretending to refund.
+ */
+export async function initiateGatewayRefund(paymentId: string, amountPaise?: number): Promise<{ id: string; amount: number; status: string }> {
+  const config = readPaymentsConfig()
+  if (!config.razorpay.configured) {
+    throw new AppError("unavailable", "Razorpay is not configured yet.")
+  }
+  return createRazorpayRefund(paymentId, amountPaise, config)
 }

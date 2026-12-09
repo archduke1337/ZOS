@@ -1,6 +1,6 @@
 import { relationId } from "@/lib/appwrite/activity-project"
 import { summarizeCollections } from "@/lib/finance/collections"
-import { toCents } from "@/lib/finance/invoice-state"
+import { settledCents, toCents } from "@/lib/finance/invoice-state"
 import type { Invoice, InvoicePayment } from "@/lib/appwrite/types"
 
 export type OverviewProject = {
@@ -22,12 +22,16 @@ export type OverviewTask = {
   status: string
   dueDate?: string | null
   assigneeId?: string | null
+  projectId?: string | null
 }
 
 export type OverviewInvoice = Pick<Invoice, "$id" | "status" | "total" | "issueDate" | "dueDate"> & {
   $createdAt?: string | null
   $updatedAt?: string | null
+  projectId?: string | null
 }
+
+export type OverviewCredit = { $id: string; invoiceId: string; amount: number }
 
 export type OverviewQuotation = {
   $id: string
@@ -41,6 +45,7 @@ export type OverviewExpense = {
   $updatedAt?: string | null
   $createdAt?: string | null
   amount: number
+  projectId?: string | null
 }
 
 export type OverviewBudget = {
@@ -65,6 +70,7 @@ export type DashboardOverviewInput = {
   budgets: OverviewBudget[]
   staff: OverviewStaffMember[]
   payments: OverviewPayment[]
+  credits?: OverviewCredit[]
   paymentsAvailable: boolean
   portalClients: number
 }
@@ -104,6 +110,17 @@ export type DashboardOverviewData = {
   }[]
   upcomingDeadlines: { $id: string; name: string; clientName: string; daysLeft: number }[]
   teamWorkload: { userId: string; displayName: string; activeTasks: number }[]
+  projectHealth: {
+    $id: string
+    name: string
+    clientName: string
+    status: string
+    overdueTasks: number
+    budgetUtilizationPct: number | null
+    unpaidInvoicesCount: number
+    hasOverdueUnpaidInvoice: boolean
+    rag: "at-risk" | "warning" | "ok"
+  }[]
 }
 
 /**
@@ -189,6 +206,67 @@ export function buildDashboardOverview(input: DashboardOverviewInput, now = new 
     budgetTotal: budgetByProject.has(p.$id) ? budgetByProject.get(p.$id)! / 100 : null,
   }))
 
+  // Project health for the same recent slice as recentProjects.
+  // RAG rules (deterministic): at-risk when any overdue task, budget use
+  // >= 80%, or an unpaid invoice past its due date; warning when budget use
+  // >= 60% or more than 2 open tasks fall due within 3 days; otherwise ok.
+  // Rows without a projectId (legacy callers) simply count as zero here.
+  const spentByProject = new Map<string, number>()
+  for (const expense of expenses) {
+    if (!expense.projectId) continue
+    spentByProject.set(expense.projectId, (spentByProject.get(expense.projectId) ?? 0) + toCents(expense.amount || 0))
+  }
+  const settledByInvoice = new Map<string, number>()
+  for (const payment of payments) {
+    const invoiceId = relationId(payment.invoice)
+    if (!invoiceId) continue
+    settledByInvoice.set(invoiceId, (settledByInvoice.get(invoiceId) ?? 0) + settledCents([payment]))
+  }
+  const creditsByInvoice = new Map<string, number>()
+  for (const credit of input.credits ?? []) {
+    creditsByInvoice.set(credit.invoiceId, (creditsByInvoice.get(credit.invoiceId) ?? 0) + toCents(credit.amount || 0))
+  }
+  const todayKey = now.toISOString().slice(0, 10)
+  const soonMs = now.getTime() + 3 * 24 * 60 * 60 * 1000
+  const projectHealth = projects.slice(0, 5).map(project => {
+    const projectTasks = tasks.filter(task => task.projectId === project.$id)
+    const projectOverdueTasks = projectTasks.filter(
+      task => task.dueDate && new Date(task.dueDate) < now && task.status !== "done" && task.status !== "cancelled",
+    ).length
+    const tasksDueSoon = projectTasks.filter(task => {
+      if (!task.dueDate || task.status === "done" || task.status === "cancelled") return false
+      const dueMs = new Date(task.dueDate).getTime()
+      return dueMs >= now.getTime() && dueMs <= soonMs
+    }).length
+    const budgetCents = budgetByProject.get(project.$id) ?? 0
+    const budgetUtilizationPct = budgetCents > 0 ? ((spentByProject.get(project.$id) ?? 0) / budgetCents) * 100 : null
+    const unpaid = invoices.filter(invoice => {
+      if (invoice.projectId !== project.$id) return false
+      if (invoice.status === "draft" || invoice.status === "cancelled" || invoice.status === "paid") return false
+      const remaining = toCents(invoice.total || 0) - (settledByInvoice.get(invoice.$id) ?? 0) - (creditsByInvoice.get(invoice.$id) ?? 0)
+      return remaining > 0
+    })
+    const hasOverdueUnpaidInvoice = unpaid.some(
+      invoice => invoice.status === "overdue" || Boolean(invoice.dueDate && invoice.dueDate.slice(0, 10) < todayKey),
+    )
+    const rag: "at-risk" | "warning" | "ok" = projectOverdueTasks > 0 || (budgetUtilizationPct !== null && budgetUtilizationPct >= 80) || hasOverdueUnpaidInvoice
+      ? "at-risk"
+      : (budgetUtilizationPct !== null && budgetUtilizationPct >= 60) || tasksDueSoon > 2
+        ? "warning"
+        : "ok"
+    return {
+      $id: project.$id,
+      name: project.name,
+      clientName: clientNameFor(project.client),
+      status: project.status,
+      overdueTasks: projectOverdueTasks,
+      budgetUtilizationPct,
+      unpaidInvoicesCount: unpaid.length,
+      hasOverdueUnpaidInvoice,
+      rag,
+    }
+  })
+
   const teamWorkload = staff.slice(0, 4).map(member => ({
     userId: member.userId,
     displayName: member.name || member.email || "Unknown",
@@ -236,5 +314,6 @@ export function buildDashboardOverview(input: DashboardOverviewInput, now = new 
     recentProjects,
     upcomingDeadlines,
     teamWorkload,
+    projectHealth,
   }
 }

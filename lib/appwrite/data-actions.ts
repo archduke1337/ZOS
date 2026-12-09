@@ -10,7 +10,7 @@ import { InputFile } from "node-appwrite/file"
 import { createHash } from "node:crypto"
 import { createAdminClient, getLoggedInUser, siteOrigin } from "./server"
 import { publicPaymentProviders, readPaymentsConfig } from "@/lib/payments/config"
-import { cancelPaymentLink, createPaymentLink, notifyPaymentLink } from "@/lib/payments/create"
+import { cancelPaymentLink, createPaymentLink, initiateGatewayRefund, notifyPaymentLink } from "@/lib/payments/create"
 import { stageInvoiceForPayment, syncInvoicePaymentStatus } from "@/lib/payments/record"
 import type { GatewayProviderId } from "@/lib/payments/types"
 import { summarizeCollections } from "@/lib/finance/collections"
@@ -732,6 +732,7 @@ export async function createClient(data: {
   state?: string
   gstin?: string
   status?: string
+  leadStage?: string
 }) {
   return mutate("create client", async () => {
   const user = await requireStaff()
@@ -749,6 +750,7 @@ export async function createClient(data: {
     state: parsed.state || null,
     gstin: parsed.gstin || null,
     status: parsed.status,
+    leadStage: parsed.leadStage || null,
     createdBy: user.$id,
   } })
 
@@ -1278,6 +1280,7 @@ export async function logTime(data: {
   hours: number
   description?: string
   logDate?: string
+  billable?: boolean
 }) {
   return mutate("log time", async () => {
   const user = await requireStaff()
@@ -1292,6 +1295,7 @@ export async function logTime(data: {
     hours: parsed.hours,
     description: parsed.description || null,
     logDate: parsed.logDate || new Date().toISOString(),
+    billable: parsed.billable ?? true,
   } })
 
   await logActivity("logged_time", `${parsed.hours}h`, "time_log", "Time logged on task", doc.$id)
@@ -1525,6 +1529,7 @@ export async function createExpense(data: {
   taskId?: string
   category: string
   amount: number
+  gstAmount?: number
   description?: string
   receiptFileId?: string
   expenseDate?: string
@@ -1551,6 +1556,7 @@ export async function createExpense(data: {
     taskId: parsed.taskId || null,
     category: parsed.category,
     amount: parsed.amount,
+    gstAmount: parsed.gstAmount ?? null,
     description: parsed.description || null,
     addedBy: user.$id,
     receiptFileId: parsed.receiptFileId || null,
@@ -1882,6 +1888,7 @@ async function createInvoiceImpl(data: {
   items: Array<{ description: string; quantity: number; unitPrice: number }>
   taxRate?: number
   discount?: number
+  currency?: string
   issueDate: string
   dueDate: string
   notes?: string
@@ -1942,6 +1949,7 @@ async function createInvoiceImpl(data: {
       igstAmount: taxSplit.igstAmount,
       discount: parsed.discount,
       total: totals.total,
+      currency: parsed.currency,
       issueDate: parsed.issueDate,
       dueDate: parsed.dueDate,
       notes: parsed.notes || null,
@@ -2168,9 +2176,9 @@ export async function getWorkspacePayments() {
     const payments = await listAllDocuments<InvoicePayment>(databases, C.invoicePayments, [
       Query.orderAsc("$id"),
     ])
-    return payments.flatMap(({ $id, amount, tdsAmount, paymentDate, invoice }) => {
+    return payments.flatMap(({ $id, amount, tdsAmount, paymentDate, paymentMethod, reference, gatewayReference, invoice }) => {
       const invoiceId = relationId(invoice)
-      return invoiceId ? [{ $id, amount, tdsAmount: tdsAmount ?? 0, paymentDate, invoice: invoiceId }] : []
+      return invoiceId ? [{ $id, amount, tdsAmount: tdsAmount ?? 0, paymentDate, paymentMethod, reference: reference ?? null, gatewayReference: gatewayReference ?? null, invoice: invoiceId }] : []
     })
   } catch (error) {
     throw toActionError(error, "workspace payments")
@@ -2272,6 +2280,9 @@ export async function createStaffPaymentLink(invoiceId: string, provider: Gatewa
     assertInput(gatewayProviderSchema, provider)
     const { databases } = await createStaffClient()
     const { invoice, amount } = await payableInvoiceBalance(databases, invoiceId)
+    if (invoice.currency && invoice.currency !== "INR") {
+      throw new AppError("invalid", "Online payments are currently INR-only. Record this payment manually or issue the invoice in INR.")
+    }
     const clientId = relationId(invoice.client)
     const client = clientId
       ? await databases.getRow({ databaseId: await workspaceDatabaseId(), tableId: C.clients, rowId: clientId }).catch(() => null)
@@ -2557,8 +2568,12 @@ export async function uploadDocument(formData: FormData) {
     if (issue) throw new AppError("invalid", issue)
     const rawHash = formData.get("contentHash")
     const contentHash = typeof rawHash === "string" && /^[a-f0-9]{64}$/.test(rawHash) ? rawHash : null
+    const rawReplacesId = formData.get("replacesId")
+    const replacesId = typeof rawReplacesId === "string" && rawReplacesId.trim() ? assertInput(idSchema, rawReplacesId.trim()) : null
+    if (replacesId === id) throw new AppError("invalid", "A document cannot replace itself.")
 
     const { databases, storage } = await createStaffClient()
+    if (replacesId) await requireExistingRow(databases, C.documents, replacesId, "Document")
     const databaseId = await workspaceDatabaseId()
     const tableId = C.documents
     const bucketId = await workspaceBucket(appwriteConfig.buckets.documents)
@@ -2604,6 +2619,7 @@ export async function uploadDocument(formData: FormData) {
         size: uploaded.sizeOriginal,
         uploadedBy: user.$id,
         contentHash,
+        versionOf: replacesId,
       } })
     } catch (error) {
       // A lost response can follow a successful write. Check the row before touching the file.
@@ -2928,12 +2944,12 @@ export async function getDashboardOverview() {
     const paymentsAttempt = fetchPaymentsAttempt(databases)
     const [projects, tasks, clients, expenses, invoices, quotations, budgets, staff, clientUsers, paymentsResult] = await Promise.all([
       listAllDocuments<Project>(databases, C.projects, [Query.orderDesc("$createdAt"), Query.orderDesc("$id")]),
-      listAllDocuments<Task>(databases, C.tasks, [Query.select(["status", "dueDate", "assigneeId"]), Query.orderDesc("$createdAt"), Query.orderDesc("$id")]),
+      listAllDocuments<Task>(databases, C.tasks, [Query.select(["status", "dueDate", "assigneeId", "projectId"]), Query.orderDesc("$createdAt"), Query.orderDesc("$id")]),
       listAllDocuments<Client>(databases, C.clients, [
         Query.select(["name"]), Query.orderAsc("$id"),
       ]),
-      listAllDocuments<Expense>(databases, C.expenses, [Query.select(["amount"]), Query.orderDesc("$createdAt"), Query.orderDesc("$id")]),
-      listAllDocuments<Invoice>(databases, C.invoices, [Query.select(["status", "total", "issueDate", "dueDate"]), Query.orderDesc("$createdAt"), Query.orderDesc("$id")]),
+      listAllDocuments<Expense>(databases, C.expenses, [Query.select(["amount", "projectId"]), Query.orderDesc("$createdAt"), Query.orderDesc("$id")]),
+      listAllDocuments<Invoice>(databases, C.invoices, [Query.select(["status", "total", "issueDate", "dueDate", "projectId"]), Query.orderDesc("$createdAt"), Query.orderDesc("$id")]),
       listAllDocuments<Quotation>(databases, C.quotations, [Query.select(["status"]), Query.orderDesc("$createdAt"), Query.orderDesc("$id")]),
       // No Query.select here: "project" is a relationship column and
       // TablesDB rejects selecting relationship attributes (400).
@@ -2947,6 +2963,13 @@ export async function getDashboardOverview() {
       paymentsAttempt,
     ])
 
+    const openInvoiceIds = invoices
+      .filter(invoice => invoice.status === "sent" || invoice.status === "partially_paid" || invoice.status === "overdue")
+      .map(invoice => invoice.$id);
+    const dashboardCredits = openInvoiceIds.length === 0 ? [] : await listAllDocuments<CreditNote>(databases, C.creditNotes, [
+      Query.equal("invoiceId", openInvoiceIds), Query.orderAsc("$id"),
+    ]);
+
     return buildDashboardOverview({
       projects,
       tasks,
@@ -2957,6 +2980,7 @@ export async function getDashboardOverview() {
       budgets,
       staff,
       payments: paymentsResult.payments.map(({ $id, amount, tdsAmount, paymentDate, invoice }) => ({ $id, amount, tdsAmount: tdsAmount ?? 0, paymentDate, invoice })),
+      credits: dashboardCredits.map(({ $id, invoiceId, amount }) => ({ $id, invoiceId, amount })),
       paymentsAvailable: paymentsResult.available,
       portalClients: clientUsers.length,
     })
@@ -3076,7 +3100,7 @@ export async function getReportsOverview(range: ReportsRange) {
     assertInput(reportsRangeSchema, range)
     const { databases } = await createStaffClient()
     const paymentsAttempt = fetchPaymentsAttempt(databases)
-    const [projects, clients, staff, expenses, invoices, quotations, tasks, paymentsResult] = await Promise.all([
+    const [projects, clients, staff, expenses, invoices, quotations, tasks, paymentsResult, timeLogs] = await Promise.all([
       // No Query.select here: "client" is a relationship column (400 if selected).
       listAllDocuments<Project>(databases, C.projects, [
         Query.orderAsc("$id"),
@@ -3097,7 +3121,17 @@ export async function getReportsOverview(range: ReportsRange) {
         Query.select(["status", "dueDate", "assigneeId"]), Query.orderAsc("$id"),
       ]),
       paymentsAttempt,
+      listAllDocuments<TimeLog>(databases, C.timeLogs, [
+        Query.select(["hours", "billable", "logDate"]), Query.orderAsc("$id"),
+      ]),
     ])
+
+    const openInvoiceIds = invoices
+      .filter(invoice => invoice.status === "sent" || invoice.status === "partially_paid" || invoice.status === "overdue")
+      .map(invoice => invoice.$id);
+    const reportCredits = openInvoiceIds.length === 0 ? [] : await listAllDocuments<CreditNote>(databases, C.creditNotes, [
+      Query.equal("invoiceId", openInvoiceIds), Query.orderAsc("$id"),
+    ]);
 
     return buildReportsOverview({
       projects,
@@ -3108,10 +3142,89 @@ export async function getReportsOverview(range: ReportsRange) {
       quotations,
       tasks,
       payments: paymentsResult.payments.map(({ $id, amount, tdsAmount, paymentDate, invoice }) => ({ $id, amount, tdsAmount: tdsAmount ?? 0, paymentDate, invoice })),
+      timeLogs: timeLogs.map(({ $id, hours, billable, logDate }) => ({ $id, hours, billable, logDate })),
+      credits: reportCredits.map(({ $id, invoiceId, amount }) => ({ $id, invoiceId, amount })),
       paymentsAvailable: paymentsResult.available,
     }, range)
   } catch (error) {
     throw toActionError(error, "reports overview")
+  }
+}
+
+type TimelineEventKind = "milestone" | "task" | "invoice" | "installment";
+
+type TimelineEvent = {
+  date: string;
+  kind: TimelineEventKind;
+  label: string;
+  refId: string;
+};
+
+/**
+ * Due-date events between two instants for the staff timeline/calendar:
+ * open milestones and tasks, unpaid invoices, and pending/overdue budget
+ * installments. Each collection is queried by its own dueDate column with
+ * only the fields the calendar renders; finished rows are dropped here so
+ * the client only groups and sorts.
+ */
+export async function getTimelineEvents(monthStartIso: string, monthEndIso: string): Promise<TimelineEvent[]> {
+  try {
+    assertInput(dateTimeSchema, monthStartIso);
+    assertInput(dateTimeSchema, monthEndIso);
+    const startMs = new Date(monthStartIso).getTime();
+    const endMs = new Date(monthEndIso).getTime();
+    if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || startMs >= endMs) {
+      throw new AppError("invalid", "Timeline end date must be after the start date.");
+    }
+    if (endMs - startMs > 366 * 24 * 60 * 60 * 1000) {
+      throw new AppError("invalid", "Timeline ranges are limited to one year. Narrow the range and try again.");
+    }
+    const { databases } = await createStaffClient();
+    const [milestones, tasks, invoices, installments] = await Promise.all([
+      listAllDocuments<Milestone>(databases, C.milestones, [
+        Query.between("dueDate", monthStartIso, monthEndIso),
+        Query.select(["name", "dueDate", "status"]),
+        Query.orderAsc("dueDate"), Query.orderAsc("$id"),
+      ]),
+      listAllDocuments<Task>(databases, C.tasks, [
+        Query.between("dueDate", monthStartIso, monthEndIso),
+        Query.select(["name", "dueDate", "status"]),
+        Query.orderAsc("dueDate"), Query.orderAsc("$id"),
+      ]),
+      listAllDocuments<Invoice>(databases, C.invoices, [
+        Query.between("dueDate", monthStartIso, monthEndIso),
+        Query.equal("status", ["sent", "partially_paid", "overdue"]),
+        Query.select(["invoiceNumber", "dueDate", "status"]),
+        Query.orderAsc("dueDate"), Query.orderAsc("$id"),
+      ]),
+      listAllDocuments<BudgetInstallment>(databases, C.budgetInstallments, [
+        Query.between("dueDate", monthStartIso, monthEndIso),
+        Query.equal("status", ["pending", "overdue"]),
+        Query.select(["amount", "dueDate", "status"]),
+        Query.orderAsc("dueDate"), Query.orderAsc("$id"),
+      ]),
+    ]);
+
+    const events: TimelineEvent[] = [];
+    for (const milestone of milestones) {
+      if (!milestone.dueDate || milestone.status === "completed") continue;
+      events.push({ date: milestone.dueDate.slice(0, 10), kind: "milestone", label: milestone.name, refId: milestone.$id });
+    }
+    for (const task of tasks) {
+      if (!task.dueDate || task.status === "done" || task.status === "cancelled") continue;
+      events.push({ date: task.dueDate.slice(0, 10), kind: "task", label: task.name, refId: task.$id });
+    }
+    for (const invoice of invoices) {
+      if (!invoice.dueDate) continue;
+      events.push({ date: invoice.dueDate.slice(0, 10), kind: "invoice", label: invoice.invoiceNumber, refId: invoice.$id });
+    }
+    for (const installment of installments) {
+      if (!installment.dueDate) continue;
+      events.push({ date: installment.dueDate.slice(0, 10), kind: "installment", label: `Installment ${rupeeLabel(Number(installment.amount ?? 0))}`, refId: installment.$id });
+    }
+    return events.sort((a, b) => a.date.localeCompare(b.date) || a.kind.localeCompare(b.kind) || a.label.localeCompare(b.label));
+  } catch (error) {
+    throw toActionError(error, "timeline events");
   }
 }
 
@@ -3159,10 +3272,10 @@ export async function getPortalInvoices() {
     const client = await getMyClient()
     if (!client) return []
     const { databases } = await createAdminClient()
-    const rows = await listForPortalClient<Pick<Invoice, "$id" | "invoiceNumber" | "status" | "total" | "issueDate" | "dueDate">>(databases, client.$id, C.invoices, ["invoiceNumber", "status", "total", "issueDate", "dueDate"], [Query.orderDesc("$createdAt"), Query.orderDesc("$id")])
+    const rows = await listForPortalClient<Pick<Invoice, "$id" | "invoiceNumber" | "status" | "total" | "issueDate" | "dueDate" | "currency">>(databases, client.$id, C.invoices, ["invoiceNumber", "status", "total", "issueDate", "dueDate", "currency"], [Query.orderDesc("$createdAt"), Query.orderDesc("$id")])
     const links = await batchActivePaymentLinks(databases as StaffDatabases, rows.map(row => row.$id))
-    return rows.map(({ $id, invoiceNumber, status, total, issueDate, dueDate }) => ({
-      $id, invoiceNumber, status, total, issueDate, dueDate,
+    return rows.map(({ $id, invoiceNumber, status, total, issueDate, dueDate, currency }) => ({
+      $id, invoiceNumber, status, total, issueDate, dueDate, currency: currency ?? "INR",
       paymentUrl: links.get($id)?.url ?? null,
     }))
   } catch (error) {
@@ -3281,11 +3394,15 @@ export async function getPortalInvoiceDetail(invoiceId: string) {
         igstAmount: invoice.igstAmount,
         discount: invoice.discount,
         total: invoice.total,
+        currency: invoice.currency ?? null,
         issueDate: invoice.issueDate,
         dueDate: invoice.dueDate,
         notes: invoice.notes,
       },
       items: items.map(({ description, quantity, unitPrice, amount }) => ({ description, quantity, unitPrice, amount })),
+      payments: [...payments]
+        .sort((a, b) => b.$createdAt.localeCompare(a.$createdAt) || b.$id.localeCompare(a.$id))
+        .map(({ amount, tdsAmount, paymentDate, paymentMethod, reference }) => ({ amount, tdsAmount, paymentDate, paymentMethod, reference })),
       paid: sumPaidCents(payments) / 100,
       tds: totalTds / 100,
       creditsTotal: creditsTotalCents / 100,
@@ -4651,4 +4768,222 @@ export async function deleteCreditNote(id: string) {
     revalidatePath("/dashboard")
     revalidatePath("/portal/invoices")
   })
+}
+
+/**
+ * Refund a Razorpay gateway payment in full and reverse its ledger booking.
+ *
+ * Order matters: the provider refund runs FIRST (outside any transaction),
+ * because Razorpay cannot join the Appwrite transaction. Only after the
+ * refund succeeds is the payment row deleted inside a transaction that
+ * mirrors deletePayment (stage → delete → syncInvoicePaymentStatus). If that
+ * local reversal fails after money has moved, the failure is logged for
+ * manual reconciliation and the refund info is still returned — reporting
+ * an error would invite a retry that refunds twice. The inverse risk (two
+ * concurrent calls both reading the row before either refunds) is bounded by
+ * Razorpay rejecting a second refund above the captured amount.
+ */
+export async function refundGatewayPayment(invoiceId: string, paymentRecordId: string) {
+  return mutate("refund gateway payment", async () => {
+    await requireFinanceWrite()
+    assertInput(idSchema, invoiceId)
+    assertInput(idSchema, paymentRecordId)
+    const { databases } = await createStaffClient()
+    const databaseId = await workspaceDatabaseId()
+    const payment = await databases.getRow({ databaseId, tableId: C.invoicePayments, rowId: paymentRecordId }) as unknown as InvoicePayment
+    if (relationId(payment.invoice) !== invoiceId) {
+      throw new AppError("invalid", "That payment does not belong to this invoice.")
+    }
+    const refundReference = [payment.gatewayReference, payment.reference].find(
+      (value): value is string => typeof value === "string" && value.startsWith("razorpay:"),
+    )
+    if (!refundReference) {
+      throw new AppError("invalid", "Only Razorpay payments can be refunded here")
+    }
+    const providerPaymentId = refundReference.slice("razorpay:".length)
+    const amountPaise = toCents(Number(payment.amount))
+    if (!Number.isFinite(amountPaise) || amountPaise <= 0) {
+      throw new AppError("invalid", "This payment has no refundable amount.")
+    }
+    const refund = await initiateGatewayRefund(providerPaymentId, amountPaise)
+    let localReversalFailed = false
+    try {
+      await withTransaction(databases, async (transactionId) => {
+        const invoice = await stageInvoiceForPayment(databases, invoiceId, transactionId)
+        await databases.deleteRow({ databaseId, tableId: C.invoicePayments, rowId: paymentRecordId, transactionId })
+        await syncInvoicePaymentStatus(databases, invoice, transactionId)
+      })
+    } catch (error) {
+      localReversalFailed = true
+      console.error("[payments] refund initiated but local payment reversal failed", {
+        invoiceId,
+        paymentRecordId,
+        refundId: refund.id,
+        refundStatus: refund.status,
+        error: error instanceof Error ? error.message : "unknown",
+      })
+    }
+    await logActivity(
+      "updated",
+      rupeeLabel(Number(payment.amount)),
+      "invoice",
+      localReversalFailed
+        ? `Razorpay refund initiated (${refund.id}, ${refund.status}) — payment reversal needs manual reconciliation`
+        : `Razorpay refund initiated (${refund.id}, ${refund.status})`,
+      invoiceId,
+    )
+    revalidatePath("/invoices")
+    revalidatePath("/dashboard")
+    revalidatePath("/reports")
+    revalidatePath("/portal/invoices")
+    return { refundId: refund.id, status: refund.status }
+  })
+}
+
+/** Field-picked time-log data used to prefill a new invoice draft, grouped per task. */
+export async function getTimeLogsDraftSource(ids: string[], rate: number) {
+  try {
+    await requireStaff()
+    const parsedIds = assertInput(z.array(idSchema).min(1).max(50), ids)
+    const parsedRate = assertInput(z.coerce.number().finite().positive().max(1_000_000), rate)
+    const { databases } = await createStaffClient()
+    const databaseId = await workspaceDatabaseId()
+    const uniqueIds = Array.from(new Set(parsedIds))
+    const logsResult = await databases.listRows({
+      databaseId, tableId: C.timeLogs,
+      queries: [Query.equal("$id", uniqueIds), Query.limit(50)],
+    })
+    const logs = logsResult.rows as unknown as TimeLog[]
+    if (logs.length !== uniqueIds.length) {
+      throw new AppError("invalid", "One or more selected time logs no longer exist.")
+    }
+    const taskIds = Array.from(new Set(logs.map(log => log.taskId)))
+    const tasksResult = await databases.listRows({
+      databaseId, tableId: C.tasks,
+      queries: [Query.equal("$id", taskIds), Query.limit(50)],
+    })
+    const tasks = tasksResult.rows as unknown as Task[]
+    const taskById = new Map(tasks.map(task => [task.$id, task]))
+    if (taskIds.some(taskId => !taskById.has(taskId))) {
+      throw new AppError("invalid", "One or more tasks for the selected time logs no longer exist.")
+    }
+    const projectIds = Array.from(new Set(tasks.map(task => task.projectId)))
+    const projectsResult = await databases.listRows({
+      databaseId, tableId: C.projects,
+      queries: [Query.equal("$id", projectIds), Query.limit(50)],
+    })
+    const projects = projectsResult.rows as unknown as Project[]
+    const clientIds = new Set(projects.map(project => relationId(project.client)))
+    if (clientIds.size !== 1 || Array.from(clientIds).some(clientId => !clientId)) {
+      throw new AppError("invalid", "Selected logs belong to multiple clients — invoice one client at a time.")
+    }
+    const round2 = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100
+    const hoursByTask = new Map<string, number>()
+    for (const log of logs) {
+      hoursByTask.set(log.taskId, (hoursByTask.get(log.taskId) ?? 0) + Number(log.hours || 0))
+    }
+    const items = Array.from(hoursByTask.entries()).map(([taskId, totalHours]) => {
+      const hours = round2(totalHours)
+      const task = taskById.get(taskId)!
+      return {
+        description: `Professional services — ${task.name} (${hours}h)`,
+        quantity: 1,
+        unitPrice: round2(hours * parsedRate),
+      }
+    })
+    const firstTask = taskById.get(logs[0].taskId)!
+    return {
+      clientId: Array.from(clientIds)[0] as string,
+      projectId: firstTask.projectId,
+      items,
+    }
+  } catch (error) {
+    throw toActionError(error)
+  }
+}
+
+// ============================================================================
+// WAVE 4-D — LEAD PIPELINE, PROJECT ARCHIVE & PORTAL STATEMENT
+// ============================================================================
+
+const leadStageSchema = z.enum(["new", "contacted", "proposal", "negotiation", "won", "lost"])
+
+/** Move a client along the lead pipeline (null clears the stage). */
+export async function setClientLeadStage(clientId: string, stage: string | null) {
+  return mutate("set client lead stage", async () => {
+    await requireStaff()
+    assertInput(idSchema, clientId)
+    const parsedStage = assertInput(leadStageSchema.nullable(), stage)
+    const { databases } = await createStaffClient()
+    const doc = await databases.updateRow({ databaseId: await workspaceDatabaseId(), tableId: C.clients, rowId: clientId, data: { leadStage: parsedStage } })
+    await logActivity("updated", doc.name, "client", parsedStage ? `Lead stage → ${parsedStage}` : "Lead stage cleared", clientId)
+    revalidatePath("/clients")
+    revalidatePath("/dashboard")
+    return plainAppwriteData(doc as unknown as Client)
+  })
+}
+
+/** Archive a project: stamps archivedAt so list screens can hide it. */
+export async function archiveProject(projectId: string) {
+  return mutate("archive project", async () => {
+    await requireAdmin()
+    assertInput(idSchema, projectId)
+    const { databases } = await createStaffClient()
+    const doc = await databases.updateRow({ databaseId: await workspaceDatabaseId(), tableId: C.projects, rowId: projectId, data: { archivedAt: new Date().toISOString() } })
+    await logActivity("updated", doc.name, "project", "Project archived", projectId, projectId)
+    revalidatePath("/projects")
+    revalidatePath("/dashboard")
+    return normalizeProject(doc as unknown as Project)
+  })
+}
+
+/** Restore an archived project by clearing archivedAt. */
+export async function restoreProject(projectId: string) {
+  return mutate("restore project", async () => {
+    await requireAdmin()
+    assertInput(idSchema, projectId)
+    const { databases } = await createStaffClient()
+    const doc = await databases.updateRow({ databaseId: await workspaceDatabaseId(), tableId: C.projects, rowId: projectId, data: { archivedAt: null } })
+    await logActivity("updated", doc.name, "project", "Project restored", projectId, projectId)
+    revalidatePath("/projects")
+    revalidatePath("/dashboard")
+    return normalizeProject(doc as unknown as Project)
+  })
+}
+
+/** Own-client statement data for a CSV download: issued invoices + their payments. */
+export async function getPortalStatement() {
+  try {
+    const client = await getMyClient()
+    const generatedAt = new Date().toISOString()
+    if (!client) return { clientName: "", generatedAt, invoices: [], payments: [] }
+    const { databases } = await createAdminClient()
+    const invoices = await listForPortalClient<Pick<Invoice, "$id" | "invoiceNumber" | "status" | "total" | "issueDate">>(
+      databases, client.$id, C.invoices, ["invoiceNumber", "status", "total", "issueDate"], [Query.orderAsc("issueDate"), Query.orderAsc("$id")],
+    )
+    const invoiceIds = invoices.map(invoice => invoice.$id)
+    const payments = invoiceIds.length === 0 ? [] : await listAllDocuments<Pick<InvoicePayment, "$id" | "amount" | "tdsAmount" | "paymentDate" | "paymentMethod" | "invoice">>(
+      databases, C.invoicePayments, [Query.equal("invoice", invoiceIds), Query.orderAsc("paymentDate"), Query.orderAsc("$id")],
+    )
+    const numberByInvoiceId = new Map(invoices.map(invoice => [invoice.$id, invoice.invoiceNumber]))
+    return {
+      clientName: client.name,
+      generatedAt,
+      invoices: invoices.map(invoice => ({
+        number: invoice.invoiceNumber,
+        date: invoice.issueDate,
+        total: invoice.total,
+        status: invoice.status,
+      })),
+      payments: payments.map(payment => ({
+        date: payment.paymentDate,
+        amount: payment.amount,
+        tdsAmount: payment.tdsAmount ?? 0,
+        method: payment.paymentMethod,
+        invoiceNumber: numberByInvoiceId.get(relationId(payment.invoice) ?? "") ?? "",
+      })),
+    }
+  } catch (error) {
+    throw toActionError(error, "portal statement")
+  }
 }

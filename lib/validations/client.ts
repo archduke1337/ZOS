@@ -16,6 +16,7 @@ export const clientSchema = z.object({
     z.string().max(15).regex(/^[0-9A-Z]{0,15}$/, "GSTIN must be up to 15 letters or digits"),
   ).optional(),
   status: z.enum(["active", "inactive", "lead"]).default("active"),
+  leadStage: z.enum(["new", "contacted", "proposal", "negotiation", "won", "lost"]).optional(),
 })
 
 

@@ -133,6 +133,7 @@ export interface Client extends Models.Row {
   state: string | null;
   gstin: string | null;
   status: ClientStatus;
+  leadStage: string | null;
   createdBy: string | null;
   // Reverse relationships
   clientUsers?: string[];
@@ -161,6 +162,7 @@ export interface Project extends Models.Row {
   startDate: string | null;
   expectedEndDate: string | null;
   actualEndDate: string | null;
+  archivedAt: string | null;
   createdBy: string | null;
   // Relationship FK
   client: string | null; // ID of related Client (setNull on delete)
@@ -228,6 +230,7 @@ export interface TimeLog extends Models.Row {
   hours: number;
   description: string | null;
   logDate: string;
+  billable: boolean | null;
 }
 
 // ============================================================================
@@ -260,6 +263,7 @@ export interface Expense extends Models.Row {
   taskId: string | null;
   category: ExpenseCategory;
   amount: number;
+  gstAmount: number | null;
   description: string | null;
   addedBy: string;
   receiptFileId: string | null;
@@ -310,6 +314,7 @@ export interface Invoice extends Models.Row {
   igstAmount: number | null;
   discount: number | null;
   total: number;
+  currency: string | null;
   issueDate: string;
   dueDate: string;
   notes: string | null;
@@ -465,6 +470,7 @@ export interface Document extends Models.Row {
   fileId: string;
   bucketId: string;
   contentHash: string | null;
+  versionOf: string | null;
   mimeType: string | null;
   size: number | null;
   uploadedBy: string | null;

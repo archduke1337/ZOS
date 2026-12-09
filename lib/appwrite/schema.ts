@@ -118,6 +118,7 @@ const clients: CollDef = {
       required: true,
       defaultValue: "active",
     },
+    { key: "leadStage", type: "string", size: 30, required: false },
     { key: "createdBy", type: "string", size: 36, required: false },
   ],
 };
@@ -168,6 +169,7 @@ const projects: CollDef = {
     { key: "startDate", type: "datetime", required: false },
     { key: "expectedEndDate", type: "datetime", required: false },
     { key: "actualEndDate", type: "datetime", required: false },
+    { key: "archivedAt", type: "datetime", required: false },
     { key: "createdBy", type: "string", size: 36, required: false },
     // 'client' is a relationship → clients
   ],
@@ -283,6 +285,7 @@ const timeLogs: CollDef = {
     { key: "hours", type: "float", required: true, min: 0 },
     { key: "description", type: "string", size: 500, required: false },
     { key: "logDate", type: "datetime", required: true },
+    { key: "billable", type: "boolean", required: false, defaultValue: true },
   ],
 };
 
@@ -337,6 +340,7 @@ const expenses: CollDef = {
       required: true,
     },
     { key: "amount", type: "float", required: true, min: 0 },
+    { key: "gstAmount", type: "float", required: false, min: 0 },
     { key: "description", type: "string", size: 500, required: false },
     { key: "addedBy", type: "string", size: 36, required: true },
     { key: "receiptFileId", type: "string", size: 36, required: false },
@@ -408,6 +412,7 @@ const invoices: CollDef = {
     { key: "igstAmount", type: "float", required: false, min: 0 },
     { key: "discount", type: "float", required: false, defaultValue: 0, min: 0 },
     { key: "total", type: "float", required: true, min: 0 },
+    { key: "currency", type: "string", size: 3, required: false, defaultValue: "INR" },
     { key: "issueDate", type: "datetime", required: true },
     { key: "dueDate", type: "datetime", required: true },
     { key: "notes", type: "string", size: 10000, required: false },
@@ -532,6 +537,7 @@ const documents: CollDef = {
     // SHA-256 hex of the file bytes (client-computed): makes upload retries
     // distinguish "same file again" from "corrected file, same name+size".
     { key: "contentHash", type: "string", size: 64, required: false },
+    { key: "versionOf", type: "string", size: 36, required: false },
   ],
 };
 

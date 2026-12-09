@@ -45,5 +45,6 @@ export const timeLogSchema = z.object({
   hours: z.coerce.number().min(0.01, "Hours must be greater than 0"),
   description: z.string().trim().max(500).optional(),
   logDate: optionalDateTimeSchema,
+  billable: z.boolean().optional(),
 })
 

@@ -131,6 +131,66 @@ export async function notifyRazorpayPaymentLink(
   }
 }
 
+/** Whether a value looks like a Razorpay payment id (`pay_…`). */
+export function isRazorpayPaymentId(paymentId: string): boolean {
+  return /^pay_[A-Za-z0-9]+$/.test(paymentId)
+}
+
+/**
+ * Refund a captured Razorpay payment in full (or for `amountPaise` when given).
+ * POST /v1/payments/:payment_id/refund — mirrors the payment_links calls above:
+ * Basic auth, 10s timeout, and `unavailable` when the provider refuses so the
+ * caller never books a reversal for money that did not move.
+ */
+export async function createRazorpayRefund(
+  paymentId: string,
+  amountPaise: number | undefined,
+  config: PaymentsConfig,
+): Promise<{ id: string; amount: number; status: string }> {
+  const { keyId, keySecret } = config.razorpay
+  if (!config.razorpay.configured || !keyId || !keySecret) {
+    throw new AppError("unavailable", "Razorpay is not configured yet.")
+  }
+  if (!isRazorpayPaymentId(paymentId)) {
+    throw new AppError("invalid", "That is not a valid Razorpay payment.")
+  }
+  if (amountPaise !== undefined && (!Number.isFinite(amountPaise) || amountPaise <= 0)) {
+    throw new AppError("invalid", "Refund amount must be greater than zero.")
+  }
+  let response: Response
+  try {
+    response = await fetch(`https://api.razorpay.com/v1/payments/${encodeURIComponent(paymentId)}/refund`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Basic ${Buffer.from(`${keyId}:${keySecret}`).toString("base64")}`,
+      },
+      body: JSON.stringify({
+        ...(amountPaise !== undefined ? { amount: Math.round(amountPaise) } : {}),
+        notes: { source: "zos_invoice_refund" },
+      }),
+      signal: AbortSignal.timeout(10_000),
+    })
+  } catch (error) {
+    console.error("[payments] razorpay refund errored", { paymentId, error: error instanceof Error ? error.message : "unknown" })
+    throw new AppError("unavailable", "The payment provider could not be reached. Please try again.")
+  }
+  if (!response.ok) {
+    console.error("[payments] razorpay refund failed", { status: response.status, paymentId })
+    throw new AppError("unavailable", "Razorpay could not initiate this refund. Please try again.")
+  }
+  const data = (await response.json()) as { id?: unknown; amount?: unknown; status?: unknown }
+  if (typeof data.id !== "string" || !data.id) {
+    console.error("[payments] razorpay refund response missing id", { paymentId })
+    throw new AppError("unavailable", "The payment provider returned an unexpected response.")
+  }
+  return {
+    id: data.id,
+    amount: typeof data.amount === "number" && Number.isFinite(data.amount) ? data.amount : amountPaise ?? 0,
+    status: typeof data.status === "string" && data.status ? data.status : "pending",
+  }
+}
+
 /**
  * Cancel a previously issued link so only the newest link per invoice can
  * collect. Best-effort by design: a failed cancel must not block creating the

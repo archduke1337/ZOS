@@ -18,6 +18,7 @@ export const createInvoiceSchema = z.object({
   items: z.array(invoiceItemSchema).min(1, "At least one item is required"),
   taxRate: taxRateSchema.default(0),
   discount: discountSchema.default(0),
+  currency: z.enum(["INR", "USD", "EUR", "GBP", "AED"]).default("INR"),
   issueDate: dateTimeSchema,
   dueDate: dateTimeSchema,
   notes: z.string().trim().max(10000).optional(),
