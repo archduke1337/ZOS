@@ -26,6 +26,7 @@ import {
   remainingCents,
   toCents,
 } from "@/lib/finance/invoice-state"
+import { invoiceStatusSchema } from "@/lib/validations/fields"
 import { recordAction } from "@/lib/action-events"
 import { documentUploadError } from "@/lib/documents/upload"
 import { workspaceBucket, workspaceDatabaseId } from "@/lib/workspaces/current"
@@ -112,11 +113,28 @@ interface ListParams {
   queries?: string[]
 }
 
+function queryField(query: string): { method: string; attribute?: string } {
+  try {
+    const parsed = JSON.parse(query) as { method?: unknown; attribute?: unknown }
+    return { method: typeof parsed.method === "string" ? parsed.method : "", attribute: typeof parsed.attribute === "string" ? parsed.attribute : undefined }
+  } catch {
+    return { method: "" }
+  }
+}
+
 function buildQueries(params?: ListParams): string[] {
   const q: string[] = params?.queries ? [...params.queries] : []
   // Appwrite rejects two clauses of the same type, so never add a second limit.
-  if (!q.some((query) => query.includes("limit"))) q.push(Query.limit(params?.limit ?? 100))
-  if (params?.offset) q.push(Query.offset(params.offset))
+  // Detect clauses by parsing the query JSON — substring matching misfires
+  // when a search term happens to contain "limit"/"orderAsc".
+  if (!q.some((query) => queryField(query).method === "limit")) {
+    const limit = params?.limit === undefined ? 100 : Math.min(100, Math.max(1, Math.trunc(params.limit)))
+    q.push(Query.limit(Number.isFinite(limit) ? limit : 100))
+  }
+  const offset = params?.offset
+  if (offset !== undefined && Number.isFinite(offset) && offset > 0 && !q.some((query) => queryField(query).method === "offset")) {
+    q.push(Query.offset(Math.trunc(offset)))
+  }
   return q
 }
 
@@ -140,9 +158,12 @@ async function listCollection<T>(
     ...params,
     queries: [...(params?.queries ?? []), ...(options.extraQueries ?? [])],
   })
-  if (!q.some((x) => x.includes("orderDesc") || x.includes("orderAsc"))) {
+  const orders = q.map(queryField)
+  if (!orders.some((o) => o.method === "orderDesc" || o.method === "orderAsc")) {
     q.push(options.fallbackOrder ?? Query.orderDesc("$createdAt"))
   }
+  // Stable pagination: always end with an $id tie-breaker.
+  if (!orders.some((o) => o.attribute === "$id")) q.push(Query.orderAsc("$id"))
   const res = await databases.listRows({ databaseId: await workspaceDatabaseId(), tableId, queries: q })
   return plainAppwriteData(res.rows as unknown as T[])
 }
@@ -150,6 +171,12 @@ async function listCollection<T>(
 /** All rows matching equality constraints (typically one parent FK), in caller order. */
 async function listByRelation<T>(databases: StaffDatabases, tableId: string, constraints: string[], orders: string[]): Promise<T[]> {
   return listAllDocuments<T>(databases, tableId, [...constraints, ...orders])
+}
+
+/** Row count for KPI stats without transferring rows. */
+async function countRows(databases: StaffDatabases, tableId: string, queries: string[] = []): Promise<number> {
+  const res = await databases.listRows({ databaseId: await workspaceDatabaseId(), tableId, queries: [...queries, Query.limit(1)] })
+  return res.total
 }
 
 /**
@@ -210,6 +237,17 @@ async function requireExistingRow(
   } catch (error) {
     if (isNotFoundError(error)) throw new AppError("invalid", `${label} does not exist.`)
     throw error
+  }
+}
+
+/** Single-row getter shape shared by getInvoice/getQuotation. */
+async function getRowOrNull<T>(databases: StaffDatabases, tableId: string, id: string): Promise<T | null> {
+  try {
+    assertInput(idSchema, id)
+    return plainAppwriteData((await databases.getRow({ databaseId: await workspaceDatabaseId(), tableId, rowId: id })) as unknown as T)
+  } catch (error) {
+    if (isNotFoundError(error)) return null
+    throw toActionError(error)
   }
 }
 
@@ -443,7 +481,7 @@ async function revokeWorkspaceStaffImpl(id: string) {
   })
 
   await logActivity("deleted", targetId, "role", "Staff access removed")
-  await users.deleteSessions(targetId).catch(() => undefined)
+  await users.deleteSessions(targetId).catch(error => console.error("[auth] session revocation after staff removal failed", error))
   revalidatePath("/team")
 }
 
@@ -556,7 +594,7 @@ export async function getClients(params?: ListParams & { search?: string; sortBy
     const { databases } = await createStaffClient()
     const extraQueries: string[] = []
     if (params) {
-      const term = params.search?.trim()
+      const term = params.search?.trim().slice(0, 100)
       if (term) {
         extraQueries.push(Query.or([
           Query.contains("name", term),
@@ -578,15 +616,10 @@ export async function getClients(params?: ListParams & { search?: string; sortBy
 export async function getClientStats(): Promise<{ total: number; active: number; leads: number }> {
   try {
     const { databases } = await createStaffClient()
-    const databaseId = await workspaceDatabaseId()
-    const count = async (queries: string[]) => {
-      const res = await databases.listRows({ databaseId, tableId: C.clients, queries: [...queries, Query.limit(1)] })
-      return res.total
-    }
     const [total, active, leads] = await Promise.all([
-      count([]),
-      count([Query.equal("status", "active")]),
-      count([Query.equal("status", "lead")]),
+      countRows(databases, C.clients),
+      countRows(databases, C.clients, [Query.equal("status", "active")]),
+      countRows(databases, C.clients, [Query.equal("status", "lead")]),
     ])
     return { total, active, leads }
   } catch (error) {
@@ -690,7 +723,7 @@ async function removeClientUserImpl(id: string) {
   if (String(link.userId) === user.$id) throw new AppError("forbidden", "You can't remove your own portal access.")
   await databases.deleteRow({ databaseId, tableId: C.clientUsers, rowId: id })
   await logActivity("deleted", String(link.userId), "role", "Client portal access removed")
-  await users.deleteSessions(String(link.userId)).catch(() => undefined)
+  await users.deleteSessions(String(link.userId)).catch(error => console.error("[auth] session revocation after client removal failed", error))
   revalidatePath("/clients")
   revalidatePath("/team")
 }
@@ -1077,6 +1110,8 @@ export async function deleteTaskComment(id: string) {
 export async function getTimeLogs(params?: ListParams & { taskId?: string; userId?: string }): Promise<TimeLog[]> {
   try {
     const { databases } = await createStaffClient()
+    if (params?.taskId) assertInput(idSchema, params.taskId)
+    if (params?.userId) assertInput(idSchema, params.userId)
     const extraQueries: string[] = []
     if (params?.taskId) extraQueries.push(Query.equal("taskId", params.taskId))
     if (params?.userId) extraQueries.push(Query.equal("userId", params.userId))
@@ -1406,14 +1441,8 @@ export async function getQuotations(params?: ListParams): Promise<Quotation[]> {
 }
 
 export async function getQuotation(id: string): Promise<Quotation | null> {
-  try {
-    assertInput(idSchema, id)
-    const { databases } = await createStaffClient()
-    return plainAppwriteData((await databases.getRow({ databaseId: await workspaceDatabaseId(), tableId: C.quotations, rowId: id })) as unknown as Quotation)
-  } catch (error) {
-    if (isNotFoundError(error)) return null
-    throw toActionError(error)
-  }
+  const { databases } = await createStaffClient()
+  return getRowOrNull<Quotation>(databases, C.quotations, id)
 }
 
 // ── Document items ──────────────────────────────────────────────────────
@@ -1635,6 +1664,8 @@ async function deleteQuotationItemImpl(id: string) {
 export async function getInvoices(params?: ListParams & { status?: string; clientId?: string }): Promise<Invoice[]> {
   try {
     const { databases } = await createStaffClient()
+    if (params?.status) assertInput(invoiceStatusSchema, params.status)
+    if (params?.clientId) assertInput(idSchema, params.clientId)
     const extraQueries: string[] = []
     if (params?.status) extraQueries.push(Query.equal("status", params.status))
     if (params?.clientId) extraQueries.push(Query.equal("client", params.clientId))
@@ -1666,14 +1697,8 @@ export async function getInvoiceStats(): Promise<{ total: number; totalInvoiced:
 }
 
 export async function getInvoice(id: string): Promise<Invoice | null> {
-  try {
-    assertInput(idSchema, id)
-    const { databases } = await createStaffClient()
-    return plainAppwriteData((await databases.getRow({ databaseId: await workspaceDatabaseId(), tableId: C.invoices, rowId: id })) as unknown as Invoice)
-  } catch (error) {
-    if (isNotFoundError(error)) return null
-    throw toActionError(error)
-  }
+  const { databases } = await createStaffClient()
+  return getRowOrNull<Invoice>(databases, C.invoices, id)
 }
 
 

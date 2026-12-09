@@ -7,6 +7,7 @@ import { workspaceDatabaseId } from "@/lib/workspaces/current"
 import { listAllDocuments } from "@/lib/appwrite/list"
 import { TxAbort, withTransaction } from "@/lib/appwrite/transaction"
 import { remainingCents, statusAfterPaymentChange } from "@/lib/finance/invoice-state"
+import { utcTodayKey } from "@/lib/dates"
 import { isNotFoundError } from "@/lib/errors"
 import { mapGatewayMethod, type ParsedGatewayPayment } from "./webhook"
 import type { Invoice, InvoicePayment } from "@/lib/appwrite/types"
@@ -36,7 +37,7 @@ export async function syncInvoicePaymentStatus(databases: Awaited<ReturnType<typ
   const payments = await listAllDocuments<InvoicePayment>(
     databases, C.invoicePayments, [Query.equal("invoice", invoice.$id), Query.orderAsc("$id")], transactionId,
   )
-  const status = statusAfterPaymentChange(invoice, payments, new Date().toISOString().slice(0, 10))
+  const status = statusAfterPaymentChange(invoice, payments, utcTodayKey())
   if (status !== invoice.status) {
     await databases.updateRow({ databaseId: await workspaceDatabaseId(), tableId: C.invoices, rowId: invoice.$id, data: { status }, permissions: undefined, transactionId })
   }

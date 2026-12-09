@@ -1,10 +1,11 @@
 import type { Invoice, InvoicePayment } from "@/lib/appwrite/types"
 import { relationId } from "@/lib/appwrite/activity-project"
 import { toCents } from "./invoice-state"
+import { utcTodayKey } from "@/lib/dates"
 
 export type PaymentEntry = Pick<InvoicePayment, "$id" | "amount" | "paymentDate" | "invoice">
 
-export function summarizeCollections(invoices: Invoice[], payments: PaymentEntry[], today = new Date().toISOString().slice(0, 10)) {
+export function summarizeCollections(invoices: Invoice[], payments: PaymentEntry[], today = utcTodayKey()) {
   const paidByInvoice = new Map<string, number>()
   let collected = 0
   for (const payment of payments) {

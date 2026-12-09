@@ -121,7 +121,7 @@ function useRealtimeRows(collectionId: string | undefined, onEvent: () => void) 
     if (!collectionId || !appwriteConfig.endpoint || !appwriteConfig.projectId) return
     let unsubscribe: (() => void) | undefined
     let cancelled = false
-    realtimeDatabaseIdPromise ??= getRealtimeDatabaseId().catch(() => "")
+    realtimeDatabaseIdPromise ??= getRealtimeDatabaseId().catch(() => { realtimeDatabaseIdPromise = null; return "" })
     void realtimeDatabaseIdPromise.then(databaseId => {
       if (cancelled || !databaseId) return
       realtimeClient ??= new AppwriteClient().setEndpoint(appwriteConfig.endpoint).setProject(appwriteConfig.projectId)
