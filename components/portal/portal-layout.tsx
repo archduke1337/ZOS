@@ -13,6 +13,7 @@ import {
   FolderKanban,
   Receipt,
   FileText,
+  FileSignature,
   LogOut,
   UserRound,
 } from "lucide-react"
@@ -22,6 +23,7 @@ const portalNav = [
   { name: "Projects", href: "/portal/projects", icon: FolderKanban },
   { name: "Invoices", href: "/portal/invoices", icon: Receipt },
   { name: "Quotes", href: "/portal/quotes", icon: FileText },
+  { name: "Contracts", href: "/portal/contracts", icon: FileSignature },
   { name: "Account", href: "/portal/account", icon: UserRound },
 ]
 
