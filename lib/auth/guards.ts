@@ -144,6 +144,7 @@ export const workspaceDestination = cache(async () => {
   if (!user) return "/login"
   try {
     await requireStaff()
+    if (user.prefs?.mustChangePassword === true) return "/profile"
     return "/dashboard"
   } catch (error) {
     // Auth pages call this during render. Rethrowing a transient config/DB

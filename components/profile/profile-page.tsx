@@ -179,7 +179,7 @@ export function ProfilePage() {
               <CardDescription>Update your password to keep your account secure</CardDescription>
             </CardHeader>
             <CardContent>
-              <PasswordChangeForm idPrefix="profile-password" onSuccess={() => toast({ title: "Password updated", description: "Your password has been changed successfully." })} />
+              <PasswordChangeForm idPrefix="profile-password" onSuccess={() => { void refresh(); toast({ title: "Password updated", description: "Your password has been changed successfully." }) }} />
             </CardContent>
           </Card>
         </div>

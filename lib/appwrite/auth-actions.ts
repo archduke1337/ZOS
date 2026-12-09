@@ -125,13 +125,13 @@ export async function signOut(): Promise<void> {
 /** Wrapper used by AuthProvider – returns raw Appwrite user for client-side context */
 export async function getCurrentUserAction(): Promise<{
   success: boolean
-  user: { $id: string; name: string; email: string; role: string | null } | null
+  user: { $id: string; name: string; email: string; role: string | null; mustChangePassword: boolean } | null
 }> {
   try {
     const user = await getLoggedInUser()
     if (!user) return { success: false, user: null }
     const role = await getSessionRoleName()
-    return { success: true, user: { $id: user.$id, name: user.name, email: user.email, role } }
+    return { success: true, user: { $id: user.$id, name: user.name, email: user.email, role, mustChangePassword: user.prefs?.mustChangePassword === true } }
   } catch {
     return { success: false, user: null }
   }
@@ -254,6 +254,12 @@ export async function updatePassword(formData: FormData): Promise<AuthResult> {
       await account.deleteSessions({ current: false })
     } catch (revokeError) {
       console.error("[auth] session revocation after password change failed", revokeError)
+    }
+    try {
+      const me = await account.get()
+      await account.updatePrefs({ ...(me.prefs ?? {}), mustChangePassword: false })
+    } catch (prefError) {
+      console.error("[auth] clearing mustChangePassword pref failed", prefError)
     }
     return { success: true }
   } catch (error: unknown) {

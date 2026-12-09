@@ -146,6 +146,11 @@ async function main() {
     console.log(`• Granted ${email} the super_admin role.`)
   }
 
+  if (created) {
+    await users.updatePrefs({ userId, prefs: { mustChangePassword: true } })
+    console.log("• The new owner must change this password at first sign-in.")
+  }
+
   const loginUrl = slot && WORKSPACE_DOMAIN ? `https://${slot}.${WORKSPACE_DOMAIN}/login` : "/login"
   console.log("\n✅ Owner ready\n")
   console.log(`  Workspace: ${databaseId}`)
