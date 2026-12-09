@@ -160,3 +160,12 @@
 @layer base {
   h1, h2 { font-family: Georgia, serif; letter-spacing: -.025em; }
 }
+
+/* Minimal Swiper core layout (the bundle JS loads from CDN; its CSS is not
+   fetched separately). Before Swiper initializes, the showcase container
+   scrolls natively via Tailwind overflow-x-auto; once initialized, Swiper
+   transforms the wrapper and the container clips instead. */
+.swiper { position: relative; }
+.swiper-wrapper { display: flex; height: 100%; transition-property: transform; }
+.swiper-slide { flex-shrink: 0; height: 100%; }
+.swiper.swiper-initialized { overflow: hidden; }

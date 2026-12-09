@@ -1,16 +1,10 @@
 import Link from "next/link"
-import { ArrowUpRight, CalendarDays, FileText, FolderKanban, UsersRound } from "lucide-react"
+import { ArrowUpRight } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import type { SignupMode } from "@/lib/auth/signup-policy"
+import { SwiperShowcase } from "./swiper-showcase"
 
-const areas = [
-  { title: "Client management", summary: "Maintain client records, prepare quotes, and give contacts access to a dedicated portal.", Icon: UsersRound },
-  { title: "Project delivery", summary: "Plan milestones, assign work, and track progress across engagements.", Icon: FolderKanban },
-  { title: "Team operations", summary: "Review workloads and log time against the work your team delivers.", Icon: CalendarDays },
-  { title: "Billing and budgets", summary: "Track project costs, issue invoices, and record payments.", Icon: FileText },
-]
-
-export function Home({ mode, canCreateOrganization }: { mode: SignupMode; canCreateOrganization: boolean }) {
+export function Home({ mode, canCreateOrganization, nonce }: { mode: SignupMode; canCreateOrganization: boolean; nonce?: string }) {
   const destination = canCreateOrganization ? "/organizations/new" : mode === "closed" ? "/login" : "/signup"
   const action = canCreateOrganization ? "Create a workspace" : mode === "closed" ? "Sign in" : mode === "invite" ? "Join with an invitation" : "Create an account"
 
@@ -35,17 +29,7 @@ export function Home({ mode, canCreateOrganization }: { mode: SignupMode; canCre
         </section>
         <section id="product" className="grid gap-7 border-b py-12 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] md:py-16">
           <h2 className="text-4xl font-normal">Agency workflow</h2>
-          <div className="grid gap-x-8 sm:grid-cols-2">
-            {areas.map(({ title, summary, Icon }) => (
-              <div className="flex gap-4 border-b py-5 last:border-b-0 sm:[&:nth-last-child(2)]:border-b-0" key={title}>
-                <Icon className="mt-0.5 size-5 shrink-0" aria-hidden />
-                <div className="space-y-1">
-                  <h3 className="font-medium">{title}</h3>
-                  <p className="text-sm leading-relaxed text-muted-foreground">{summary}</p>
-                </div>
-              </div>
-            ))}
-          </div>
+          <SwiperShowcase nonce={nonce} />
         </section>
         <section className="grid gap-4 border-b py-12 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
           <h2 className="text-3xl font-normal">About ZOS</h2>
