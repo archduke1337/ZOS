@@ -186,6 +186,8 @@ const milestones: CollDef = {
     },
     { key: "dueDate", type: "datetime", required: false },
     { key: "sortOrder", type: "integer", required: false, defaultValue: 0, min: 0 },
+    { key: "clientApprovedAt", type: "datetime", required: false },
+    { key: "clientApprovedBy", type: "string", size: 36, required: false },
     // 'project' is a relationship → projects
   ],
 };
@@ -248,6 +250,24 @@ const taskComments: CollDef = {
     { key: "userId", type: "string", size: 36, required: true },
     { key: "userName", type: "string", size: 200, required: true },
     { key: "content", type: "string", size: 10000, required: true },
+  ],
+};
+
+const clientComments: CollDef = {
+  id: "client_comments",
+  name: "Client Comments",
+  attributes: [
+    { key: "projectId", type: "string", size: 36, required: true },
+    { key: "clientId", type: "string", size: 36, required: true },
+    { key: "userId", type: "string", size: 36, required: true },
+    { key: "userName", type: "string", size: 100, required: true },
+    {
+      key: "authorType",
+      type: "enum",
+      elements: ["client", "staff"],
+      required: true,
+    },
+    { key: "body", type: "string", size: 2000, required: true },
   ],
 };
 
@@ -413,6 +433,7 @@ const invoicePayments: CollDef = {
   name: "Invoice Payments",
   attributes: [
     { key: "amount", type: "float", required: true, min: 0 },
+    { key: "tdsAmount", type: "float", required: false, defaultValue: 0, min: 0 },
     { key: "paymentDate", type: "datetime", required: true },
     {
       key: "paymentMethod",
@@ -697,6 +718,7 @@ export const COLLECTIONS: CollDef[] = [
   tasks,
   taskDependencies,
   taskComments,
+  clientComments,
   timeLogs,
   expenses,
   caseStudies,
@@ -877,6 +899,9 @@ export const INDEXES: IdxDef[] = [
 
   // Task Comments
   { collection: "task_comments", key: "idx_taskId", type: "key", attributes: ["taskId"] },
+
+  // Client Comments
+  { collection: "client_comments", key: "idx_projectId", type: "key", attributes: ["projectId"] },
 
   // Time Logs
   { collection: "time_logs", key: "idx_taskId", type: "key", attributes: ["taskId"] },

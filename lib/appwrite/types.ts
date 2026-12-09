@@ -173,6 +173,8 @@ export interface Milestone extends Models.Row {
   status: MilestoneStatus;
   dueDate: string | null;
   sortOrder: number;
+  clientApprovedAt: string | null;
+  clientApprovedBy: string | null;
   // Relationship FK
   project: string; // ID of related Project
 }
@@ -206,6 +208,15 @@ export interface TaskComment extends Models.Row {
   userId: string;
   userName: string;
   content: string;
+}
+
+export interface ClientComment extends Models.Row {
+  projectId: string;
+  clientId: string;
+  userId: string;
+  userName: string;
+  authorType: "client" | "staff";
+  body: string;
 }
 
 export interface TimeLog extends Models.Row {
@@ -319,6 +330,7 @@ export interface InvoiceItem extends Models.Row {
 
 export interface InvoicePayment extends Models.Row {
   amount: number;
+  tdsAmount: number | null;
   paymentDate: string;
   paymentMethod: PaymentMethod;
   reference: string | null;

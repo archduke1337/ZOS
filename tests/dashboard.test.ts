@@ -48,7 +48,7 @@ function baseInput(): DashboardOverviewInput {
       { userId: "u2", name: "", email: "grace@example.com" },
     ],
     payments: [
-      { $id: "pay1", amount: 200, paymentDate: "2026-12-04", invoice: "i2" },
+      { $id: "pay1", amount: 200, tdsAmount: 0, paymentDate: "2026-12-04", invoice: "i2" },
     ],
     paymentsAvailable: true,
     portalClients: 1,

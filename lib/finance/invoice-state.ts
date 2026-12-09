@@ -12,7 +12,7 @@ import type { Invoice, InvoicePayment } from "@/lib/appwrite/types"
 
 export type InvoiceStatus = Invoice["status"]
 
-export type PaymentLike = Pick<InvoicePayment, "amount">
+export type PaymentLike = Pick<InvoicePayment, "amount"> & { tdsAmount?: number | null }
 
 export function toCents(amount: number): number {
   // Same epsilon nudge as roundMoney (lib/finance/documents.ts) so the two
@@ -20,14 +20,28 @@ export function toCents(amount: number): number {
   return Math.round(amount * (1 + Number.EPSILON) * 100)
 }
 
-/** Cents already received against an invoice. */
+/** Cash cents already received against an invoice (`amount` only, excludes TDS). */
 export function paidCents(payments: PaymentLike[]): number {
   return payments.reduce((sum, payment) => sum + toCents(payment.amount), 0)
 }
 
-/** Cents still owed on an invoice. One implementation for every charge path (staff link, portal link, webhook booking, UI). */
+/**
+ * Cents settled against an invoice: cash `amount` plus the TDS portion
+ * (`tdsAmount`). TDS is tax the client withheld and deposited with the
+ * government on the agency's behalf, so it settles the invoice exactly like
+ * cash. Legacy rows may carry `tdsAmount` as null/undefined (or a non-finite
+ * value from corrupt data): those count as zero.
+ */
+export function settledCents(payments: PaymentLike[]): number {
+  return payments.reduce((sum, payment) => {
+    const tds = Number(payment.tdsAmount ?? 0)
+    return sum + toCents(Number(payment.amount) + (Number.isFinite(tds) ? tds : 0))
+  }, 0)
+}
+
+/** Cents still owed on an invoice, settled-based. One implementation for every charge path (staff link, portal link, webhook booking, UI). */
 export function remainingCents(total: number, payments: PaymentLike[]): number {
-  return toCents(total) - paidCents(payments)
+  return toCents(total) - settledCents(payments)
 }
 
 /** Month/day comparison that is stable for stored ISO date-times. */
@@ -46,8 +60,8 @@ export function statusAfterPaymentChange(
   today: string,
 ): InvoiceStatus {
   if (invoice.status === "cancelled") return "cancelled"
-  const paid = paidCents(payments)
-  if (paid > 0) return paid >= toCents(invoice.total) ? "paid" : "partially_paid"
+  const settled = settledCents(payments)
+  if (settled > 0) return settled >= toCents(invoice.total) ? "paid" : "partially_paid"
   if (invoice.status === "paid" || invoice.status === "partially_paid") {
     return isPastDue(invoice.dueDate, today) ? "overdue" : "sent"
   }
@@ -99,7 +113,12 @@ export function assertStatusTransition({
   }
 }
 
-/** A new payment may not push received money past the invoice total. */
+/**
+ * A new payment may not push settled money past the invoice total. `paid` is
+ * settled cents already recorded (cash + TDS), `total` is the invoice total
+ * in cents, and `amount` is the settled amount of the new payment in rupees
+ * (cash amount + its TDS portion).
+ */
 export function assertPaymentWithinBalance({ paid, total, amount }: { paid: number; total: number; amount: number }) {
   if (toCents(amount) <= 0) throw new AppError("invalid", "Amount must be greater than 0.")
   if (paid + toCents(amount) > total) throw new AppError("invalid", "Payment exceeds the remaining invoice balance.")

@@ -7,6 +7,7 @@ import {
   assertStatusTransition,
   assertTotalCoversPayments,
   paidCents,
+  settledCents,
   statusAfterPaymentChange,
   toCents,
 } from "../lib/finance/invoice-state"
@@ -34,6 +35,7 @@ interface Payment {
   $id: string
   invoice: string
   amount: number
+  tdsAmount?: number | null
 }
 
 const TODAY = "2026-05-20"
@@ -83,12 +85,12 @@ function createStore(invoice: Invoice, items: { quantity: number; unitPrice: num
       return state.payments
     },
     /** `recordPayment` */
-    record(amount: number) {
+    record(amount: number, tdsAmount?: number) {
       return transaction(() => {
         if (state.invoice.status === "cancelled") throw new AppError("invalid", "Cannot record payment on a cancelled invoice.")
         if (state.invoice.status === "draft") throw new AppError("invalid", "Mark the invoice as sent before recording payment.")
-        assertPaymentWithinBalance({ paid: paidCents(state.payments), total: toCents(state.invoice.total), amount })
-        const payment = { $id: `p${state.nextPaymentId++}`, invoice: state.invoice.$id, amount }
+        assertPaymentWithinBalance({ paid: settledCents(state.payments), total: toCents(state.invoice.total), amount: amount + (tdsAmount ?? 0) })
+        const payment: Payment = { $id: `p${state.nextPaymentId++}`, invoice: state.invoice.$id, amount, tdsAmount: tdsAmount || null }
         state.payments.push(payment)
         syncStatus()
         return payment
@@ -109,7 +111,7 @@ function createStore(invoice: Invoice, items: { quantity: number; unitPrice: num
         assertInvoiceTotalsEditable(state.invoice.status)
         const subtotal = state.items.reduce((sum, item) => sum + item.quantity * item.unitPrice, 0)
         const total = subtotal + subtotal * (taxRate / 100) - discount
-        assertTotalCoversPayments({ paid: paidCents(state.payments), total: toCents(total) })
+        assertTotalCoversPayments({ paid: settledCents(state.payments), total: toCents(total) })
         state.invoice.total = Math.round(total * 100) / 100
         state.taxRate = taxRate
         state.discount = discount
@@ -123,7 +125,7 @@ function createStore(invoice: Invoice, items: { quantity: number; unitPrice: num
         assertStatusTransition({
           currentStatus: state.invoice.status,
           targetStatus: target,
-          paid: paidCents(state.payments),
+          paid: settledCents(state.payments),
           total: toCents(state.invoice.total),
         })
         state.invoice.status = target
@@ -207,4 +209,27 @@ test("payment flow: an overdue reopening flips to overdue rather than sent", () 
   store.deletePayment("p1")
   // With no payments left and a past due date the invoice is overdue, not sent.
   assert.equal(store.invoice.status, "overdue")
+})
+
+test("payment flow: cash plus TDS settles the invoice and the guard counts both", () => {
+  const store = createStore({ $id: "inv7", status: "sent", total: 100, dueDate: "2026-05-30" }, [{ quantity: 1, unitPrice: 100 }])
+
+  store.record(40, 10)
+  assert.equal(store.invoice.status, "partially_paid")
+  assert.equal(paidCents(store.payments), 4000)
+  assert.equal(settledCents(store.payments), 5000)
+
+  // Cash 50 + TDS 11 would settle 111 against a 100 invoice: refused, no trace.
+  const before = store.snapshot()
+  assert.throws(() => store.record(50, 11), /exceeds the remaining invoice balance/)
+  assert.deepEqual(store.snapshot(), before)
+
+  store.record(40, 10)
+  assert.equal(store.invoice.status, "paid")
+  assert.equal(settledCents(store.payments), 10000)
+
+  // Reversing a TDS-bearing payment reopens the settled remainder.
+  store.deletePayment("p2")
+  assert.equal(store.invoice.status, "partially_paid")
+  assert.equal(settledCents(store.payments), 5000)
 })

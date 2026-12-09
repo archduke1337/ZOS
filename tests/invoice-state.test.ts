@@ -9,6 +9,7 @@ import {
   isPastDue,
   paidCents,
   remainingCents,
+  settledCents,
   statusAfterPaymentChange,
   toCents,
 } from "../lib/finance/invoice-state"
@@ -34,6 +35,23 @@ test("money converts to integer cents and sums without float drift", () => {
   assert.equal(remainingCents(0.3, [{ amount: 0.1 }, { amount: 0.2 }]), 0)
 })
 
+test("settled cents count cash plus TDS while paid cents stay cash only", () => {
+  assert.equal(paidCents([{ amount: 90, tdsAmount: 10 }]), 9000)
+  assert.equal(settledCents([{ amount: 90, tdsAmount: 10 }]), 10000)
+  assert.equal(settledCents([{ amount: 40, tdsAmount: 2.5 }, { amount: 10 }]), 5250)
+  assert.equal(remainingCents(100, [{ amount: 90, tdsAmount: 10 }]), 0)
+  assert.equal(remainingCents(100, [{ amount: 90, tdsAmount: 5 }]), 500)
+})
+
+test("legacy rows with missing, null, or non-finite TDS settle as cash only", () => {
+  assert.equal(settledCents([{ amount: 40 }]), 4000)
+  assert.equal(settledCents([{ amount: 40, tdsAmount: null }]), 4000)
+  assert.equal(settledCents([{ amount: 40, tdsAmount: undefined }]), 4000)
+  assert.equal(settledCents([{ amount: 40, tdsAmount: Number.NaN }]), 4000)
+  assert.equal(settledCents([{ amount: 40, tdsAmount: Number.POSITIVE_INFINITY }]), 4000)
+  assert.equal(remainingCents(100, [{ amount: 40, tdsAmount: null }]), 6000)
+})
+
 test("payment status derives paid, partially paid, and reverts to sent or overdue", () => {
   const invoice = { status: "sent", total: 100, dueDate: "2026-05-30" } as Invoice
   assert.equal(statusAfterPaymentChange(invoice, [{ amount: 100 }], TODAY), "paid")
@@ -41,6 +59,14 @@ test("payment status derives paid, partially paid, and reverts to sent or overdu
   const overdue = { ...invoice, status: "partially_paid" } as Invoice
   assert.equal(statusAfterPaymentChange(overdue, [], TODAY), "sent")
   assert.equal(statusAfterPaymentChange(overdue, [], "2026-06-01"), "overdue")
+})
+
+test("status settles to paid via amount plus TDS and stays partial below the total", () => {
+  const invoice = { status: "sent", total: 100, dueDate: "2026-05-30" } as Invoice
+  assert.equal(statusAfterPaymentChange(invoice, [{ amount: 90, tdsAmount: 10 }], TODAY), "paid")
+  assert.equal(statusAfterPaymentChange(invoice, [{ amount: 90, tdsAmount: 5 }], TODAY), "partially_paid")
+  // Legacy rows without a TDS portion behave exactly as before.
+  assert.equal(statusAfterPaymentChange(invoice, [{ amount: 90, tdsAmount: null }], TODAY), "partially_paid")
 })
 
 test("a cancelled invoice keeps its status no matter what payments do", () => {
@@ -101,6 +127,16 @@ test("a payment may not overshoot the remaining balance", () => {
     /exceeds the remaining invoice balance/,
   )
   assertInvalid(() => assertPaymentWithinBalance({ paid: 0, total: 10000, amount: 0 }), /greater than 0/)
+})
+
+test("balance guard treats paid as settled cents and the new amount as cash plus TDS", () => {
+  const settledBefore = settledCents([{ amount: 85, tdsAmount: 10 }])
+  assert.equal(settledBefore, 9500)
+  assert.doesNotThrow(() => assertPaymentWithinBalance({ paid: settledBefore, total: 10000, amount: 4 + 1 }))
+  assertInvalid(
+    () => assertPaymentWithinBalance({ paid: settledBefore, total: 10000, amount: 4 + 1.01 }),
+    /exceeds the remaining invoice balance/,
+  )
 })
 
 test("totals may not fall below money already received, and cancelled totals are frozen", () => {

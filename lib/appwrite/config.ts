@@ -60,6 +60,7 @@ export const appwriteConfig = {
 
     // System
     activities: process.env.NEXT_PUBLIC_AMS_ACTIVITIES_COLLECTION_ID || "activities",
+    clientComments: process.env.NEXT_PUBLIC_AMS_CLIENT_COMMENTS_COLLECTION_ID || "client_comments",
   },
 
   // ── Storage Bucket IDs ──────────────────────────────────────────────────

@@ -53,7 +53,7 @@ export type OverviewClient = { $id: string; name: string }
 
 export type OverviewStaffMember = { userId: string; name: string; email: string }
 
-export type OverviewPayment = Pick<InvoicePayment, "$id" | "amount" | "paymentDate" | "invoice">
+export type OverviewPayment = Pick<InvoicePayment, "$id" | "amount" | "tdsAmount" | "paymentDate" | "invoice">
 
 export type DashboardOverviewInput = {
   projects: OverviewProject[]

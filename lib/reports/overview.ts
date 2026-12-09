@@ -45,7 +45,7 @@ export type ReportsTask = {
   dueDate?: string | null
   assigneeId?: string | null
 }
-export type ReportsPayment = { $id: string; amount: number; paymentDate: string; invoice: unknown }
+export type ReportsPayment = { $id: string; amount: number; tdsAmount?: number | null; paymentDate: string; invoice: unknown }
 
 export type ReportsOverviewInput = {
   projects: ReportsProject[]

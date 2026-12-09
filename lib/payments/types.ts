@@ -11,9 +11,11 @@ export type PaymentLinkRequest = {
   customerPhone?: string
   /** Ask Razorpay to SMS/email the link to the customer automatically. */
   notifyCustomer?: boolean
+  /** ISO expiry for the link; defaults to 48h when omitted. */
+  expiresAt?: string
 }
 
-export type CreatedPaymentLink = { provider: "razorpay"; url: string; referenceId: string }
+export type CreatedPaymentLink = { provider: "razorpay"; url: string; referenceId: string; expiresAt: string | null }
 
 export type PublicPaymentProvider = {
   id: PaymentProviderId

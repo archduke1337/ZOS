@@ -41,6 +41,7 @@ export const updateInvoiceSchema = z.object({
 export const paymentSchema = z.object({
   invoiceId: refId("Invoice is required"),
   amount: positiveMoneySchema,
+  tdsAmount: z.coerce.number().finite().min(0).max(100_000_000_000).transform((value) => Math.round(value * (1 + Number.EPSILON) * 100) / 100).optional(),
   paymentDate: dateTimeSchema,
   paymentMethod: z.enum(["bank_transfer", "upi", "cash", "cheque", "card", "other"]),
   reference: z.string().trim().max(200).optional(),
