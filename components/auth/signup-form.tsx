@@ -6,21 +6,12 @@ import { zodResolver } from "@hookform/resolvers/zod"
 import Link from "next/link"
 import { signUp } from "@/lib/appwrite/auth-actions"
 import { signupSchema, type SignupInput } from "@/lib/validations/auth"
-import { safeRedirectPath } from "@/lib/validations/url"
+import { authHref, postAuthDestination } from "@/lib/auth/destination"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Card, CardContent, CardHeader } from "@/components/ui/card"
 import { Loader2 } from "lucide-react"
-
-function loginHref({ invitation, createOrganization, redirectPath }: { invitation?: string; createOrganization: boolean; redirectPath?: string }) {
-  const params = new URLSearchParams()
-  if (invitation) params.set("invite", invitation)
-  else if (createOrganization) params.set("createOrganization", "1")
-  if (redirectPath) params.set("redirect", redirectPath)
-  const query = params.toString()
-  return query ? `/login?${query}` : "/login"
-}
 
 export function SignupForm({ inviteRequired, createOrganization, invitation, redirectPath }: { inviteRequired: boolean; createOrganization: boolean; invitation?: string; redirectPath?: string }) {
   const [error, setError] = useState<string | null>(null)
@@ -46,8 +37,7 @@ export function SignupForm({ inviteRequired, createOrganization, invitation, red
     const result = await signUp(formData)
 
     if (result.success) {
-      const fallback = invitation ? `/invite?token=${invitation}` : createOrganization ? "/organizations/new" : "/access"
-      window.location.replace(invitation || createOrganization ? fallback : safeRedirectPath(redirectPath, window.location.origin, fallback))
+      window.location.replace(postAuthDestination({ invitation, createOrganization, redirectPath, origin: window.location.origin, fallback: "/access" }))
     } else {
       setError(result.error || "Failed to create account")
     }
@@ -112,7 +102,7 @@ export function SignupForm({ inviteRequired, createOrganization, invitation, red
         </form>
         <p className="mt-4 text-center text-sm text-muted-foreground">
           Already have an account?{" "}
-          <Link href={loginHref({ invitation, createOrganization, redirectPath })} className="text-primary hover:underline">
+          <Link href={authHref("/login", { invitation, createOrganization, redirectPath })} className="text-primary hover:underline">
             Sign in
           </Link>
         </p>

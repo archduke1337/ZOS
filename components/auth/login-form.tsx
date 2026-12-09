@@ -6,32 +6,12 @@ import { zodResolver } from "@hookform/resolvers/zod"
 import Link from "next/link"
 import { signIn } from "@/lib/appwrite/auth-actions"
 import { loginSchema, type LoginInput } from "@/lib/validations/auth"
-import { safeRedirectPath } from "@/lib/validations/url"
+import { authHref, postAuthDestination } from "@/lib/auth/destination"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Card, CardContent, CardHeader } from "@/components/ui/card"
 import { Loader2, AlertTriangle } from "lucide-react"
-
-function nextDestination({ invitation, createOrganization, redirectPath, fallback }: {
-  invitation?: string
-  createOrganization: boolean
-  redirectPath?: string
-  fallback: string
-}) {
-  if (invitation) return `/invite?token=${invitation}`
-  if (createOrganization) return "/organizations/new"
-  return safeRedirectPath(redirectPath, window.location.origin, fallback)
-}
-
-function signupHref({ invitation, createOrganization, redirectPath }: { invitation?: string; createOrganization: boolean; redirectPath?: string }) {
-  const params = new URLSearchParams()
-  if (invitation) params.set("invite", invitation)
-  else if (createOrganization) params.set("createOrganization", "1")
-  if (redirectPath) params.set("redirect", redirectPath)
-  const query = params.toString()
-  return query ? `/signup?${query}` : "/signup"
-}
 
 export function LoginForm({ createOrganization, invitation, signInIssues, redirectPath }: { createOrganization: boolean; invitation?: string; signInIssues: string[]; redirectPath?: string }) {
   const signInAvailable = signInIssues.length === 0
@@ -54,7 +34,7 @@ export function LoginForm({ createOrganization, invitation, signInIssues, redire
     const result = await signIn(formData)
 
     if (result.success) {
-      window.location.replace(nextDestination({ invitation, createOrganization, redirectPath, fallback: "/access" }))
+      window.location.replace(postAuthDestination({ invitation, createOrganization, redirectPath, origin: window.location.origin, fallback: "/access" }))
     } else {
       setError(result.error || "Failed to sign in")
     }
@@ -126,7 +106,7 @@ export function LoginForm({ createOrganization, invitation, signInIssues, redire
         </form>
         <p className="mt-4 text-center text-sm text-muted-foreground">
           {"Don't have an account? "}
-          <Link href={signupHref({ invitation, createOrganization, redirectPath })} className="text-primary hover:underline">
+          <Link href={authHref("/signup", { invitation, createOrganization, redirectPath })} className="text-primary hover:underline">
             Create an account
           </Link>
         </p>
