@@ -1,6 +1,7 @@
 import { z } from "zod"
 import { refId } from "./id"
 import { dateTimeSchema, optionalDateTimeSchema } from "./dates"
+import { positiveMoneySchema } from "./fields"
 
 // ── Budget ──────────────────────────────────────────────────────────────
 
@@ -27,7 +28,7 @@ export type BudgetInput = z.infer<typeof budgetSchema>
 
 export const installmentSchema = z.object({
   budgetId: refId("Budget is required"),
-  amount: z.coerce.number().min(0.01, "Amount must be greater than 0"),
+  amount: positiveMoneySchema,
   dueDate: dateTimeSchema,
   notes: z.string().trim().max(500).optional(),
 })

@@ -609,22 +609,22 @@ export async function createClient(data: {
 }) {
   return mutate("create client", async () => {
   const user = await requireStaff()
-  assertInput(clientSchema, data)
+  const parsed = assertInput(clientSchema, data)
   const { databases } = await createStaffClient()
 
   const doc = await databases.createRow({ databaseId: await workspaceDatabaseId(), tableId: C.clients, rowId: ID.unique(), data: {
-    name: data.name,
-    industry: data.industry || null,
-    description: data.description || null,
-    email: data.email || null,
-    phone: data.phone || null,
-    website: data.website || null,
-    address: data.address || null,
-    status: data.status || "active",
+    name: parsed.name,
+    industry: parsed.industry || null,
+    description: parsed.description || null,
+    email: parsed.email || null,
+    phone: parsed.phone || null,
+    website: parsed.website || null,
+    address: parsed.address || null,
+    status: parsed.status,
     createdBy: user.$id,
   } })
 
-  await logActivity("created", data.name, "client", "New client added", doc.$id)
+  await logActivity("created", parsed.name, "client", "New client added", doc.$id)
   revalidatePath("/clients")
   revalidatePath("/dashboard")
   return plainAppwriteData(doc as unknown as Client)
@@ -733,23 +733,23 @@ export async function createProject(data: {
 }) {
   return mutate("create project", async () => {
   const user = await requireStaff()
-  assertInput(projectSchema, data)
+  const parsed = assertInput(projectSchema, data)
   const { databases } = await createStaffClient()
-  if (data.clientId) await requireExistingRow(databases, C.clients, data.clientId, "Client")
+  if (parsed.clientId) await requireExistingRow(databases, C.clients, parsed.clientId, "Client")
 
   const doc = await databases.createRow({ databaseId: await workspaceDatabaseId(), tableId: C.projects, rowId: ID.unique(), data: {
-    name: data.name,
-    description: data.description || null,
-    client: data.clientId || null,
-    status: data.status || "draft",
-    priority: data.priority || "medium",
-    startDate: data.startDate || null,
-    expectedEndDate: data.expectedEndDate || null,
+    name: parsed.name,
+    description: parsed.description || null,
+    client: parsed.clientId || null,
+    status: parsed.status,
+    priority: parsed.priority,
+    startDate: parsed.startDate || null,
+    expectedEndDate: parsed.expectedEndDate || null,
     actualEndDate: null,
     createdBy: user.$id,
   } })
 
-  await logActivity("created", data.name, "project", "New project created", doc.$id)
+  await logActivity("created", parsed.name, "project", "New project created", doc.$id)
   revalidatePath("/projects")
   revalidatePath("/dashboard")
   return normalizeProject(doc as unknown as Project)
@@ -814,20 +814,20 @@ export async function createMilestone(data: {
 }) {
   return mutate("create milestone", async () => {
   await requireStaff()
-  assertInput(milestoneSchema, data)
+  const parsed = assertInput(milestoneSchema, data)
   const { databases } = await createStaffClient()
-  await requireExistingRow(databases, C.projects, data.projectId, "Project")
+  await requireExistingRow(databases, C.projects, parsed.projectId, "Project")
 
   const doc = await databases.createRow({ databaseId: await workspaceDatabaseId(), tableId: C.milestones, rowId: ID.unique(), data: {
-    project: data.projectId,
-    name: data.name,
-    description: data.description || null,
+    project: parsed.projectId,
+    name: parsed.name,
+    description: parsed.description || null,
     status: "pending",
-    dueDate: data.dueDate || null,
-    sortOrder: data.sortOrder ?? 0,
+    dueDate: parsed.dueDate || null,
+    sortOrder: parsed.sortOrder ?? 0,
   } })
 
-  await logActivity("created", data.name, "milestone", "Milestone added", doc.$id)
+  await logActivity("created", parsed.name, "milestone", "Milestone added", doc.$id)
   revalidatePath("/projects")
   return plainAppwriteData(doc as unknown as Milestone)
   })
@@ -910,26 +910,26 @@ export async function createTask(data: {
 }) {
   return mutate("create task", async () => {
   await requireStaff()
-  assertInput(taskSchema, data)
+  const parsed = assertInput(taskSchema, data)
   const { databases } = await createStaffClient()
-  await requireExistingRow(databases, C.projects, data.projectId, "Project")
-  if (data.milestoneId) {
-    const milestone = await requireExistingRow(databases, C.milestones, data.milestoneId, "Milestone")
-    if (relationId(milestone.project) !== data.projectId) throw new AppError("invalid", "Milestone does not belong to this project.")
+  await requireExistingRow(databases, C.projects, parsed.projectId, "Project")
+  if (parsed.milestoneId) {
+    const milestone = await requireExistingRow(databases, C.milestones, parsed.milestoneId, "Milestone")
+    if (relationId(milestone.project) !== parsed.projectId) throw new AppError("invalid", "Milestone does not belong to this project.")
   }
 
   const doc = await databases.createRow({ databaseId: await workspaceDatabaseId(), tableId: C.tasks, rowId: ID.unique(), data: {
-    projectId: data.projectId,
-    milestoneId: data.milestoneId || null,
-    name: data.name,
-    description: data.description || null,
-    assigneeId: data.assigneeId || null,
+    projectId: parsed.projectId,
+    milestoneId: parsed.milestoneId || null,
+    name: parsed.name,
+    description: parsed.description || null,
+    assigneeId: parsed.assigneeId || null,
     status: "todo",
-    priority: data.priority || "medium",
-    dueDate: data.dueDate || null,
-    startDate: data.startDate || null,
-    estimatedHours: data.estimatedHours ?? null,
-    sortOrder: data.sortOrder ?? 0,
+    priority: parsed.priority,
+    dueDate: parsed.dueDate || null,
+    startDate: parsed.startDate || null,
+    estimatedHours: parsed.estimatedHours ?? null,
+    sortOrder: parsed.sortOrder ?? 0,
   } })
 
   await logActivity("created", data.name, "task", "New task added", doc.$id)
@@ -1139,20 +1139,20 @@ export async function logTime(data: {
 }) {
   return mutate("log time", async () => {
   const user = await requireStaff()
-  assertInput(timeLogSchema, data)
+  const parsed = assertInput(timeLogSchema, data)
   const { databases } = await createStaffClient()
-  await requireExistingRow(databases, C.tasks, data.taskId, "Task")
+  await requireExistingRow(databases, C.tasks, parsed.taskId, "Task")
 
   const doc = await databases.createRow({ databaseId: await workspaceDatabaseId(), tableId: C.timeLogs, rowId: ID.unique(), data: {
-    taskId: data.taskId,
+    taskId: parsed.taskId,
     userId: user.$id,
     userName: user.name,
-    hours: data.hours,
-    description: data.description || null,
-    logDate: data.logDate || new Date().toISOString(),
+    hours: parsed.hours,
+    description: parsed.description || null,
+    logDate: parsed.logDate || new Date().toISOString(),
   } })
 
-  await logActivity("logged_time", `${data.hours}h`, "time_log", "Time logged on task", doc.$id)
+  await logActivity("logged_time", `${parsed.hours}h`, "time_log", "Time logged on task", doc.$id)
   revalidatePath("/tasks")
   revalidatePath("/projects")
   return plainAppwriteData(doc as unknown as TimeLog)
@@ -1197,16 +1197,16 @@ export async function createBudget(data: {
 }) {
   return mutate("create budget", async () => {
   await requireFinanceWrite()
-  assertInput(budgetSchema, data)
+  const parsed = assertInput(budgetSchema, data)
   const { databases } = await createStaffClient()
-  await requireExistingRow(databases, C.projects, data.projectId, "Project")
+  await requireExistingRow(databases, C.projects, parsed.projectId, "Project")
   const doc = await databases.createRow({ databaseId: await workspaceDatabaseId(), tableId: C.budgets, rowId: ID.unique(), data: {
-    project: data.projectId,
-    totalAmount: data.totalAmount,
-    currency: (data.currency || "INR").trim().toUpperCase(),
-    notes: data.notes || null,
+    project: parsed.projectId,
+    totalAmount: parsed.totalAmount,
+    currency: parsed.currency,
+    notes: parsed.notes || null,
   } })
-  await logActivity("created", rupeeLabel(data.totalAmount), "budget", "Budget created", doc.$id)
+  await logActivity("created", rupeeLabel(parsed.totalAmount), "budget", "Budget created", doc.$id)
   revalidatePath("/projects")
   return plainAppwriteData(doc as unknown as Budget)
   })
@@ -1284,23 +1284,23 @@ export async function createInstallment(data: {
 }) {
   return mutate("create installment", async () => {
     await requireFinanceWrite()
-    assertInput(installmentSchema, data)
+    const parsed = assertInput(installmentSchema, data)
     const { databases } = await createStaffClient()
     const databaseId = await workspaceDatabaseId()
     const doc = await withTransaction(databases, async transactionId => {
-      const existingCents = await budgetInstallmentCents(databases, data.budgetId, transactionId)
-      const budget = await assertWithinBudget(databases, data.budgetId, existingCents + toCents(data.amount), transactionId)
+      const existingCents = await budgetInstallmentCents(databases, parsed.budgetId, transactionId)
+      const budget = await assertWithinBudget(databases, parsed.budgetId, existingCents + toCents(parsed.amount), transactionId)
       await stageBudget(databases, budget, transactionId)
       return databases.createRow({ databaseId, tableId: C.budgetInstallments, rowId: ID.unique(), data: {
-        budget: data.budgetId,
-        amount: data.amount,
-        dueDate: data.dueDate,
+        budget: parsed.budgetId,
+        amount: parsed.amount,
+        dueDate: parsed.dueDate,
         status: "pending",
         paidDate: null,
-        notes: data.notes || null,
+        notes: parsed.notes || null,
       }, permissions: undefined, transactionId })
     })
-    await logActivity("created", rupeeLabel(data.amount), "budget", "Installment added", doc.$id)
+    await logActivity("created", rupeeLabel(parsed.amount), "budget", "Installment added", doc.$id)
     revalidatePath("/projects")
     return plainAppwriteData(doc)
   })
@@ -1396,26 +1396,26 @@ export async function createExpense(data: {
 }) {
   return mutate("create expense", async () => {
   const user = await requireStaff()
-  assertInput(expenseSchema, data)
+  const parsed = assertInput(expenseSchema, data)
   const { databases } = await createStaffClient()
-  await requireExistingRow(databases, C.projects, data.projectId, "Project")
-  if (data.taskId) {
-    const task = await requireExistingRow(databases, C.tasks, data.taskId, "Task") as unknown as Task
-    if (task.projectId !== data.projectId) throw new AppError("invalid", "Task does not belong to this project.")
+  await requireExistingRow(databases, C.projects, parsed.projectId, "Project")
+  if (parsed.taskId) {
+    const task = await requireExistingRow(databases, C.tasks, parsed.taskId, "Task") as unknown as Task
+    if (task.projectId !== parsed.projectId) throw new AppError("invalid", "Task does not belong to this project.")
   }
 
   const doc = await databases.createRow({ databaseId: await workspaceDatabaseId(), tableId: C.expenses, rowId: ID.unique(), data: {
-    projectId: data.projectId,
-    taskId: data.taskId || null,
-    category: data.category,
-    amount: data.amount,
-    description: data.description || null,
+    projectId: parsed.projectId,
+    taskId: parsed.taskId || null,
+    category: parsed.category,
+    amount: parsed.amount,
+    description: parsed.description || null,
     addedBy: user.$id,
-    receiptFileId: data.receiptFileId || null,
-    expenseDate: data.expenseDate || new Date().toISOString(),
+    receiptFileId: parsed.receiptFileId || null,
+    expenseDate: parsed.expenseDate || new Date().toISOString(),
   } })
 
-  await logActivity("created", rupeeLabel(data.amount), "expense", data.category, doc.$id)
+  await logActivity("created", rupeeLabel(parsed.amount), "expense", parsed.category, doc.$id)
   revalidatePath("/expenses")
   revalidatePath("/projects")
   revalidatePath("/dashboard")
@@ -2250,16 +2250,16 @@ export async function createService(data: {
 }) {
   return mutate("create service", async () => {
   await requireStaff()
-  assertInput(serviceSchema, data)
+  const parsed = assertInput(serviceSchema, data)
   const { databases } = await createStaffClient()
   const doc = await databases.createRow({ databaseId: await workspaceDatabaseId(), tableId: C.services, rowId: ID.unique(), data: {
-    name: data.name,
-    description: data.description || null,
-    category: data.category || null,
-    defaultPrice: data.defaultPrice ?? null,
+    name: parsed.name,
+    description: parsed.description || null,
+    category: parsed.category || null,
+    defaultPrice: parsed.defaultPrice ?? null,
     isActive: true,
   } })
-  await logActivity("created", data.name, "service", "Service added", doc.$id)
+  await logActivity("created", parsed.name, "service", "Service added", doc.$id)
   revalidatePath("/dashboard")
   revalidatePath("/services")
   return plainAppwriteData(doc as unknown as Service)
@@ -2273,6 +2273,7 @@ export async function updateService(id: string, data: Record<string, unknown>) {
     const update = assertUpdate(serviceSchema, data)
     const { databases } = await createStaffClient()
     const doc = await databases.updateRow({ databaseId: await workspaceDatabaseId(), tableId: C.services, rowId: id, data: update })
+    await logActivity("updated", String(doc.name), "service", "Service updated", id)
     revalidatePath("/dashboard")
     revalidatePath("/services")
     return plainAppwriteData(doc as unknown as Service)
@@ -2364,20 +2365,20 @@ export async function createCaseStudy(data: {
 }) {
   return mutate("create case study", async () => {
   await requireStaff()
-  assertInput(caseStudySchema, data)
+  const parsed = assertInput(caseStudySchema, data)
   const { databases } = await createStaffClient()
-  if (data.projectId) await requireExistingRow(databases, C.projects, data.projectId, "Project")
+  if (parsed.projectId) await requireExistingRow(databases, C.projects, parsed.projectId, "Project")
   const doc = await databases.createRow({ databaseId: await workspaceDatabaseId(), tableId: C.caseStudies, rowId: ID.unique(), data: {
-    projectId: data.projectId || null,
-    title: data.title,
-    description: data.description || null,
-    industry: data.industry || null,
-    liveUrl: data.liveUrl || null,
-    featuredImageId: data.featuredImageId || null,
+    projectId: parsed.projectId || null,
+    title: parsed.title,
+    description: parsed.description || null,
+    industry: parsed.industry || null,
+    liveUrl: parsed.liveUrl || null,
+    featuredImageId: parsed.featuredImageId || null,
     status: "draft",
     publishedAt: null,
   } })
-  await logActivity("created", data.title, "case_study", "Case study created", doc.$id)
+  await logActivity("created", parsed.title, "case_study", "Case study created", doc.$id)
   revalidatePath("/dashboard")
   revalidatePath("/case-studies")
   return plainAppwriteData(doc as unknown as CaseStudy)
