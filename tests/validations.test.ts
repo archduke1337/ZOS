@@ -79,6 +79,8 @@ test("datetime fields accept bare dates and ISO datetimes but reject impossible 
   const invoice = { clientId: "c", invoiceNumber: "INV-1", items: [{ description: "Work", quantity: 1, unitPrice: 10 }], issueDate: "2026-12-01", dueDate: "2026-12-31" }
   assert.equal(createInvoiceSchema.safeParse(invoice).success, true)
   assert.equal(createInvoiceSchema.safeParse({ ...invoice, dueDate: "not-a-date" }).success, false)
+  assert.equal(createInvoiceSchema.safeParse({ ...invoice, dueDate: "2026-11-30" }).success, false)
+  assert.equal(createInvoiceSchema.safeParse({ ...invoice, dueDate: invoice.issueDate }).success, true)
   assert.equal(paymentSchema.safeParse({ invoiceId: "i", amount: 1, paymentDate: "2026-12-01T00:00:00.000Z", paymentMethod: "cash" }).success, true)
   assert.equal(paymentSchema.safeParse({ invoiceId: "i", amount: 1, paymentDate: "2026-02-29", paymentMethod: "cash" }).success, false)
 })

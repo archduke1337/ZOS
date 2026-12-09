@@ -2,11 +2,11 @@
 
 import { FinanceReadOnlyNotice } from "@/components/finance/finance-readonly-notice"
 import { actionErrorMessage, toastActionError } from "@/lib/ui/action-error"
-import { formatDate, localToday } from "@/lib/dates"
+import { formatDate, localDateKey, localToday, parseDateValue } from "@/lib/dates"
 import { relationId } from "@/lib/appwrite/activity-project"
 import { PageHeading } from "@/components/ui/page-heading"
 
-import { useState, useTransition } from "react"
+import { useState, useTransition, type FormEvent } from "react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -62,7 +62,7 @@ function generateInvoiceNumber(): string {
   const date = new Date()
   const y = date.getFullYear().toString().slice(-2)
   const m = (date.getMonth() + 1).toString().padStart(2, "0")
-  const rand = Math.floor(1000 + Math.random() * 9000)
+  const rand = Math.floor(100000 + Math.random() * 900000)
   return `INV-${y}${m}-${rand}`
 }
 
@@ -82,11 +82,28 @@ interface InvoiceFormState {
   invoiceNumber: string
   issueDate: string
   dueDate: string
-  taxRate: number
-  discount: number
+  // Kept as text so the fields can be cleared while typing; parsed on use.
+  taxRate: string
+  discount: string
   notes: string
   internalNotes: string
   items: LineItem[]
+}
+
+function dateInDays(days: number): string {
+  const date = parseDateValue(localToday()) ?? new Date()
+  date.setDate(date.getDate() + days)
+  return localDateKey(date)
+}
+
+function freshPaymentForm(amount = 0) {
+  return {
+    amount,
+    paymentDate: localToday(),
+    paymentMethod: "bank_transfer",
+    reference: "",
+    notes: "",
+  }
 }
 
 function emptyInvoiceForm(): InvoiceFormState {
@@ -95,9 +112,9 @@ function emptyInvoiceForm(): InvoiceFormState {
     projectId: "",
     invoiceNumber: generateInvoiceNumber(),
     issueDate: localToday(),
-    dueDate: "",
-    taxRate: 18,
-    discount: 0,
+    dueDate: dateInDays(14),
+    taxRate: "18",
+    discount: "",
     notes: "",
     internalNotes: "",
     items: [{ description: "", quantity: 1, unitPrice: 0 }],
@@ -127,13 +144,9 @@ export function InvoicesPage() {
   const [isPending, startTransition] = useTransition()
 
   const [form, setForm] = useState<InvoiceFormState>(emptyInvoiceForm)
-  const [paymentForm, setPaymentForm] = useState({
-    amount: 0,
-    paymentDate: localToday(),
-    paymentMethod: "bank_transfer",
-    reference: "",
-    notes: "",
-  })
+  const patchForm = (patch: Partial<InvoiceFormState>) => setForm(current => ({ ...current, ...patch }))
+  const [paymentForm, setPaymentForm] = useState(freshPaymentForm)
+  const patchPaymentForm = (patch: Partial<typeof paymentForm>) => setPaymentForm(current => ({ ...current, ...patch }))
 
   // ── Computed values ───────────────────────────────────────────────────
 
@@ -147,40 +160,80 @@ export function InvoicesPage() {
 
   // Preview with the server's own totals (same rounding and rules), falling
   // back to raw sums while the form is still incomplete.
-  const { subtotal: formSubtotal, tax: formTax, total: formTotal } = useDocumentPreview(form.items, form.taxRate, form.discount)
+  const taxRateValue = Number.parseFloat(form.taxRate) || 0
+  const discountValue = Number.parseFloat(form.discount) || 0
+  const { validItems, previewTotals, subtotal: formSubtotal, tax: formTax, total: formTotal } = useDocumentPreview(form.items, taxRateValue, discountValue)
+  const dueBeforeIssue = Boolean(form.issueDate && form.dueDate && form.dueDate < form.issueDate)
+  const amountsValid = Number.isFinite(taxRateValue) && taxRateValue >= 0 && taxRateValue <= 100
+    && Number.isFinite(discountValue) && discountValue >= 0
+  const discountExceedsTotal = Boolean(validItems.length > 0 && amountsValid && previewTotals === null)
+  const canCreateInvoice = Boolean(form.clientId && form.invoiceNumber.trim() && form.issueDate && form.dueDate && !dueBeforeIssue)
+    && amountsValid && validItems.length > 0 && previewTotals !== null && previewTotals.total > 0
+
+  const paymentRemaining = paymentDialogInvoice
+    ? remainingCents(paymentDialogInvoice.total, payments.filter(p => relationId(p.invoice) === paymentDialogInvoice.$id)) / 100
+    : 0
+  const canRecordPayment = Boolean(paymentDialogInvoice && paymentForm.paymentDate && paymentForm.paymentMethod)
+    && Number.isFinite(paymentForm.amount) && paymentForm.amount > 0 && paymentForm.amount <= paymentRemaining
+
+  function openPaymentDialog(invoice: Invoice) {
+    const remaining = remainingCents(invoice.total, payments.filter(p => relationId(p.invoice) === invoice.$id)) / 100
+    setPaymentDialogInvoice(invoice)
+    setPaymentForm(freshPaymentForm(Math.max(0, remaining)))
+  }
 
   // ── Handlers ──────────────────────────────────────────────────────────
 
-  function handleCreateInvoice() {
+  function handleCreateInvoice(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
     if (!form.clientId) {
       toast({ title: "Error", description: "Please select a client", variant: "destructive" })
       return
     }
-    const validItems = form.items.filter((i) => i.description.trim() && i.unitPrice > 0)
+    if (!form.invoiceNumber.trim()) {
+      toast({ title: "Error", description: "Invoice number is required", variant: "destructive" })
+      return
+    }
+    if (!form.issueDate || !form.dueDate) {
+      toast({ title: "Error", description: "Issue and due dates are required", variant: "destructive" })
+      return
+    }
+    if (dueBeforeIssue) {
+      toast({ title: "Error", description: "Due date must be on or after the issue date", variant: "destructive" })
+      return
+    }
     if (validItems.length === 0) {
       toast({ title: "Error", description: "Add at least one valid line item", variant: "destructive" })
+      return
+    }
+    if (!amountsValid) {
+      toast({ title: "Error", description: "Tax rate must be 0–100 and discount cannot be negative", variant: "destructive" })
+      return
+    }
+    if (previewTotals === null || previewTotals.total <= 0) {
+      toast({ title: "Error", description: "Discount cannot exceed the subtotal plus tax", variant: "destructive" })
       return
     }
 
     startTransition(async () => {
       try {
-        await createInvoice({
+        const created = await createInvoice({
           clientId: form.clientId,
           projectId: form.projectId || undefined,
-          invoiceNumber: form.invoiceNumber,
+          invoiceNumber: form.invoiceNumber.trim(),
           items: validItems.map((i) => ({
-            description: i.description,
+            description: i.description.trim(),
             quantity: i.quantity,
             unitPrice: i.unitPrice,
           })),
-          taxRate: form.taxRate,
-          discount: form.discount,
+          taxRate: taxRateValue,
+          discount: discountValue,
           issueDate: form.issueDate,
           dueDate: form.dueDate,
-          notes: form.notes || undefined,
-          internalNotes: form.internalNotes || undefined,
+          notes: form.notes.trim() || undefined,
+          internalNotes: form.internalNotes.trim() || undefined,
         })
-        toast({ title: "Invoice created", description: `Invoice ${form.invoiceNumber} created successfully` })
+        toast({ title: "Invoice created", description: `Invoice ${created.invoiceNumber} created successfully` })
         setAddInvoiceOpen(false)
         setForm(emptyInvoiceForm())
         mutate(); refreshStats()
@@ -215,10 +268,19 @@ export function InvoicesPage() {
     })
   }
 
-  function handleRecordPayment() {
+  function handleRecordPayment(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
     if (!paymentDialogInvoice) return
-    if (paymentForm.amount <= 0) {
+    if (!Number.isFinite(paymentForm.amount) || paymentForm.amount <= 0) {
       toast({ title: "Error", description: "Payment amount must be greater than 0", variant: "destructive" })
+      return
+    }
+    if (paymentForm.amount > paymentRemaining) {
+      toast({ title: "Error", description: `Payment exceeds the remaining balance of ${formatCurrency(paymentRemaining)}`, variant: "destructive" })
+      return
+    }
+    if (!paymentForm.paymentDate) {
+      toast({ title: "Error", description: "Payment date is required", variant: "destructive" })
       return
     }
 
@@ -229,12 +291,12 @@ export function InvoicesPage() {
           amount: paymentForm.amount,
           paymentDate: paymentForm.paymentDate,
           paymentMethod: paymentForm.paymentMethod,
-          reference: paymentForm.reference || undefined,
-          notes: paymentForm.notes || undefined,
+          reference: paymentForm.reference.trim() || undefined,
+          notes: paymentForm.notes.trim() || undefined,
         })
         toast({ title: "Payment recorded", description: `${formatCurrency(paymentForm.amount)} recorded for ${paymentDialogInvoice.invoiceNumber}` })
         setPaymentDialogInvoice(null)
-        setPaymentForm({ amount: 0, paymentDate: localToday(), paymentMethod: "bank_transfer", reference: "", notes: "" })
+        setPaymentForm(freshPaymentForm())
         mutate(); refreshStats()
         refreshPayments()
       } catch (error) {
@@ -280,9 +342,10 @@ export function InvoicesPage() {
           title="Create Invoice"
           description="Create a new invoice for a client"
           pending={isPending}
+          submitDisabled={!canCreateInvoice}
           submitLabel="Create Invoice"
           pendingLabel="Creating..."
-          onSubmitClick={handleCreateInvoice}
+          onSubmit={handleCreateInvoice}
           contentClassName="max-w-2xl max-h-[90vh] overflow-y-auto"
           trigger={<DialogTrigger asChild><Button><Plus className="h-4 w-4 mr-2" /> New Invoice</Button></DialogTrigger>}
         >
@@ -294,8 +357,8 @@ export function InvoicesPage() {
                 projectId={form.projectId}
                 clients={clients || []}
                 projects={projects || []}
-                onClientChange={v => setForm({ ...form, clientId: v, projectId: "" })}
-                onProjectChange={v => setForm({ ...form, projectId: v })}
+                onClientChange={v => patchForm({ clientId: v, projectId: "" })}
+                onProjectChange={v => patchForm({ projectId: v })}
               />
             </div>
 
@@ -303,22 +366,23 @@ export function InvoicesPage() {
               <div className="grid grid-cols-3 gap-4">
                 <div className="space-y-2">
                   <Label htmlFor="inv-number">Invoice # *</Label>
-                  <Input id="inv-number" value={form.invoiceNumber} onChange={(e) => setForm({ ...form, invoiceNumber: e.target.value })} />
+                  <Input id="inv-number" value={form.invoiceNumber} required onChange={(e) => patchForm({ invoiceNumber: e.target.value })} />
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="inv-issue-date">Issue Date *</Label>
-                  <Input id="inv-issue-date" type="date" value={form.issueDate} onChange={(e) => setForm({ ...form, issueDate: e.target.value })} />
+                  <Input id="inv-issue-date" type="date" required value={form.issueDate} onChange={(e) => patchForm({ issueDate: e.target.value })} />
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="inv-due-date">Due Date *</Label>
-                  <Input id="inv-due-date" type="date" value={form.dueDate} onChange={(e) => setForm({ ...form, dueDate: e.target.value })} />
+                  <Input id="inv-due-date" type="date" required min={form.issueDate} value={form.dueDate} onChange={(e) => patchForm({ dueDate: e.target.value })} />
                 </div>
               </div>
+              {dueBeforeIssue && <p role="alert" className="text-sm text-destructive">Due date must be on or after the issue date.</p>}
 
               {/* Line Items */}
               <DraftLineItemsEditor
                 items={form.items}
-                onChange={(items) => setForm({ ...form, items })}
+                onChange={(items) => patchForm({ items })}
               />
 
               {/* Tax, Discount, Total */}
@@ -327,8 +391,8 @@ export function InvoicesPage() {
                   idPrefix="inv"
                   taxRate={form.taxRate}
                   discount={form.discount}
-                  onTaxRate={v => setForm({ ...form, taxRate: Number(v) })}
-                  onDiscount={v => setForm({ ...form, discount: Number(v) })}
+                  onTaxRate={v => patchForm({ taxRate: v })}
+                  onDiscount={v => patchForm({ discount: v })}
                 />
                 <div className="space-y-1 pt-4">
                   <div className="text-sm text-muted-foreground">Subtotal: {formatCurrency(formSubtotal)}</div>
@@ -336,15 +400,16 @@ export function InvoicesPage() {
                   <div className="text-lg font-bold">Total: {formatCurrency(formTotal)}</div>
                 </div>
               </div>
+              {discountExceedsTotal && <p role="alert" className="text-sm text-destructive">Discount cannot exceed the subtotal plus tax.</p>}
 
-              {/* Notes & UPI */}
+              {/* Notes */}
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
                   <Label htmlFor="inv-notes">Notes (client-visible)</Label>
                   <Textarea
                     id="inv-notes"
                     value={form.notes}
-                    onChange={(e) => setForm({ ...form, notes: e.target.value })}
+                    onChange={(e) => patchForm({ notes: e.target.value })}
                     placeholder="Payment terms, thank you note, etc."
                     rows={3}
                   />
@@ -354,7 +419,7 @@ export function InvoicesPage() {
                   <Textarea
                     id="inv-internal-notes"
                     value={form.internalNotes}
-                    onChange={(e) => setForm({ ...form, internalNotes: e.target.value })}
+                    onChange={(e) => patchForm({ internalNotes: e.target.value })}
                     placeholder="Working notes — never shown in the client portal"
                     rows={3}
                   />
@@ -479,7 +544,7 @@ export function InvoicesPage() {
                               </DropdownMenuItem>
                             )}
                             {["sent", "partially_paid", "overdue"].includes(inv.status) && (
-                              <DropdownMenuItem onClick={() => setPaymentDialogInvoice(inv)}>
+                              <DropdownMenuItem onClick={() => openPaymentDialog(inv)}>
                                 <CreditCard className="h-4 w-4 mr-2" /> Record Payment
                               </DropdownMenuItem>
                             )}
@@ -597,7 +662,7 @@ export function InvoicesPage() {
                   </Button>
                 )}
                 {["sent", "partially_paid", "overdue"].includes(viewInvoice.status) && (
-                  <Button size="sm" onClick={() => { setPaymentDialogInvoice(viewInvoice); setViewInvoice(null) }}>
+                  <Button size="sm" onClick={() => { openPaymentDialog(viewInvoice); setViewInvoice(null) }}>
                     <CreditCard className="h-4 w-4 mr-1" /> Record Payment
                   </Button>
                 )}
@@ -613,41 +678,50 @@ export function InvoicesPage() {
         onOpenChange={(open) => {
           if (!open) {
             setPaymentDialogInvoice(null)
-            setPaymentForm({ amount: 0, paymentDate: localToday(), paymentMethod: "bank_transfer", reference: "", notes: "" })
+            setPaymentForm(freshPaymentForm())
           }
         }}
         title="Record Payment"
-        description={paymentDialogInvoice ? `Recording payment for ${paymentDialogInvoice.invoiceNumber} — Total: ${formatCurrency(paymentDialogInvoice.total)}` : undefined}
+        description={paymentDialogInvoice ? `Recording payment for ${paymentDialogInvoice.invoiceNumber} — Total: ${formatCurrency(paymentDialogInvoice.total)} · Remaining: ${formatCurrency(Math.max(0, paymentRemaining))}` : undefined}
         pending={isPending}
+        submitDisabled={!canRecordPayment}
         submitLabel="Record Payment"
         pendingLabel="Recording..."
-        onSubmitClick={handleRecordPayment}
+        onSubmit={handleRecordPayment}
       >
         <div className="space-y-4">
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
-                <Label>Amount (₹) *</Label>
+                <Label htmlFor="payment-amount">Amount (₹) *</Label>
                 <Input
+                  id="payment-amount"
                   type="number"
+                  required
                   min={0.01}
                   step={0.01}
+                  max={paymentRemaining > 0 ? paymentRemaining : undefined}
                   value={paymentForm.amount || ""}
-                  onChange={(e) => setPaymentForm({ ...paymentForm, amount: Number(e.target.value) })}
+                  onChange={(e) => patchPaymentForm({ amount: Number(e.target.value) })}
                 />
+                {paymentForm.amount > paymentRemaining && (
+                  <p role="alert" className="text-sm text-destructive">Exceeds the remaining balance.</p>
+                )}
               </div>
               <div className="space-y-2">
-                <Label>Payment Date *</Label>
+                <Label htmlFor="payment-date">Payment Date *</Label>
                 <Input
+                  id="payment-date"
                   type="date"
+                  required
                   value={paymentForm.paymentDate}
-                  onChange={(e) => setPaymentForm({ ...paymentForm, paymentDate: e.target.value })}
+                  onChange={(e) => patchPaymentForm({ paymentDate: e.target.value })}
                 />
               </div>
             </div>
             <div className="space-y-2">
-              <Label>Payment Method *</Label>
-              <Select value={paymentForm.paymentMethod} onValueChange={(v) => setPaymentForm({ ...paymentForm, paymentMethod: v })}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
+              <Label htmlFor="payment-method">Payment Method *</Label>
+              <Select value={paymentForm.paymentMethod} onValueChange={(v) => patchPaymentForm({ paymentMethod: v })}>
+                <SelectTrigger id="payment-method"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   {paymentMethods.map((pm) => (
                     <SelectItem key={pm.value} value={pm.value}>{pm.label}</SelectItem>
@@ -656,18 +730,20 @@ export function InvoicesPage() {
               </Select>
             </div>
             <div className="space-y-2">
-              <Label>Reference / Transaction ID</Label>
+              <Label htmlFor="payment-reference">Reference / Transaction ID</Label>
               <Input
+                id="payment-reference"
                 value={paymentForm.reference}
-                onChange={(e) => setPaymentForm({ ...paymentForm, reference: e.target.value })}
+                onChange={(e) => patchPaymentForm({ reference: e.target.value })}
                 placeholder="Transaction ID, cheque number, etc."
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="inv-notes">Notes</Label>
+              <Label htmlFor="payment-notes">Notes</Label>
               <Textarea
+                id="payment-notes"
                 value={paymentForm.notes}
-                onChange={(e) => setPaymentForm({ ...paymentForm, notes: e.target.value })}
+                onChange={(e) => patchPaymentForm({ notes: e.target.value })}
                 placeholder="Optional notes"
                 rows={2}
               />

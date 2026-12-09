@@ -8,7 +8,7 @@ type PreviewItem = { description: string; quantity: number; unitPrice: number }
  * raw sums while the form is still incomplete.
  */
 export function useDocumentPreview<T extends PreviewItem>(items: T[], taxRate: number, discount: number) {
-  const validItems = items.filter(item => item.description.trim() && item.unitPrice > 0)
+  const validItems = items.filter(item => item.description.trim() && Number.isFinite(item.quantity) && item.quantity > 0 && Number.isFinite(item.unitPrice) && item.unitPrice > 0)
   const rawSubtotal = validItems.reduce((sum, item) => sum + item.quantity * item.unitPrice, 0)
   let previewTotals: DocumentTotals | null = null
   try {

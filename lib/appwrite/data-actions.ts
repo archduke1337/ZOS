@@ -1731,7 +1731,10 @@ async function createInvoiceImpl(data: {
   const { databases } = await createStaffClient()
   const databaseId = await workspaceDatabaseId()
   await requireExistingRow(databases, C.clients, parsed.clientId, "Client")
-  if (parsed.projectId) await requireExistingRow(databases, C.projects, parsed.projectId, "Project")
+  if (parsed.projectId) {
+    const project = await requireExistingRow(databases, C.projects, parsed.projectId, "Project")
+    assertBelongsTo(project.client, parsed.clientId, "Project does not belong to this client.")
+  }
   if (parsed.installmentId) await requireExistingRow(databases, C.budgetInstallments, parsed.installmentId, "Installment")
   if (parsed.quotationId) {
     const quotation = await requireExistingRow(databases, C.quotations, parsed.quotationId, "Quotation")

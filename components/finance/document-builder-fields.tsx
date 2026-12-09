@@ -26,8 +26,8 @@ export function ClientProjectFields({ idPrefix, clientId, projectId, clients, pr
     <>
       <div className="space-y-2">
         <Label htmlFor={id("client")}>Client *</Label>
-        <Select value={clientId} onValueChange={onClientChange}>
-          <SelectTrigger id={id("client")}><SelectValue placeholder="Select client" /></SelectTrigger>
+        <Select value={clientId} onValueChange={onClientChange} isDisabled={clients.length === 0}>
+          <SelectTrigger id={id("client")}><SelectValue placeholder={clients.length === 0 ? "No clients yet" : "Select client"} /></SelectTrigger>
           <SelectContent>
             {clients.map(c => (
               <SelectItem key={c.$id} value={c.$id}>{c.name}</SelectItem>
@@ -37,10 +37,10 @@ export function ClientProjectFields({ idPrefix, clientId, projectId, clients, pr
       </div>
       <div className="space-y-2">
         <Label htmlFor={id("project")}>Project</Label>
-        <Select value={projectId || NONE_SELECT_VALUE} onValueChange={v => onProjectChange(v === NONE_SELECT_VALUE ? "" : v)}>
-          <SelectTrigger id={id("project")}><SelectValue placeholder="No project" /></SelectTrigger>
+        <Select value={projectId || NONE_SELECT_VALUE} onValueChange={v => onProjectChange(v === NONE_SELECT_VALUE ? "" : v)} isDisabled={!clientId}>
+          <SelectTrigger id={id("project")}><SelectValue placeholder={clientId ? "No project" : "Select a client first"} /></SelectTrigger>
           <SelectContent>
-            <NoneSelectItem />
+            <NoneSelectItem>No project</NoneSelectItem>
             {projectOptions.map(p => (
               <SelectItem key={p.$id} value={p.$id}>{p.name}</SelectItem>
             ))}
@@ -69,6 +69,7 @@ export function TaxDiscountFields({ idPrefix, taxRate, discount, onTaxRate, onDi
           type="number"
           min={0}
           max={100}
+          step="0.01"
           placeholder="e.g., 18"
           value={taxRate}
           onChange={e => onTaxRate(e.target.value)}
@@ -80,6 +81,7 @@ export function TaxDiscountFields({ idPrefix, taxRate, discount, onTaxRate, onDi
           id={id("discount")}
           type="number"
           min={0}
+          step="0.01"
           placeholder="0"
           value={discount}
           onChange={e => onDiscount(e.target.value)}

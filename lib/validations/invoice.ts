@@ -22,7 +22,10 @@ export const createInvoiceSchema = z.object({
   dueDate: dateTimeSchema,
   notes: z.string().trim().max(10000).optional(),
   internalNotes: z.string().trim().max(2000).optional(),
-})
+}).refine(
+  data => data.dueDate.slice(0, 10) >= data.issueDate.slice(0, 10),
+  { message: "Due date must be on or after the issue date", path: ["dueDate"] },
+)
 
 export const updateInvoiceSchema = z.object({
   status: invoiceStatusSchema.optional(),
