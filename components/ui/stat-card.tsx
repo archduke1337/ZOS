@@ -1,0 +1,14 @@
+import type { ComponentType, ReactNode } from "react"
+import { Card, CardContent } from "@/components/ui/card"
+
+/** KPI card used across the staff list pages (icon + value + label). */
+export function StatCard({ icon: Icon, label, value, iconClassName = "h-5 w-5 text-muted-foreground" }: {
+  icon: ComponentType<{ className?: string }>
+  label: string
+  value: ReactNode
+  iconClassName?: string
+}) {
+  return (
+    <Card><CardContent className="pt-6"><div className="flex items-center gap-3"><Icon className={iconClassName} /><div><p className="text-2xl font-bold">{value}</p><p className="text-sm text-muted-foreground">{label}</p></div></div></CardContent></Card>
+  )
+}

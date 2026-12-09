@@ -25,6 +25,14 @@ export const quotationStatusConfig: Record<string, StatusMeta> = {
   expired: { label: "Expired", variant: "destructive" },
 }
 
+export const projectStatusConfig: Record<string, StatusMeta> = {
+  draft: { label: "Draft", variant: "outline" },
+  active: { label: "Active", variant: "default" },
+  on_hold: { label: "On Hold", variant: "outline" },
+  completed: { label: "Completed", variant: "secondary" },
+  cancelled: { label: "Cancelled", variant: "destructive" },
+}
+
 export const milestoneStatusConfig: Record<string, StatusMeta> = {
   pending: { label: "Pending", variant: "outline" },
   in_progress: { label: "In Progress", variant: "default" },

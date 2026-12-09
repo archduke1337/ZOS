@@ -1,6 +1,7 @@
 "use client"
 
 import { FinanceReadOnlyNotice } from "@/components/finance/finance-readonly-notice"
+import { EmptyState } from "@/components/ui/empty-state"
 import { actionErrorMessage } from "@/lib/ui/action-error"
 import { formatDate } from "@/lib/dates"
 import { relationId } from "@/lib/appwrite/activity-project"
@@ -239,7 +240,7 @@ export function BudgetsPage() {
       </Card>
 
       {!selectedProject ? (
-        <Card><CardContent className="py-12 text-center text-muted-foreground">Select a project to manage its budgets.</CardContent></Card>
+        <EmptyState message="Select a project to manage its budgets." />
       ) : isLoading ? (
         <TableSkeleton />
       ) : (

@@ -1,5 +1,8 @@
 "use client"
 
+import { StatCard } from "@/components/ui/stat-card"
+import { EmptyState } from "@/components/ui/empty-state"
+
 import { actionErrorMessage } from "@/lib/ui/action-error"
 import { formatDate } from "@/lib/dates"
 import { PageHeading } from "@/components/ui/page-heading"
@@ -181,20 +184,20 @@ export function MilestonesPage() {
       {/* Stats */}
       {selectedProject && (
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-          <Card><CardContent className="pt-6"><div className="flex items-center gap-3"><Flag className="h-5 w-5 text-muted-foreground" /><div><p className="text-2xl font-bold">{stats.total}</p><p className="text-sm text-muted-foreground">Total</p></div></div></CardContent></Card>
-          <Card><CardContent className="pt-6"><div className="flex items-center gap-3"><Clock className="h-5 w-5 text-neutral-500" /><div><p className="text-2xl font-bold">{stats.inProgress}</p><p className="text-sm text-muted-foreground">In Progress</p></div></div></CardContent></Card>
-          <Card><CardContent className="pt-6"><div className="flex items-center gap-3"><CheckCircle2 className="h-5 w-5 text-neutral-500" /><div><p className="text-2xl font-bold">{stats.completed}</p><p className="text-sm text-muted-foreground">Completed</p></div></div></CardContent></Card>
-          <Card><CardContent className="pt-6"><div className="flex items-center gap-3"><AlertCircle className="h-5 w-5 text-neutral-500" /><div><p className="text-2xl font-bold">{stats.overdue}</p><p className="text-sm text-muted-foreground">Overdue</p></div></div></CardContent></Card>
+          <StatCard icon={Flag} label="Total" value={stats.total} />
+          <StatCard icon={Clock} label="In Progress" value={stats.inProgress} iconClassName="h-5 w-5 text-neutral-500" />
+          <StatCard icon={CheckCircle2} label="Completed" value={stats.completed} iconClassName="h-5 w-5 text-neutral-500" />
+          <StatCard icon={AlertCircle} label="Overdue" value={stats.overdue} iconClassName="h-5 w-5 text-neutral-500" />
         </div>
       )}
 
       {/* Table */}
       {!selectedProject ? (
-        <Card><CardContent className="py-12 text-center text-muted-foreground">Select a project to view its milestones.</CardContent></Card>
+        <EmptyState message="Select a project to view its milestones." />
       ) : isLoading ? (
         <TableSkeleton />
       ) : milestones.length === 0 ? (
-        <Card><CardContent className="py-12 text-center text-muted-foreground">This project has no milestones.</CardContent></Card>
+        <EmptyState message="This project has no milestones." />
       ) : (
         <Card>
           <Table>

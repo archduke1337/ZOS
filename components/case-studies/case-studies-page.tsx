@@ -1,5 +1,8 @@
 "use client"
 
+import { StatCard } from "@/components/ui/stat-card"
+import { EmptyState } from "@/components/ui/empty-state"
+
 import { actionErrorMessage } from "@/lib/ui/action-error"
 import { formatDate } from "@/lib/dates"
 import { PageHeading } from "@/components/ui/page-heading"
@@ -181,9 +184,9 @@ export function CaseStudiesPage() {
 
       {/* Stats */}
       <div className="grid grid-cols-3 gap-4">
-        <Card><CardContent className="pt-6"><div className="flex items-center gap-3"><BookOpen className="h-5 w-5 text-neutral-500" /><div><p className="text-2xl font-bold">{stats.total}</p><p className="text-sm text-muted-foreground">Total</p></div></div></CardContent></Card>
-        <Card><CardContent className="pt-6"><div className="flex items-center gap-3"><Globe className="h-5 w-5 text-neutral-500" /><div><p className="text-2xl font-bold">{stats.published}</p><p className="text-sm text-muted-foreground">Published</p></div></div></CardContent></Card>
-        <Card><CardContent className="pt-6"><div className="flex items-center gap-3"><Pencil className="h-5 w-5 text-muted-foreground" /><div><p className="text-2xl font-bold">{stats.draft}</p><p className="text-sm text-muted-foreground">Drafts</p></div></div></CardContent></Card>
+        <StatCard icon={BookOpen} label="Total" value={stats.total} iconClassName="h-5 w-5 text-neutral-500" />
+        <StatCard icon={Globe} label="Published" value={stats.published} iconClassName="h-5 w-5 text-neutral-500" />
+        <StatCard icon={Pencil} label="Drafts" value={stats.draft} />
       </div>
 
       {/* Filter */}
@@ -199,7 +202,7 @@ export function CaseStudiesPage() {
       {isLoading ? (
         <TableSkeleton />
       ) : filtered.length === 0 ? (
-        <Card><CardContent className="py-12 text-center text-muted-foreground">{filterStatus !== "all" ? "No case studies with this status." : "No case studies yet."}</CardContent></Card>
+        <EmptyState message={filterStatus !== "all" ? "No case studies with this status." : "No case studies yet."} />
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {filtered.map(cs => {

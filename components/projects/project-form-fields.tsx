@@ -3,6 +3,7 @@
 import { Label } from "@/components/ui/label"
 import { Input } from "@/components/ui/input"
 import { NONE_SELECT_VALUE, NoneSelectItem, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { PrioritySelect } from "@/components/ui/priority-select"
 import type { Client } from "@/lib/appwrite/types"
 
 export type ProjectFormData = {
@@ -94,17 +95,7 @@ export function ProjectFormFields({ idPrefix, values, onChange, clients }: {
       <div className="grid grid-cols-2 gap-4">
         <div className="grid gap-2">
           <Label htmlFor={id("priority")}>Priority</Label>
-          <Select value={values.priority} onValueChange={(v) => onChange({ priority: v })}>
-            <SelectTrigger id={id("priority")}>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="low">Low</SelectItem>
-              <SelectItem value="medium">Medium</SelectItem>
-              <SelectItem value="high">High</SelectItem>
-              <SelectItem value="urgent">Urgent</SelectItem>
-            </SelectContent>
-          </Select>
+          <PrioritySelect id={id("priority")} value={values.priority} onValueChange={(v) => onChange({ priority: v })} />
         </div>
         <div className="grid gap-2">
           <Label htmlFor={id("startDate")}>Start Date</Label>

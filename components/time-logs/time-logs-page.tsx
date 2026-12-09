@@ -1,5 +1,8 @@
 "use client"
 
+import { StatCard } from "@/components/ui/stat-card"
+import { EmptyState } from "@/components/ui/empty-state"
+
 import { actionErrorMessage } from "@/lib/ui/action-error"
 import { PageHeading } from "@/components/ui/page-heading"
 
@@ -175,19 +178,19 @@ export function TimeLogsPage() {
       {/* Stats */}
       {selectedTask && (
         <div className="grid grid-cols-3 gap-4">
-          <Card><CardContent className="pt-6"><div className="flex items-center gap-3"><Clock className="h-5 w-5 text-neutral-500" /><div><p className="text-2xl font-bold">{formatHours(stats.total)}</p><p className="text-sm text-muted-foreground">Total Logged</p></div></div></CardContent></Card>
-          <Card><CardContent className="pt-6"><div className="flex items-center gap-3"><Timer className="h-5 w-5 text-neutral-500" /><div><p className="text-2xl font-bold">{formatHours(stats.today)}</p><p className="text-sm text-muted-foreground">Today</p></div></div></CardContent></Card>
-          <Card><CardContent className="pt-6"><div className="flex items-center gap-3"><TrendingUp className="h-5 w-5 text-muted-foreground" /><div><p className="text-2xl font-bold">{stats.entries}</p><p className="text-sm text-muted-foreground">Entries</p></div></div></CardContent></Card>
+          <StatCard icon={Clock} label="Total Logged" value={formatHours(stats.total)} iconClassName="h-5 w-5 text-neutral-500" />
+          <StatCard icon={Timer} label="Today" value={formatHours(stats.today)} iconClassName="h-5 w-5 text-neutral-500" />
+          <StatCard icon={TrendingUp} label="Entries" value={stats.entries} />
         </div>
       )}
 
       {/* Table */}
       {!selectedTask ? (
-        <Card><CardContent className="py-12 text-center text-muted-foreground">Select a task above to view its time logs.</CardContent></Card>
+        <EmptyState message="Select a task above to view its time logs." />
       ) : isLoading ? (
         <TableSkeleton />
       ) : timeLogs.length === 0 ? (
-        <Card><CardContent className="py-12 text-center text-muted-foreground">No time logged for this task yet.</CardContent></Card>
+        <EmptyState message="No time logged for this task yet." />
       ) : (
         <Card>
           <Table>

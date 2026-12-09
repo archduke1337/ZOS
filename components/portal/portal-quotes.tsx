@@ -1,5 +1,7 @@
 "use client"
 
+import { EmptyState } from "@/components/ui/empty-state"
+
 import { formatDate } from "@/lib/dates"
 import { PageHeading } from "@/components/ui/page-heading"
 
@@ -9,7 +11,7 @@ import { respondToQuotation } from "@/lib/appwrite/data-actions"
 import { Button } from "@/components/ui/button"
 import { useToast } from "@/hooks/use-toast"
 import { PortalLayout } from "./portal-layout"
-import { Card, CardContent } from "@/components/ui/card"
+import { Card } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
@@ -72,11 +74,7 @@ export function PortalQuotes() {
         {isLoading ? (
           <Skeleton className="h-64" />
         ) : filtered.length === 0 ? (
-          <Card>
-            <CardContent className="py-10 text-center text-muted-foreground">
-              {search ? "No quotes match your search." : "No quotes yet."}
-            </CardContent>
-          </Card>
+          <EmptyState contentClassName="py-10 text-center text-muted-foreground" message={search ? "No quotes match your search." : "No quotes yet."} />
         ) : (
           <Card>
             <Table>

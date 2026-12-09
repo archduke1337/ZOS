@@ -5,7 +5,7 @@ import { formatDate } from "@/lib/dates"
 import { PageHeading } from "@/components/ui/page-heading"
 
 import { useState, useTransition, useMemo } from "react"
-import { Card, CardContent } from "@/components/ui/card"
+import { Card } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -20,6 +20,8 @@ import { Link2 } from "lucide-react"
 import { TableSkeleton } from "@/components/dashboard/loading-skeleton"
 import { deleteDocument, uploadDocument } from "@/lib/appwrite/data-actions"
 import { useDocuments } from "@/hooks/use-data"
+import { StatCard } from "@/components/ui/stat-card"
+import { EmptyState } from "@/components/ui/empty-state"
 import { getDocumentDownloadUrl } from "@/lib/appwrite/storage-actions"
 import { documentUploadError } from "@/lib/documents/upload"
 import type { Document as AMSDocument } from "@/lib/appwrite/types"
@@ -159,8 +161,8 @@ export function DocumentsPage() {
 
       {/* Stats */}
       <div className="grid grid-cols-2 gap-4">
-        <Card><CardContent className="pt-6"><div className="flex items-center gap-3"><FileText className="h-5 w-5 text-neutral-500" /><div><p className="text-2xl font-bold">{stats.total}</p><p className="text-sm text-muted-foreground">Documents</p></div></div></CardContent></Card>
-        <Card><CardContent className="pt-6"><div className="flex items-center gap-3"><HardDrive className="h-5 w-5 text-muted-foreground" /><div><p className="text-2xl font-bold">{formatFileSize(stats.totalSize)}</p><p className="text-sm text-muted-foreground">Total Size</p></div></div></CardContent></Card>
+        <StatCard icon={FileText} label="Documents" value={stats.total} iconClassName="h-5 w-5 text-neutral-500" />
+        <StatCard icon={HardDrive} label="Total Size" value={formatFileSize(stats.totalSize)} />
       </div>
 
       {/* Search */}
@@ -174,7 +176,7 @@ export function DocumentsPage() {
       ) : loadError && documents.length === 0 ? (
         <p role="alert">Documents could not be loaded. <Button variant="outline" onClick={() => mutate()}>Retry</Button></p>
       ) : filteredDocs.length === 0 ? (
-        <Card><CardContent className="py-12 text-center text-muted-foreground">{searchQuery ? "No matching documents." : "No documents have been uploaded."}</CardContent></Card>
+        <EmptyState message={searchQuery ? "No matching documents." : "No documents have been uploaded."} />
       ) : (
         <Card>
           <Table aria-label="Workspace documents">

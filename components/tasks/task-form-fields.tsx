@@ -2,7 +2,8 @@
 
 import { Label } from "@/components/ui/label"
 import { Input } from "@/components/ui/input"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { NONE_SELECT_VALUE, NoneSelectItem, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { PrioritySelect } from "@/components/ui/priority-select"
 import type { Project } from "@/lib/appwrite/types"
 
 export type TaskFormData = {
@@ -75,14 +76,14 @@ export function TaskFormFields({ idPrefix, values, onChange, projects, staff }: 
       <div className="space-y-2">
         <Label htmlFor={id("assignee")}>Assign To</Label>
         <Select
-          value={values.assigneeId || "unassigned"}
-          onValueChange={(v) => onChange({ assigneeId: v === "unassigned" ? "" : v })}
+          value={values.assigneeId || NONE_SELECT_VALUE}
+          onValueChange={(v) => onChange({ assigneeId: v === NONE_SELECT_VALUE ? "" : v })}
         >
           <SelectTrigger id={id("assignee")}>
             <SelectValue placeholder="Select team member" />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="unassigned">Unassigned</SelectItem>
+            <NoneSelectItem>Unassigned</NoneSelectItem>
             {staff.map((m) => (
               <SelectItem key={m.userId} value={m.userId}>
                 {m.name} ({m.role})
@@ -95,17 +96,7 @@ export function TaskFormFields({ idPrefix, values, onChange, projects, staff }: 
       <div className="grid grid-cols-2 gap-4">
         <div className="space-y-2">
           <Label htmlFor={id("priority")}>Priority</Label>
-          <Select value={values.priority} onValueChange={(v) => onChange({ priority: v })}>
-            <SelectTrigger id={id("priority")}>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="low">Low</SelectItem>
-              <SelectItem value="medium">Medium</SelectItem>
-              <SelectItem value="high">High</SelectItem>
-              <SelectItem value="urgent">Urgent</SelectItem>
-            </SelectContent>
-          </Select>
+          <PrioritySelect id={id("priority")} value={values.priority} onValueChange={(v) => onChange({ priority: v })} />
         </div>
 
         <div className="space-y-2">

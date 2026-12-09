@@ -1,12 +1,14 @@
 "use client"
 
+import { EmptyState } from "@/components/ui/empty-state"
+
 import { formatDate } from "@/lib/dates"
 import { PageHeading } from "@/components/ui/page-heading"
 
 import { usePortalInvoices, usePaymentProviders, usePortalClient } from "@/hooks/use-data"
 import { PaymentOptions } from "@/components/payments/payment-options"
 import { PortalLayout } from "./portal-layout"
-import { Card, CardContent } from "@/components/ui/card"
+import { Card } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
@@ -65,11 +67,7 @@ export function PortalInvoices() {
         {isLoading ? (
           <Skeleton className="h-64" />
         ) : filtered.length === 0 ? (
-          <Card>
-            <CardContent className="py-10 text-center text-muted-foreground">
-              {search ? "No invoices match your search." : "No invoices yet."}
-            </CardContent>
-          </Card>
+          <EmptyState contentClassName="py-10 text-center text-muted-foreground" message={search ? "No invoices match your search." : "No invoices yet."} />
         ) : (
           <Card>
             <Table>

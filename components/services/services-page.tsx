@@ -16,6 +16,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { TableSkeleton } from "@/components/dashboard/loading-skeleton"
 import { useDeliverables, useServices } from "@/hooks/use-data"
+import { StatCard } from "@/components/ui/stat-card"
 import { createService, updateService, deleteService, createDeliverable, deleteDeliverable } from "@/lib/appwrite/data-actions"
 import type { Service } from "@/lib/appwrite/types"
 import { useToast } from "@/hooks/use-toast"
@@ -197,9 +198,9 @@ export function ServicesPage() {
 
       {/* Stats */}
       <div className="grid grid-cols-3 gap-4">
-        <Card><CardContent className="pt-6"><div className="flex items-center gap-3"><Briefcase className="h-5 w-5 text-neutral-500" /><div><p className="text-2xl font-bold">{stats.total}</p><p className="text-sm text-muted-foreground">Total Services</p></div></div></CardContent></Card>
-        <Card><CardContent className="pt-6"><div className="flex items-center gap-3"><Package className="h-5 w-5 text-neutral-500" /><div><p className="text-2xl font-bold">{stats.active}</p><p className="text-sm text-muted-foreground">Active</p></div></div></CardContent></Card>
-        <Card><CardContent className="pt-6"><div className="flex items-center gap-3"><DollarSign className="h-5 w-5 text-muted-foreground" /><div><p className="text-2xl font-bold">{formatCurrency(stats.avgPrice)}</p><p className="text-sm text-muted-foreground">Avg Price</p></div></div></CardContent></Card>
+        <StatCard icon={Briefcase} label="Total Services" value={stats.total} iconClassName="h-5 w-5 text-neutral-500" />
+        <StatCard icon={Package} label="Active" value={stats.active} iconClassName="h-5 w-5 text-neutral-500" />
+        <StatCard icon={DollarSign} label="Avg Price" value={formatCurrency(stats.avgPrice)} />
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
