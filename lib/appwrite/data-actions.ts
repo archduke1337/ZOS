@@ -170,6 +170,11 @@ async function listCollection<T>(
   return plainAppwriteData(res.rows as unknown as T[])
 }
 
+/** All rows matching equality constraints (typically one parent FK), in caller order. */
+async function listByRelation<T>(databases: StaffDatabases, tableId: string, constraints: string[], orders: string[]): Promise<T[]> {
+  return listAllDocuments<T>(databases, tableId, [...constraints, ...orders])
+}
+
 /**
  * Normalize failures for an action that has no other error handling, so every
  * mutation honours the `AppError` contract instead of surfacing a masked
@@ -197,6 +202,37 @@ async function withTransaction<T>(databases: StaffDatabases, operation: (id: str
     }
     throw toActionError(error)
   }
+}
+
+/** Assert a relation points at the expected parent (staff-side checks; portal uses not_found instead). */
+function assertBelongsTo(relationValue: unknown, expectedId: string, message: string) {
+  if (relationId(relationValue) !== expectedId) throw new AppError("invalid", message)
+}
+
+/** Rename an update's friendly FK field (`clientId`) to its relationship attribute (`client`). */
+function relationPayload(update: Record<string, unknown>, from: string, to: string): Record<string, unknown> {
+  const rest = { ...update }
+  const value = rest[from]
+  delete rest[from]
+  return value === undefined ? rest : { ...rest, [to]: value || null }
+}
+
+/** The simple delete shape: fetch for the log label, delete, log, revalidate. */
+async function deleteWithLog(
+  databases: StaffDatabases,
+  tableId: string,
+  id: string,
+  labelOf: (row: Record<string, unknown>) => string,
+  targetType: ActivityTargetType,
+  message: string,
+  paths: string[],
+  projectIdOf: (row: Record<string, unknown>) => string | null = () => null,
+) {
+  const databaseId = await workspaceDatabaseId()
+  const row = await databases.getRow({ databaseId, tableId, rowId: id }) as unknown as Record<string, unknown>
+  await databases.deleteRow({ databaseId, tableId, rowId: id })
+  await logActivity("deleted", labelOf(row), targetType, message, id, projectIdOf(row))
+  for (const path of paths) revalidatePath(path)
 }
 
 /** Fetch a row that another record is about to reference, or fail as invalid input. */
@@ -650,11 +686,7 @@ export async function deleteClient(id: string) {
     await requireAdmin()
     assertInput(idSchema, id)
     const { databases } = await createStaffClient()
-    const client = await databases.getRow({ databaseId: await workspaceDatabaseId(), tableId: C.clients, rowId: id })
-    await databases.deleteRow({ databaseId: await workspaceDatabaseId(), tableId: C.clients, rowId: id })
-    await logActivity("deleted", client.name, "client", "Client removed", id)
-    revalidatePath("/clients")
-    revalidatePath("/dashboard")
+    await deleteWithLog(databases, C.clients, id, row => String(row.name), "client", "Client removed", ["/clients", "/dashboard"])
   })
 }
 
@@ -763,9 +795,8 @@ export async function updateProject(id: string, data: Record<string, unknown>) {
     const update = assertUpdate(projectSchema.extend({ actualEndDate: optionalDateTimeSchema }), data)
     const { databases } = await createStaffClient()
     // The `client` attribute is a relationship; callers pass the friendlier `clientId`.
-    const { clientId, ...rest } = update
-    if (typeof clientId === "string" && clientId) await requireExistingRow(databases, C.clients, clientId, "Client")
-    const payload = clientId === undefined ? rest : { ...rest, client: clientId || null }
+    if (typeof update.clientId === "string" && update.clientId) await requireExistingRow(databases, C.clients, update.clientId, "Client")
+    const payload = relationPayload(update, "clientId", "client")
     const doc = await databases.updateRow({ databaseId: await workspaceDatabaseId(), tableId: C.projects, rowId: id, data: payload })
     await logActivity("updated", doc.name, "project", update.status ? `Status → ${update.status}` : "Project updated", id)
     revalidatePath("/projects")
@@ -779,11 +810,7 @@ export async function deleteProject(id: string) {
     await requireAdmin()
     assertInput(idSchema, id)
     const { databases } = await createStaffClient()
-    const project = await databases.getRow({ databaseId: await workspaceDatabaseId(), tableId: C.projects, rowId: id })
-    await databases.deleteRow({ databaseId: await workspaceDatabaseId(), tableId: C.projects, rowId: id })
-    await logActivity("deleted", project.name, "project", "Project removed", id, id)
-    revalidatePath("/projects")
-    revalidatePath("/dashboard")
+    await deleteWithLog(databases, C.projects, id, row => String(row.name), "project", "Project removed", ["/projects", "/dashboard"], () => id)
   })
 }
 
@@ -795,11 +822,7 @@ export async function getMilestones(projectId: string): Promise<Milestone[]> {
   try {
     assertInput(idSchema, projectId)
     const { databases } = await createStaffClient()
-    return await listAllDocuments<Milestone>(databases, C.milestones, [
-      Query.equal("project", projectId),
-      Query.orderAsc("sortOrder"),
-      Query.orderAsc("$id"),
-    ])
+    return await listByRelation<Milestone>(databases, C.milestones, [Query.equal("project", projectId)], [Query.orderAsc("sortOrder"), Query.orderAsc("$id")])
   } catch (error) {
     throw toActionError(error)
   }
@@ -839,9 +862,8 @@ export async function updateMilestone(id: string, data: Record<string, unknown>)
     assertInput(idSchema, id)
     const update = assertUpdate(milestoneSchema.extend({ status: milestoneStatusSchema }), data)
     const { databases } = await createStaffClient()
-    const { projectId, ...fields } = update
-    if (typeof projectId === "string" && projectId) await requireExistingRow(databases, C.projects, projectId, "Project")
-    const payload = projectId === undefined ? fields : { ...fields, project: projectId || null }
+    if (typeof update.projectId === "string" && update.projectId) await requireExistingRow(databases, C.projects, update.projectId, "Project")
+    const payload = relationPayload(update, "projectId", "project")
     const doc = await databases.updateRow({ databaseId: await workspaceDatabaseId(), tableId: C.milestones, rowId: id, data: payload })
     await logActivity("updated", doc.name, "milestone", update.status ? `Status → ${update.status}` : "Milestone updated", id)
     revalidatePath("/projects")
@@ -885,11 +907,7 @@ export async function getTasksByProject(projectId: string): Promise<Task[]> {
   try {
     assertInput(idSchema, projectId)
     const { databases } = await createStaffClient()
-    return await listAllDocuments<Task>(databases, C.tasks, [
-      Query.equal("projectId", projectId),
-      Query.orderAsc("sortOrder"),
-      Query.orderAsc("$id"),
-    ])
+    return await listByRelation<Task>(databases, C.tasks, [Query.equal("projectId", projectId)], [Query.orderAsc("sortOrder"), Query.orderAsc("$id")])
   } catch (error) {
     throw toActionError(error)
   }
@@ -915,7 +933,7 @@ export async function createTask(data: {
   await requireExistingRow(databases, C.projects, parsed.projectId, "Project")
   if (parsed.milestoneId) {
     const milestone = await requireExistingRow(databases, C.milestones, parsed.milestoneId, "Milestone")
-    if (relationId(milestone.project) !== parsed.projectId) throw new AppError("invalid", "Milestone does not belong to this project.")
+    assertBelongsTo(milestone.project, parsed.projectId, "Milestone does not belong to this project.")
   }
 
   const doc = await databases.createRow({ databaseId: await workspaceDatabaseId(), tableId: C.tasks, rowId: ID.unique(), data: {
@@ -1001,10 +1019,7 @@ export async function getTaskDependencies(taskId: string): Promise<TaskDependenc
   try {
     assertInput(idSchema, taskId)
     const { databases } = await createStaffClient()
-    return await listAllDocuments<TaskDependency>(databases, C.taskDependencies, [
-      Query.equal("taskId", taskId),
-      Query.orderAsc("$id"),
-    ])
+    return await listByRelation<TaskDependency>(databases, C.taskDependencies, [Query.equal("taskId", taskId)], [Query.orderAsc("$id")])
   } catch (error) {
     throw toActionError(error)
   }
@@ -1027,7 +1042,7 @@ export async function addTaskDependency(data: {
         Query.equal("taskId", parsed.taskId), Query.equal("dependsOnTaskId", parsed.dependsOnTaskId), Query.orderAsc("$id"),
       ]),
     ])
-    if (task.projectId !== dependsOnTask.projectId) throw new AppError("invalid", "Dependencies must belong to the same project.")
+    assertBelongsTo(task.projectId, String(dependsOnTask.projectId ?? ""), "Dependencies must belong to the same project.")
     if (duplicates.some(dependency => dependency.type === parsed.type)) throw new AppError("conflict", "This dependency already exists.")
     const doc = await databases.createRow({ databaseId, tableId: C.taskDependencies, rowId: ID.unique(), data: {
       taskId: parsed.taskId,
@@ -1057,11 +1072,7 @@ export async function getTaskComments(taskId: string): Promise<TaskComment[]> {
   try {
     assertInput(idSchema, taskId)
     const { databases } = await createStaffClient()
-    return await listAllDocuments<TaskComment>(databases, C.taskComments, [
-      Query.equal("taskId", taskId),
-      Query.orderAsc("$createdAt"),
-      Query.orderAsc("$id"),
-    ])
+    return await listByRelation<TaskComment>(databases, C.taskComments, [Query.equal("taskId", taskId)], [Query.orderAsc("$createdAt"), Query.orderAsc("$id")])
   } catch (error) {
     throw toActionError(error)
   }
@@ -1164,11 +1175,7 @@ export async function deleteTimeLog(id: string) {
     await requireStaff()
     assertInput(idSchema, id)
     const { databases } = await createStaffClient()
-    const log = await databases.getRow({ databaseId: await workspaceDatabaseId(), tableId: C.timeLogs, rowId: id })
-    await databases.deleteRow({ databaseId: await workspaceDatabaseId(), tableId: C.timeLogs, rowId: id })
-    await logActivity("deleted", `${log.hours}h`, "time_log", "Time log removed", id, null)
-    revalidatePath("/tasks")
-    revalidatePath("/reports")
+    await deleteWithLog(databases, C.timeLogs, id, row => `${row.hours}h`, "time_log", "Time log removed", ["/tasks", "/reports"])
   })
 }
 
@@ -1180,10 +1187,7 @@ export async function getBudgets(projectId: string): Promise<Budget[]> {
   try {
     assertInput(idSchema, projectId)
     const { databases } = await createStaffClient()
-    return await listAllDocuments<Budget>(databases, C.budgets, [
-      Query.equal("project", projectId),
-      Query.orderAsc("$id"),
-    ])
+    return await listByRelation<Budget>(databases, C.budgets, [Query.equal("project", projectId)], [Query.orderAsc("$id")])
   } catch (error) {
     throw toActionError(error)
   }
@@ -1219,10 +1223,10 @@ export async function updateBudget(id: string, data: Record<string, unknown>) {
     const update = assertUpdate(budgetSchema, data)
     const { databases } = await createStaffClient()
     const databaseId = await workspaceDatabaseId()
-    const { projectId, ...fields } = update
+    const { projectId } = update
     if (projectId === null) throw new AppError("invalid", "Project is required.")
     if (update.totalAmount === null) throw new AppError("invalid", "Total amount is required.")
-    const payload = projectId === undefined ? fields : { ...fields, project: projectId || null }
+    const payload = relationPayload(update, "projectId", "project")
     const doc = await withTransaction(databases, async transactionId => {
       if (typeof projectId === "string" && projectId) await requireExistingRow(databases, C.projects, projectId, "Project", transactionId)
       if (typeof update.totalAmount === "number") {
@@ -1266,11 +1270,7 @@ export async function getInstallments(budgetId: string): Promise<BudgetInstallme
   try {
     assertInput(idSchema, budgetId)
     const { databases } = await createStaffClient()
-    return await listAllDocuments<BudgetInstallment>(databases, C.budgetInstallments, [
-      Query.equal("budget", budgetId),
-      Query.orderAsc("dueDate"),
-      Query.orderAsc("$id"),
-    ])
+    return await listByRelation<BudgetInstallment>(databases, C.budgetInstallments, [Query.equal("budget", budgetId)], [Query.orderAsc("dueDate"), Query.orderAsc("$id")])
   } catch (error) {
     throw toActionError(error)
   }
@@ -1313,7 +1313,7 @@ export async function updateInstallment(id: string, data: Record<string, unknown
     const update = assertUpdate(installmentUpdateSchema, data)
     const { databases } = await createStaffClient()
     const databaseId = await workspaceDatabaseId()
-    const { budgetId, ...fields } = update
+    const { budgetId } = update
     if (budgetId === null) throw new AppError("invalid", "Budget is required.")
     if (update.amount === null) throw new AppError("invalid", "Amount is required.")
     const doc = await withTransaction(databases, async transactionId => {
@@ -1325,7 +1325,7 @@ export async function updateInstallment(id: string, data: Record<string, unknown
         }
       }
       const targetBudgetId = typeof budgetId === "string" && budgetId ? budgetId : relationId(current.budget) ?? ""
-      const payload: Record<string, unknown> = budgetId === undefined ? { ...fields } : { ...fields, budget: budgetId || null }
+      const payload: Record<string, unknown> = relationPayload(update, "budgetId", "budget")
       const effectiveStatus = typeof update.status === "string" ? update.status : current.status
       if (effectiveStatus === "paid" && !payload.paidDate && !current.paidDate) payload.paidDate = new Date().toISOString()
       if (typeof update.status === "string" && update.status !== "paid") payload.paidDate = null
@@ -1375,11 +1375,7 @@ export async function getExpensesByProject(projectId: string): Promise<Expense[]
   try {
     assertInput(idSchema, projectId)
     const { databases } = await createStaffClient()
-    return await listAllDocuments<Expense>(databases, C.expenses, [
-      Query.equal("projectId", projectId),
-      Query.orderDesc("$createdAt"),
-      Query.orderDesc("$id"),
-    ])
+    return await listByRelation<Expense>(databases, C.expenses, [Query.equal("projectId", projectId)], [Query.orderDesc("$createdAt"), Query.orderDesc("$id")])
   } catch (error) {
     throw toActionError(error)
   }
@@ -1401,7 +1397,7 @@ export async function createExpense(data: {
   await requireExistingRow(databases, C.projects, parsed.projectId, "Project")
   if (parsed.taskId) {
     const task = await requireExistingRow(databases, C.tasks, parsed.taskId, "Task") as unknown as Task
-    if (task.projectId !== parsed.projectId) throw new AppError("invalid", "Task does not belong to this project.")
+    assertBelongsTo(task.projectId, parsed.projectId, "Task does not belong to this project.")
   }
 
   const doc = await databases.createRow({ databaseId: await workspaceDatabaseId(), tableId: C.expenses, rowId: ID.unique(), data: {
@@ -1429,11 +1425,7 @@ export async function deleteExpense(id: string) {
     await requireAdmin()
     assertInput(idSchema, id)
     const { databases } = await createStaffClient()
-    const expense = await databases.getRow({ databaseId: await workspaceDatabaseId(), tableId: C.expenses, rowId: id })
-    await databases.deleteRow({ databaseId: await workspaceDatabaseId(), tableId: C.expenses, rowId: id })
-    await logActivity("deleted", rupeeLabel(Number(expense.amount)), "expense", "Expense removed", id, expense.projectId)
-    revalidatePath("/expenses")
-    revalidatePath("/projects")
+    await deleteWithLog(databases, C.expenses, id, row => rupeeLabel(Number(row.amount)), "expense", "Expense removed", ["/expenses", "/projects"], row => typeof row.projectId === "string" ? row.projectId : null)
   })
 }
 
@@ -1545,14 +1537,14 @@ async function updateQuotationImpl(id: string, data: Record<string, unknown>) {
   const { databases } = await createStaffClient()
   const databaseId = await workspaceDatabaseId()
   const doc = await withTransaction(databases, async transactionId => {
-    const { clientId, ...fields } = update
+    const { clientId } = update
     const current = await databases.getRow({ databaseId, tableId: C.quotations, rowId: id, transactionId })
     const touchesAmounts = clientId !== undefined || update.projectId !== undefined || update.quotationNumber !== undefined
       || update.taxRate !== undefined || update.discount !== undefined || update.validUntil !== undefined
     if (touchesAmounts) assertQuotationEditable(String(current.status))
     if (typeof clientId === "string" && clientId) await requireExistingRow(databases, C.clients, clientId, "Client", transactionId)
     if (typeof update.projectId === "string" && update.projectId) await requireExistingRow(databases, C.projects, update.projectId, "Project", transactionId)
-    let payload = clientId === undefined ? fields : { ...fields, client: clientId || null }
+    let payload = relationPayload(update, "clientId", "client")
     if (update.taxRate === null) payload = { ...payload, taxRate: 0 }
     if (update.discount === null) payload = { ...payload, discount: 0 }
     const updated = await databases.updateRow({ databaseId, tableId: C.quotations, rowId: id, data: payload, permissions: undefined, transactionId })
@@ -1571,9 +1563,7 @@ export async function deleteQuotation(id: string) {
     const { databases } = await createStaffClient()
     const q = await databases.getRow({ databaseId: await workspaceDatabaseId(), tableId: C.quotations, rowId: id })
     assertQuotationEditable(String(q.status))
-    await databases.deleteRow({ databaseId: await workspaceDatabaseId(), tableId: C.quotations, rowId: id })
-    await logActivity("deleted", q.quotationNumber, "quotation", "Quotation removed", id, q.projectId)
-    revalidatePath("/quotes")
+    await deleteWithLog(databases, C.quotations, id, row => String(row.quotationNumber), "quotation", "Quotation removed", ["/quotes"], row => typeof row.projectId === "string" ? row.projectId : null)
   })
 }
 
@@ -1583,11 +1573,7 @@ export async function getQuotationItems(quotationId: string): Promise<QuotationI
   try {
     assertInput(idSchema, quotationId)
     const { databases } = await createStaffClient()
-    return await listAllDocuments<QuotationItem>(databases, C.quotationItems, [
-      Query.equal("quotation", quotationId),
-      Query.orderAsc("sortOrder"),
-      Query.orderAsc("$id"),
-    ])
+    return await listByRelation<QuotationItem>(databases, C.quotationItems, [Query.equal("quotation", quotationId)], [Query.orderAsc("sortOrder"), Query.orderAsc("$id")])
   } catch (error) {
     throw toActionError(error)
   }
@@ -1727,7 +1713,7 @@ async function createInvoiceImpl(data: {
   if (parsed.installmentId) await requireExistingRow(databases, C.budgetInstallments, parsed.installmentId, "Installment")
   if (parsed.quotationId) {
     const quotation = await requireExistingRow(databases, C.quotations, parsed.quotationId, "Quotation")
-    if (relationId(quotation.client) !== parsed.clientId) throw new AppError("invalid", "Quotation does not belong to this client.")
+    assertBelongsTo(quotation.client, parsed.clientId, "Quotation does not belong to this client.")
   }
   const totals = calculateDocumentTotals(parsed.items, parsed.taxRate, parsed.discount)
   const invoiceNumber = await uniqueDocumentNumber(databases, C.invoices, "invoiceNumber", parsed.invoiceNumber)
@@ -1819,10 +1805,7 @@ export async function deleteInvoice(id: string) {
     await requireFinanceWrite()
     assertInput(idSchema, id)
     const { databases } = await createStaffClient()
-    const inv = await databases.getRow({ databaseId: await workspaceDatabaseId(), tableId: C.invoices, rowId: id })
-    await databases.deleteRow({ databaseId: await workspaceDatabaseId(), tableId: C.invoices, rowId: id })
-    await logActivity("deleted", inv.invoiceNumber, "invoice", "Invoice removed", id, inv.projectId)
-    revalidatePath("/invoices")
+    await deleteWithLog(databases, C.invoices, id, row => String(row.invoiceNumber), "invoice", "Invoice removed", ["/invoices"], row => typeof row.projectId === "string" ? row.projectId : null)
   })
 }
 
@@ -1832,11 +1815,7 @@ export async function getInvoiceItems(invoiceId: string): Promise<InvoiceItem[]>
   try {
     assertInput(idSchema, invoiceId)
     const { databases } = await createStaffClient()
-    return await listAllDocuments<InvoiceItem>(databases, C.invoiceItems, [
-      Query.equal("invoice", invoiceId),
-      Query.orderAsc("sortOrder"),
-      Query.orderAsc("$id"),
-    ])
+    return await listByRelation<InvoiceItem>(databases, C.invoiceItems, [Query.equal("invoice", invoiceId)], [Query.orderAsc("sortOrder"), Query.orderAsc("$id")])
   } catch (error) {
     throw toActionError(error)
   }
@@ -2206,11 +2185,7 @@ export async function getDocumentLinks(entityType: string, entityId: string): Pr
     assertInput(documentLinkSchema.shape.entityType, entityType)
     assertInput(idSchema, entityId)
     const { databases } = await createStaffClient()
-    return await listAllDocuments<DocumentLink>(databases, C.documentLinks, [
-      Query.equal("entityType", entityType),
-      Query.equal("entityId", entityId),
-      Query.orderAsc("$id"),
-    ])
+    return await listByRelation<DocumentLink>(databases, C.documentLinks, [Query.equal("entityType", entityType), Query.equal("entityId", entityId)], [Query.orderAsc("$id")])
   } catch (error) {
     throw toActionError(error)
   }
@@ -2285,11 +2260,7 @@ export async function deleteService(id: string) {
     await requireAdmin()
     assertInput(idSchema, id)
     const { databases } = await createStaffClient()
-    const service = await databases.getRow({ databaseId: await workspaceDatabaseId(), tableId: C.services, rowId: id })
-    await databases.deleteRow({ databaseId: await workspaceDatabaseId(), tableId: C.services, rowId: id })
-    await logActivity("deleted", String(service.name), "service", "Service removed", id)
-    revalidatePath("/dashboard")
-    revalidatePath("/services")
+    await deleteWithLog(databases, C.services, id, row => String(row.name), "service", "Service removed", ["/dashboard", "/services"])
   })
 }
 
@@ -2299,10 +2270,7 @@ export async function getDeliverables(serviceId: string): Promise<Deliverable[]>
   try {
     assertInput(idSchema, serviceId)
     const { databases } = await createStaffClient()
-    return await listAllDocuments<Deliverable>(databases, C.deliverables, [
-      Query.equal("service", serviceId),
-      Query.orderAsc("$id"),
-    ])
+    return await listByRelation<Deliverable>(databases, C.deliverables, [Query.equal("service", serviceId)], [Query.orderAsc("$id")])
   } catch (error) {
     throw toActionError(error)
   }
@@ -2409,11 +2377,7 @@ export async function deleteCaseStudy(id: string) {
     await requireAdmin()
     assertInput(idSchema, id)
     const { databases } = await createStaffClient()
-    const cs = await databases.getRow({ databaseId: await workspaceDatabaseId(), tableId: C.caseStudies, rowId: id })
-    await databases.deleteRow({ databaseId: await workspaceDatabaseId(), tableId: C.caseStudies, rowId: id })
-    await logActivity("deleted", cs.title, "case_study", "Case study removed", id)
-    revalidatePath("/dashboard")
-    revalidatePath("/case-studies")
+    await deleteWithLog(databases, C.caseStudies, id, row => String(row.title), "case_study", "Case study removed", ["/dashboard", "/case-studies"])
   })
 }
 
@@ -2560,12 +2524,7 @@ export async function getPortalProjects(): Promise<Pick<Project, "$id" | "name" 
     const client = await getMyClient()
     if (!client) return []
     const { databases } = await createAdminClient()
-    const rows = await listAllDocuments<Pick<Project, "$id" | "name" | "status" | "priority" | "description" | "expectedEndDate">>(databases, C.projects, [
-      Query.equal("client", client.$id),
-      Query.notEqual("status", "draft"),
-      Query.select(["name", "status", "priority", "description", "expectedEndDate"]),
-      Query.orderDesc("$createdAt"), Query.orderDesc("$id"),
-    ])
+    const rows = await listForPortalClient<Pick<Project, "$id" | "name" | "status" | "priority" | "description" | "expectedEndDate">>(databases, client.$id, C.projects, ["name", "status", "priority", "description", "expectedEndDate"], [Query.orderDesc("$createdAt"), Query.orderDesc("$id")])
     return rows.map(({ $id, name, status, priority, description, expectedEndDate }) => ({ $id, name, status, priority, description, expectedEndDate }))
   } catch (error) {
     throw toActionError(error)
@@ -2578,12 +2537,7 @@ export async function getPortalInvoices(): Promise<Pick<Invoice, "$id" | "invoic
     const client = await getMyClient()
     if (!client) return []
     const { databases } = await createAdminClient()
-    const rows = await listAllDocuments<Pick<Invoice, "$id" | "invoiceNumber" | "status" | "total" | "issueDate" | "dueDate">>(databases, C.invoices, [
-      Query.equal("client", client.$id),
-      Query.notEqual("status", "draft"),
-      Query.select(["invoiceNumber", "status", "total", "issueDate", "dueDate"]),
-      Query.orderDesc("$createdAt"), Query.orderDesc("$id"),
-    ])
+    const rows = await listForPortalClient<Pick<Invoice, "$id" | "invoiceNumber" | "status" | "total" | "issueDate" | "dueDate">>(databases, client.$id, C.invoices, ["invoiceNumber", "status", "total", "issueDate", "dueDate"], [Query.orderDesc("$createdAt"), Query.orderDesc("$id")])
     return rows.map(({ $id, invoiceNumber, status, total, issueDate, dueDate }) => ({ $id, invoiceNumber, status, total, issueDate, dueDate }))
   } catch (error) {
     throw toActionError(error)
@@ -2605,6 +2559,23 @@ async function requirePortalClientWrite() {
   return client
 }
 
+/** Own-client rows only: linked client, never drafts. Fields empty = full rows. */
+async function listForPortalClient<T>(databases: StaffDatabases, clientId: string, tableId: string, fields: string[], orders: string[]): Promise<T[]> {
+  return listAllDocuments<T>(databases, tableId, [
+    Query.equal("client", clientId), Query.notEqual("status", "draft"),
+    ...(fields.length ? [Query.select(fields)] : []), ...orders,
+  ])
+}
+
+/** Fetch an invoice the signed-in client may see (or pay), else not_found — no existence leak. */
+async function requirePortalInvoice(invoiceId: string, write = false) {
+  const client = write ? await requirePortalClientWrite() : await requirePortalClient()
+  const { databases } = await createAdminClient()
+  const invoice = await databases.getRow({ databaseId: await workspaceDatabaseId(), tableId: C.invoices, rowId: invoiceId }) as unknown as Invoice
+  if (relationId(invoice.client) !== client.$id || invoice.status === "draft") throw new AppError("not_found")
+  return { invoice, databases }
+}
+
 /**
  * One round trip for the portal overview.
  *
@@ -2619,16 +2590,9 @@ export async function getPortalOverview() {
     if (!client) return { client: null, projects: [], invoices: [], quotations: [], financials: empty }
     const { databases } = await createAdminClient()
     const [projects, invoices, quotations] = await Promise.all([
-      listAllDocuments<Project>(databases, C.projects, [
-        Query.equal("client", client.$id), Query.notEqual("status", "draft"),
-        Query.orderDesc("$createdAt"), Query.orderDesc("$id"),
-      ]),
-      listAllDocuments<Invoice>(databases, C.invoices, [
-        Query.equal("client", client.$id), Query.notEqual("status", "draft"), Query.orderDesc("$id"),
-      ]),
-      listAllDocuments<Quotation>(databases, C.quotations, [
-        Query.equal("client", client.$id), Query.notEqual("status", "draft"), Query.orderDesc("$id"),
-      ]),
+      listForPortalClient<Project>(databases, client.$id, C.projects, [], [Query.orderDesc("$createdAt"), Query.orderDesc("$id")]),
+      listForPortalClient<Invoice>(databases, client.$id, C.invoices, [], [Query.orderDesc("$id")]),
+      listForPortalClient<Quotation>(databases, client.$id, C.quotations, [], [Query.orderDesc("$id")]),
     ])
     const invoiceIds = invoices.map(invoice => invoice.$id)
     const payments = invoiceIds.length === 0 ? [] : await listAllDocuments<InvoicePayment>(databases, C.invoicePayments, [
@@ -2652,13 +2616,7 @@ export async function getPortalInvoiceDetail(invoiceId: string) {
   try {
     await requireUser()
     assertInput(idSchema, invoiceId)
-    const client = await requirePortalClient()
-    const { databases } = await createAdminClient()
-    const databaseId = await workspaceDatabaseId()
-    const invoice = await databases.getRow({ databaseId, tableId: C.invoices, rowId: invoiceId })
-    if (relationId(invoice.client) !== client.$id || invoice.status === "draft") {
-      throw new AppError("not_found")
-    }
+    const { invoice, databases } = await requirePortalInvoice(invoiceId)
     const items = await listAllDocuments<InvoiceItem>(databases, C.invoiceItems, [
       Query.equal("invoice", invoiceId), Query.orderAsc("sortOrder"), Query.orderAsc("$id"),
     ])
@@ -2698,13 +2656,7 @@ export async function createPortalPaymentLink(invoiceId: string, provider: Gatew
     await requireUser()
     assertInput(idSchema, invoiceId)
     assertInput(gatewayProviderSchema, provider)
-    const client = await requirePortalClientWrite()
-    const { databases } = await createAdminClient()
-    const databaseId = await workspaceDatabaseId()
-    const invoice = await databases.getRow({ databaseId, tableId: C.invoices, rowId: invoiceId }) as unknown as Invoice
-    if (relationId(invoice.client) !== client.$id || invoice.status === "draft") {
-      throw new AppError("not_found")
-    }
+    const { invoice, databases } = await requirePortalInvoice(invoiceId, true)
     const { amount } = await payableInvoiceBalance(databases as StaffDatabases, invoiceId)
     return await createPaymentLink(
       { invoiceId, invoiceNumber: invoice.invoiceNumber, amount },
@@ -2748,12 +2700,7 @@ export async function getPortalQuotations(): Promise<Pick<Quotation, "$id" | "qu
     const client = await getMyClient()
     if (!client) return []
     const { databases } = await createAdminClient()
-    const rows = await listAllDocuments<Pick<Quotation, "$id" | "quotationNumber" | "status" | "total" | "validUntil">>(databases, C.quotations, [
-      Query.equal("client", client.$id),
-      Query.notEqual("status", "draft"),
-      Query.select(["quotationNumber", "status", "total", "validUntil"]),
-      Query.orderDesc("$createdAt"), Query.orderDesc("$id"),
-    ])
+    const rows = await listForPortalClient<Pick<Quotation, "$id" | "quotationNumber" | "status" | "total" | "validUntil">>(databases, client.$id, C.quotations, ["quotationNumber", "status", "total", "validUntil"], [Query.orderDesc("$createdAt"), Query.orderDesc("$id")])
     return rows.map(({ $id, quotationNumber, status, total, validUntil }) => ({ $id, quotationNumber, status, total, validUntil }))
   } catch (error) {
     throw toActionError(error)
