@@ -10,7 +10,7 @@ import { AppError } from "@/lib/errors"
  * get a consistent error contract.
  */
 
-function firstIssue(error: z.ZodError): string {
+export function firstIssue(error: z.ZodError): string {
   const issue = error.issues[0]
   if (!issue) return "That request was not valid."
   const field = issue.path.join(".")
@@ -23,9 +23,13 @@ export function parseInput<S extends z.ZodTypeAny>(schema: S, data: unknown): z.
   return result.data
 }
 
-/** Validate a full payload (create actions) without using the parsed output. */
-export function assertInput<S extends z.ZodTypeAny>(schema: S, data: unknown): void {
-  parseInput(schema, data)
+/**
+ * Validate a full payload (create actions). Returns the parsed output so
+ * callers build stored payloads from schema defaults/coercions instead of
+ * hand-deriving them (the previous discard-and-rederive pattern drifted).
+ */
+export function assertInput<S extends z.ZodTypeAny>(schema: S, data: unknown): z.infer<S> {
+  return parseInput(schema, data)
 }
 
 /**

@@ -10,6 +10,11 @@ export const loginSchema = z.object({
   password: z.string().min(1, "Password is required").max(256),
 })
 
+export const passwordPairSchema = z.object({
+  password: passwordSchema,
+  confirmPassword: z.string(),
+}).refine(data => data.password === data.confirmPassword, { message: "Passwords do not match", path: ["confirmPassword"] })
+
 export const signupSchema = z.object({
   name: nameSchema,
   email: emailSchema,

@@ -1,5 +1,6 @@
 import { relationId } from "@/lib/appwrite/activity-project"
 import { collectionChange } from "@/lib/finance/collections"
+import { toCents } from "@/lib/finance/invoice-state"
 
 export type ReportsRange = "7d" | "30d" | "90d" | "365d" | "all"
 
@@ -132,7 +133,7 @@ export function buildReportsOverview(input: ReportsOverviewInput, range: Reports
   const filteredTasks = tasks.filter(t => createdInPeriod(t.$createdAt))
   const filteredPayments = payments.filter(payment => inPeriod(payment.paymentDate))
 
-  const totalRevenue = filteredPayments.reduce((sum, payment) => sum + Math.round(payment.amount * 100), 0) / 100
+  const totalRevenue = filteredPayments.reduce((sum, payment) => sum + toCents(payment.amount), 0) / 100
   const totalExpenses = filteredExpenses.reduce((sum, e) => sum + (e.amount || 0), 0)
   const quotesValue = filteredQuotes.reduce((sum, q) => sum + (q.total || 0), 0)
   const acceptedQuotesValue = filteredQuotes
@@ -140,7 +141,7 @@ export function buildReportsOverview(input: ReportsOverviewInput, range: Reports
     .reduce((sum, q) => sum + (q.total || 0), 0)
   const previousPeriodRevenue = period ? payments.reduce((sum, payment) => {
     const date = new Date(payment.paymentDate)
-    return date >= period.previousStart && date < period.start ? sum + Math.round(payment.amount * 100) : sum
+    return date >= period.previousStart && date < period.start ? sum + toCents(payment.amount) : sum
   }, 0) / 100 : 0
 
   const overviewMetrics = {

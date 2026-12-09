@@ -1,6 +1,7 @@
 import { z } from "zod"
 import { refId, optionalRefId } from "./id"
 import { optionalDateTimeSchema } from "./dates"
+import { prioritySchema } from "./fields"
 
 // ── Task ────────────────────────────────────────────────────────────────
 
@@ -12,7 +13,7 @@ export const taskSchema = z.object({
   name: z.string().trim().min(1, "Task name is required").max(200),
   description: z.string().trim().max(10000).optional(),
   assigneeId: optionalRefId(),
-  priority: z.enum(["low", "medium", "high", "urgent"]).default("medium"),
+  priority: prioritySchema.default("medium"),
   dueDate: optionalDateTimeSchema,
   startDate: optionalDateTimeSchema,
   estimatedHours: z.coerce.number().min(0).optional(),

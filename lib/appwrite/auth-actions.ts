@@ -17,7 +17,7 @@ import { currentSlot, workspaceDatabaseId } from "@/lib/workspaces/current"
 import { findInvitation } from "@/lib/workspaces/invite-store"
 import { getSignupMode, verifySignupAllowed } from "@/lib/auth/signup-policy"
 import { getSessionRoleName } from "@/lib/auth/guards"
-import { loginSchema, nameSchema, signupSchema, emailSchema, passwordSchema } from "@/lib/validations"
+import { firstIssue, loginSchema, nameSchema, signupSchema, emailSchema, passwordSchema } from "@/lib/validations"
 
 export interface AuthResult {
   success: boolean
@@ -38,7 +38,7 @@ export async function signUp(formData: FormData): Promise<AuthResult> {
 
   const parsed = signupSchema.safeParse({ name, email, password, inviteCode })
   if (!parsed.success) {
-    return { success: false, error: parsed.error.issues[0]?.message ?? "Invalid sign-up details" }
+    return { success: false, error: firstIssue(parsed.error) }
   }
 
   const signupDecision = verifySignupAllowed(inviteCode)
@@ -77,7 +77,7 @@ export async function signIn(formData: FormData): Promise<AuthResult> {
   const parsed = loginSchema.safeParse({ email, password })
   if (!parsed.success) {
     logActionEvent("sign_in", startedAt, "invalid")
-    return { success: false, error: parsed.error.issues[0]?.message ?? "Invalid sign-in details" }
+    return { success: false, error: firstIssue(parsed.error) }
   }
 
   try {
@@ -148,7 +148,7 @@ export async function getCurrentUserAction(): Promise<{
  */
 export async function requestPasswordReset(formData: FormData): Promise<AuthResult> {
   const parsed = emailSchema.safeParse(formData.get("email"))
-  if (!parsed.success) return { success: false, error: parsed.error.issues[0]?.message ?? "Invalid email address" }
+  if (!parsed.success) return { success: false, error: firstIssue(parsed.error) }
 
   try {
     const { account } = await createPublicClient()
@@ -178,7 +178,7 @@ export async function confirmPasswordReset(formData: FormData): Promise<AuthResu
   if (typeof userId !== "string" || !userId || typeof secret !== "string" || !secret) {
     return { success: false, error: "That reset link is incomplete. Request a new one." }
   }
-  if (!password.success) return { success: false, error: password.error.issues[0]?.message ?? "Invalid password" }
+  if (!password.success) return { success: false, error: firstIssue(password.error) }
   if (password.data !== confirmation) return { success: false, error: "Both passwords must match." }
 
   try {
@@ -210,7 +210,7 @@ export async function confirmPasswordReset(formData: FormData): Promise<AuthResu
 export async function updateProfile(formData: FormData): Promise<AuthResult> {
   const parsed = nameSchema.safeParse(formData.get("name"))
   if (!parsed.success) {
-    return { success: false, error: parsed.error.issues[0]?.message ?? "Invalid name" }
+    return { success: false, error: firstIssue(parsed.error) }
   }
   const name = parsed.data
 
@@ -242,7 +242,7 @@ export async function updatePassword(formData: FormData): Promise<AuthResult> {
     return { success: false, error: "Current password is required" }
   }
   if (!parsedNew.success) {
-    return { success: false, error: parsedNew.error.issues[0]?.message ?? "New password must be at least 8 characters" }
+    return { success: false, error: firstIssue(parsedNew.error) }
   }
 
   try {

@@ -1,3 +1,8 @@
+/** Whole-rupee label for activity-log targets, e.g. "₹1,250". */
+export function rupeeLabel(amount: number): string {
+  return `₹${Number(amount ?? 0).toLocaleString()}`
+}
+
 /** Compact Cr/L/K rendering for KPI cards and chart axes. */
 export function formatCompactCurrency(amount: number): string {
   if (!Number.isFinite(amount)) return "₹0"

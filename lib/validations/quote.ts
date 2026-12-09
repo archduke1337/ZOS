@@ -1,14 +1,12 @@
 import { z } from "zod"
 import { refId, optionalRefId } from "./id"
 import { optionalDateTimeSchema } from "./dates"
+import { discountSchema, documentItemSchema, taxRateSchema } from "./fields"
 
 // ── Quotation Item ──────────────────────────────────────────────────────
 
-export const quotationItemSchema = z.object({
+export const quotationItemSchema = documentItemSchema.extend({
   serviceId: optionalRefId(),
-  description: z.string().trim().min(1, "Description is required").max(500),
-  quantity: z.coerce.number().min(1, "Quantity must be at least 1"),
-  unitPrice: z.coerce.number().min(0, "Unit price must be positive"),
 })
 
 // ── Quotation ───────────────────────────────────────────────────────────
@@ -20,8 +18,8 @@ export const quotationSchema = z.object({
   projectId: optionalRefId(),
   quotationNumber: z.string().trim().min(1, "Quotation number is required").max(50),
   items: z.array(quotationItemSchema).min(1, "At least one item is required"),
-  taxRate: z.coerce.number().min(0).max(100).default(0),
-  discount: z.coerce.number().min(0).default(0),
+  taxRate: taxRateSchema.default(0),
+  discount: discountSchema.default(0),
   validUntil: optionalDateTimeSchema,
   notes: z.string().trim().max(10000).optional(),
 })

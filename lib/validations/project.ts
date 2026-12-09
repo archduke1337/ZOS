@@ -1,6 +1,7 @@
 import { z } from "zod"
 import { refId, optionalRefId } from "./id"
 import { optionalDateTimeSchema } from "./dates"
+import { prioritySchema } from "./fields"
 
 // ── Project ─────────────────────────────────────────────────────────────
 
@@ -9,7 +10,7 @@ export const projectSchema = z.object({
   description: z.string().trim().max(10000).optional(),
   clientId: optionalRefId(),
   status: z.enum(["draft", "active", "on_hold", "completed", "cancelled"]).default("draft"),
-  priority: z.enum(["low", "medium", "high", "urgent"]).default("medium"),
+  priority: prioritySchema.default("medium"),
   startDate: optionalDateTimeSchema,
   expectedEndDate: optionalDateTimeSchema,
 })

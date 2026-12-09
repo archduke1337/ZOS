@@ -9,6 +9,7 @@ import { createAdminClient, siteOrigin } from "@/lib/appwrite/server"
 import { sendEmail } from "@/lib/email/resend"
 import { inviteEmail } from "@/lib/email/templates"
 import { requireAdmin, requireUser } from "@/lib/auth/guards"
+import { emailSchema, idSchema } from "@/lib/validations"
 import { toActionError } from "@/lib/errors"
 import { workspaceDatabaseId } from "./current"
 import { findInvitation, inviteTable } from "./invite-store"
@@ -16,9 +17,9 @@ import { hashInvite } from "./invite-token"
 
 const C = appwriteConfig.collections
 const input = z.object({
-  email: z.string().trim().toLowerCase().email().max(254),
+  email: emailSchema,
   kind: z.enum(["staff", "client"]),
-  targetId: z.string().min(1).max(36),
+  targetId: idSchema,
 })
 
 /**
@@ -55,7 +56,7 @@ async function deliver(input: {
  */
 export async function resendWorkspaceInvite(id: string) {
   const { user } = await requireAdmin()
-  const parsedId = z.string().min(1).max(36).safeParse(id)
+  const parsedId = idSchema.safeParse(id)
   if (!parsedId.success) return { error: "That invitation could not be found." }
   try {
     const { databases } = await createAdminClient()
@@ -129,7 +130,7 @@ export async function listWorkspaceInvites() {
 
 export async function revokeWorkspaceInvite(id: string) {
   await requireAdmin()
-  if (!z.string().min(1).max(36).safeParse(id).success) return
+  if (!idSchema.safeParse(id).success) return
   const { databases } = await createAdminClient()
   await databases.deleteRow({ databaseId: await workspaceDatabaseId(), tableId: inviteTable, rowId: id })
   revalidatePath("/team")

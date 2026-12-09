@@ -9,6 +9,7 @@ import { publicPaymentProviders, readPaymentsConfig } from "@/lib/payments/confi
 import { createPaymentLink } from "@/lib/payments/create"
 import type { GatewayProviderId } from "@/lib/payments/types"
 import { summarizeCollections } from "@/lib/finance/collections"
+import { rupeeLabel } from "@/lib/finance/money"
 import { buildDashboardOverview } from "@/lib/dashboard/overview"
 import { buildReportsOverview, type ReportsRange } from "@/lib/reports/overview"
 import { calculateDocumentTotals, lineAmount } from "@/lib/finance/documents"
@@ -1197,7 +1198,7 @@ export async function createBudget(data: {
     currency: (data.currency || "INR").trim().toUpperCase(),
     notes: data.notes || null,
   } })
-  await logActivity("created", `₹${data.totalAmount.toLocaleString()}`, "budget", "Budget created", doc.$id)
+  await logActivity("created", rupeeLabel(data.totalAmount), "budget", "Budget created", doc.$id)
   revalidatePath("/projects")
   return plainAppwriteData(doc as unknown as Budget)
   })
@@ -1226,7 +1227,7 @@ export async function updateBudget(id: string, data: Record<string, unknown>) {
       }
       return databases.updateRow({ databaseId, tableId: C.budgets, rowId: id, data: payload, permissions: undefined, transactionId })
     })
-    await logActivity("updated", `₹${Number(doc.totalAmount ?? 0).toLocaleString()}`, "budget", "Budget updated", id, relationId(doc.project))
+    await logActivity("updated", rupeeLabel(Number(doc.totalAmount ?? 0)), "budget", "Budget updated", id, relationId(doc.project))
     revalidatePath("/projects")
     return plainAppwriteData(doc as unknown as Budget)
   })
@@ -1246,7 +1247,7 @@ export async function deleteBudget(id: string) {
       throw new AppError("invalid", "Reverse the paid installments before deleting this budget.")
     }
     await databases.deleteRow({ databaseId, tableId: C.budgets, rowId: id })
-    await logActivity("deleted", `₹${Number(budget.totalAmount).toLocaleString()}`, "budget", "Budget removed", id, relationId(budget.project))
+    await logActivity("deleted", rupeeLabel(Number(budget.totalAmount)), "budget", "Budget removed", id, relationId(budget.project))
     revalidatePath("/projects")
   })
 }
@@ -1291,7 +1292,7 @@ export async function createInstallment(data: {
         notes: data.notes || null,
       }, permissions: undefined, transactionId })
     })
-    await logActivity("created", `₹${data.amount.toLocaleString()}`, "budget", "Installment added", doc.$id)
+    await logActivity("created", rupeeLabel(data.amount), "budget", "Installment added", doc.$id)
     revalidatePath("/projects")
     return plainAppwriteData(doc)
   })
@@ -1328,7 +1329,7 @@ export async function updateInstallment(id: string, data: Record<string, unknown
       }
       return databases.updateRow({ databaseId, tableId: C.budgetInstallments, rowId: id, data: payload, permissions: undefined, transactionId })
     })
-    await logActivity("updated", `₹${Number(doc.amount).toLocaleString()}`, "budget", update.status ? `Installment → ${update.status}` : "Installment updated", id)
+    await logActivity("updated", rupeeLabel(Number(doc.amount)), "budget", update.status ? `Installment → ${update.status}` : "Installment updated", id)
     revalidatePath("/projects")
     return plainAppwriteData(doc)
   })
@@ -1344,7 +1345,7 @@ export async function deleteInstallment(id: string) {
       throw new AppError("invalid", "Reverse this paid installment (mark it pending) before deleting it.")
     }
     await databases.deleteRow({ databaseId: await workspaceDatabaseId(), tableId: C.budgetInstallments, rowId: id })
-    await logActivity("deleted", `₹${Number(installment.amount).toLocaleString()}`, "budget", "Installment removed", id)
+    await logActivity("deleted", rupeeLabel(Number(installment.amount)), "budget", "Installment removed", id)
     revalidatePath("/projects")
   })
 }
@@ -1406,7 +1407,7 @@ export async function createExpense(data: {
     expenseDate: data.expenseDate || new Date().toISOString(),
   } })
 
-  await logActivity("created", `₹${data.amount.toLocaleString()}`, "expense", data.category, doc.$id)
+  await logActivity("created", rupeeLabel(data.amount), "expense", data.category, doc.$id)
   revalidatePath("/expenses")
   revalidatePath("/projects")
   revalidatePath("/dashboard")
@@ -1422,7 +1423,7 @@ export async function deleteExpense(id: string) {
     const { databases } = await createStaffClient()
     const expense = await databases.getRow({ databaseId: await workspaceDatabaseId(), tableId: C.expenses, rowId: id })
     await databases.deleteRow({ databaseId: await workspaceDatabaseId(), tableId: C.expenses, rowId: id })
-    await logActivity("deleted", `₹${Number(expense.amount).toLocaleString()}`, "expense", "Expense removed", id, expense.projectId)
+    await logActivity("deleted", rupeeLabel(Number(expense.amount)), "expense", "Expense removed", id, expense.projectId)
     revalidatePath("/expenses")
     revalidatePath("/projects")
   })
@@ -1505,7 +1506,7 @@ export async function createQuotation(data: {
     return quotation
   })
 
-  await logActivity("created", quotationNumber, "quotation", `₹${totals.total.toLocaleString()} quotation created`, doc.$id)
+  await logActivity("created", quotationNumber, "quotation", `${rupeeLabel(totals.total)} quotation created`, doc.$id)
   revalidatePath("/quotes")
   revalidatePath("/dashboard")
   return plainAppwriteData(doc as unknown as Quotation)
@@ -1741,7 +1742,7 @@ export async function createInvoice(data: {
     return invoice
   })
 
-  await logActivity("created", invoiceNumber, "invoice", `₹${totals.total.toLocaleString()} invoice created`, doc.$id)
+  await logActivity("created", invoiceNumber, "invoice", `${rupeeLabel(totals.total)} invoice created`, doc.$id)
   revalidatePath("/invoices")
   revalidatePath("/dashboard")
   return plainAppwriteData(doc as unknown as Invoice)
@@ -1963,7 +1964,7 @@ export async function recordPayment(data: {
       return payment
     })
 
-    await logActivity("created", `₹${data.amount.toLocaleString()}`, "invoice", "Payment recorded", data.invoiceId)
+    await logActivity("created", rupeeLabel(data.amount), "invoice", "Payment recorded", data.invoiceId)
     revalidatePath("/invoices")
     revalidatePath("/dashboard")
     revalidatePath("/reports")
@@ -2003,7 +2004,7 @@ export async function deletePayment(id: string) {
       const payment = await databases.getRow({ databaseId: await workspaceDatabaseId(), tableId: C.invoicePayments, rowId: id, queries: undefined, transactionId })
       invoiceId = relationId(payment.invoice) ?? undefined
       if (!invoiceId) throw new AppError("invalid", "Payment has no linked invoice.")
-      details = `₹${Number(payment.amount).toLocaleString()} payment reversed`
+      details = `${rupeeLabel(Number(payment.amount))} payment reversed`
       const invoice = await stageInvoiceForPayment(databases, invoiceId, transactionId)
       await databases.deleteRow({ databaseId: await workspaceDatabaseId(), tableId: C.invoicePayments, rowId: id, transactionId })
       await syncInvoicePaymentStatus(databases, invoice, transactionId)

@@ -1,7 +1,7 @@
 // Central export for all validation schemas
 
 // Auth
-export { signupSchema, loginSchema, nameSchema, emailSchema, passwordSchema, type SignupInput, type LoginInput } from "./auth"
+export { signupSchema, loginSchema, nameSchema, emailSchema, passwordSchema, passwordPairSchema, type SignupInput, type LoginInput } from "./auth"
 
 // Client
 export { clientSchema, clientUserSchema, type ClientInput, type ClientUserInput } from "./client"
@@ -77,7 +77,10 @@ export {
   type DocumentLinkInput,
 } from "./document"
 
+// Shared field primitives
+export { quantitySchema, unitPriceSchema, taxRateSchema, discountSchema, positiveMoneySchema, documentItemSchema, invoiceStatusSchema, prioritySchema } from "./fields"
+
 // Server-side helpers
-export { parseInput, assertInput, assertUpdate } from "./validate"
+export { parseInput, assertInput, assertUpdate, firstIssue } from "./validate"
 export { idSchema, uuidSchema, refId, optionalRefId } from "./id"
 export { dateTimeSchema, optionalDateTimeSchema, isValidDateTime } from "./dates"

@@ -1,14 +1,11 @@
 import { z } from "zod"
 import { refId, optionalRefId } from "./id"
 import { dateTimeSchema, optionalDateTimeSchema } from "./dates"
+import { discountSchema, documentItemSchema, invoiceStatusSchema, positiveMoneySchema, taxRateSchema } from "./fields"
 
 // ── Invoice Item ────────────────────────────────────────────────────────
 
-export const invoiceItemSchema = z.object({
-  description: z.string().trim().min(1, "Description is required").max(500),
-  quantity: z.coerce.number().min(1, "Quantity must be at least 1"),
-  unitPrice: z.coerce.number().min(0, "Unit price must be positive"),
-})
+export const invoiceItemSchema = documentItemSchema
 
 // ── Invoice ─────────────────────────────────────────────────────────────
 
@@ -19,8 +16,8 @@ export const createInvoiceSchema = z.object({
   installmentId: optionalRefId(),
   invoiceNumber: z.string().trim().min(1, "Invoice number is required").max(50),
   items: z.array(invoiceItemSchema).min(1, "At least one item is required"),
-  taxRate: z.coerce.number().min(0).max(100).default(0),
-  discount: z.coerce.number().min(0).default(0),
+  taxRate: taxRateSchema.default(0),
+  discount: discountSchema.default(0),
   issueDate: dateTimeSchema,
   dueDate: dateTimeSchema,
   notes: z.string().trim().max(10000).optional(),
@@ -28,18 +25,18 @@ export const createInvoiceSchema = z.object({
 })
 
 export const updateInvoiceSchema = z.object({
-  status: z.enum(["draft", "sent", "paid", "partially_paid", "overdue", "cancelled"]).optional(),
+  status: invoiceStatusSchema.optional(),
   notes: z.string().trim().max(10000).optional(),
   dueDate: optionalDateTimeSchema,
-  taxRate: z.coerce.number().min(0).max(100).optional(),
-  discount: z.coerce.number().min(0).optional(),
+  taxRate: taxRateSchema.optional(),
+  discount: discountSchema.optional(),
 })
 
 // ── Payment ─────────────────────────────────────────────────────────────
 
 export const paymentSchema = z.object({
   invoiceId: refId("Invoice is required"),
-  amount: z.coerce.number().min(0.01, "Amount must be greater than 0"),
+  amount: positiveMoneySchema,
   paymentDate: dateTimeSchema,
   paymentMethod: z.enum(["bank_transfer", "upi", "cash", "cheque", "card", "other"]),
   reference: z.string().trim().max(200).optional(),

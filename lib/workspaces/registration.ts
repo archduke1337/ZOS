@@ -1,15 +1,14 @@
 "use server"
 
 import { Query } from "node-appwrite"
-import { z } from "zod"
 import { requireUser } from "@/lib/auth/guards"
+import { nameSchema } from "@/lib/validations"
 import { appwriteConfig } from "@/lib/appwrite/config"
 import { createAdminClient } from "@/lib/appwrite/server"
 import { currentSlot } from "./current"
 import { organizationsTable, slotsTable, slotResources, workspaceDomain } from "./resources"
 
 type Result = { url: string } | { error: string }
-const nameSchema = z.string().trim().min(2).max(100)
 
 export async function registerOrganization(form: FormData): Promise<Result> {
   const domain = workspaceDomain(process.env.ZOS_WORKSPACE_DOMAIN)

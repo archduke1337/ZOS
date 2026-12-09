@@ -7,17 +7,14 @@ import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { z } from "zod"
 import { confirmPasswordReset } from "@/lib/appwrite/auth-actions"
-import { passwordSchema } from "@/lib/validations/auth"
+import { passwordPairSchema } from "@/lib/validations/auth"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Card, CardContent, CardHeader } from "@/components/ui/card"
 import { Loader2 } from "lucide-react"
 
-const schema = z.object({
-  password: passwordSchema,
-  confirmPassword: z.string(),
-})
+const schema = passwordPairSchema
 type FormValues = z.infer<typeof schema>
 
 export function ResetPasswordForm({ userId, secret }: { userId: string; secret: string }) {
