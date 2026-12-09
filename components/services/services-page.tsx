@@ -3,7 +3,7 @@
 import { actionErrorMessage } from "@/lib/ui/action-error"
 import { PageHeading } from "@/components/ui/page-heading"
 
-import { useState, useTransition, useMemo } from "react"
+import { useState, useTransition, useMemo, type FormEvent } from "react"
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -64,8 +64,9 @@ export function ServicesPage() {
     })
   }
 
-  function handleCreate() {
-    if (!form.name) {
+  function handleCreate(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!form.name.trim()) {
       toast({ title: "Validation Error", description: "Name is required", variant: "destructive" })
       return
     }
@@ -87,8 +88,9 @@ export function ServicesPage() {
     })
   }
 
-  function handleUpdate() {
-    if (!editingService || !form.name) return
+  function handleUpdate(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!editingService || !form.name.trim()) return
     startTransition(async () => {
       try {
         await updateService(editingService.$id, {
@@ -121,8 +123,9 @@ export function ServicesPage() {
     })
   }
 
-  function handleAddDeliverable() {
-    if (!selectedService || !deliverableForm.name) {
+  function handleAddDeliverable(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!selectedService || !deliverableForm.name.trim()) {
       toast({ title: "Validation Error", description: "Name is required", variant: "destructive" })
       return
     }
@@ -171,7 +174,7 @@ export function ServicesPage() {
           pending={isPending}
           submitLabel="Create"
           pendingLabel="Creating..."
-          onSubmitClick={handleCreate}
+          onSubmit={handleCreate}
           trigger={<DialogTrigger asChild><Button><Plus className="h-4 w-4 mr-2" />Add Service</Button></DialogTrigger>}
         >
           <div className="space-y-4">
@@ -250,13 +253,13 @@ export function ServicesPage() {
                     pending={isPending}
                     submitLabel="Add"
                     pendingLabel="Adding..."
-                    onSubmitClick={handleAddDeliverable}
+                    onSubmit={handleAddDeliverable}
                     trigger={<DialogTrigger asChild><Button size="sm"><Plus className="h-4 w-4 mr-1" />Add</Button></DialogTrigger>}
                   >
                     <div className="space-y-4">
-                      <div><Label>Name *</Label><Input value={deliverableForm.name} onChange={e => setDeliverableForm(f => ({ ...f, name: e.target.value }))} /></div>
-                      <div><Label>Description</Label><Input value={deliverableForm.description} onChange={e => setDeliverableForm(f => ({ ...f, description: e.target.value }))} /></div>
-                      <div><Label>Estimated Hours</Label><Input type="number" value={deliverableForm.estimatedHours} onChange={e => setDeliverableForm(f => ({ ...f, estimatedHours: e.target.value }))} /></div>
+                      <div><Label htmlFor="deliverable-name">Name *</Label><Input id="deliverable-name" required value={deliverableForm.name} onChange={e => setDeliverableForm(f => ({ ...f, name: e.target.value }))} /></div>
+                      <div><Label htmlFor="deliverable-description">Description</Label><Input id="deliverable-description" value={deliverableForm.description} onChange={e => setDeliverableForm(f => ({ ...f, description: e.target.value }))} /></div>
+                      <div><Label htmlFor="deliverable-hours">Estimated Hours</Label><Input id="deliverable-hours" type="number" min={0} step="0.5" value={deliverableForm.estimatedHours} onChange={e => setDeliverableForm(f => ({ ...f, estimatedHours: e.target.value }))} /></div>
                     </div>
                   </FormDialog>
                 </div>
@@ -294,7 +297,7 @@ export function ServicesPage() {
         pending={isPending}
         submitLabel="Save"
         pendingLabel="Saving..."
-        onSubmitClick={handleUpdate}
+        onSubmit={handleUpdate}
       >
         <div className="space-y-4">
           <ServiceFormFields idPrefix="edit" values={form} onChange={patch => setForm(f => ({ ...f, ...patch }))} />

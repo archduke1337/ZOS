@@ -4,7 +4,7 @@ import { actionErrorMessage, toastActionError } from "@/lib/ui/action-error"
 import { formatDate, localToday } from "@/lib/dates"
 import { PageHeading } from "@/components/ui/page-heading"
 
-import { useState, useTransition, useMemo } from "react"
+import { useState, useTransition, useMemo, type FormEvent } from "react"
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -123,7 +123,8 @@ export function ExpensesPage() {
 
   // ── Handlers ──────────────────────────────────────────────────────────
 
-  function handleAddExpense() {
+  function handleAddExpense(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
     if (!form.projectId || !form.category || !form.amount) {
       toast({ title: "Validation Error", description: "Project, category, and amount are required", variant: "destructive" })
       return
@@ -198,7 +199,7 @@ export function ExpensesPage() {
           pending={isPending}
           submitLabel="Add Expense"
           pendingLabel="Adding..."
-          onSubmitClick={handleAddExpense}
+          onSubmit={handleAddExpense}
           contentClassName="sm:max-w-[500px]"
           trigger={<DialogTrigger asChild><Button><Plus className="h-4 w-4 mr-2" /> Add Expense</Button></DialogTrigger>}
         >

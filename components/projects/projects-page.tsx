@@ -182,7 +182,8 @@ export function ProjectsPage() {
     })
   }
 
-  const handleSaveEdit = async () => {
+  const handleSaveEdit = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
     if (!editingProject) return
 
     startTransition(async () => {
@@ -598,7 +599,7 @@ export function ProjectsPage() {
         submitDisabled={!editFormState.name}
         submitLabel="Save Changes"
         pendingLabel="Saving..."
-        onSubmitClick={handleSaveEdit}
+        onSubmit={handleSaveEdit}
         contentClassName="sm:max-w-[550px] max-h-[90vh] overflow-y-auto"
       >
         <div className="grid gap-4 py-4">

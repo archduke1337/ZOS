@@ -2,6 +2,7 @@
 
 import { Label } from "@/components/ui/label"
 import { Input } from "@/components/ui/input"
+import { Textarea } from "@/components/ui/textarea"
 import { NONE_SELECT_VALUE, NoneSelectItem, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { PrioritySelect } from "@/components/ui/priority-select"
 import type { Project } from "@/lib/appwrite/types"
@@ -63,10 +64,9 @@ export function TaskFormFields({ idPrefix, values, onChange, projects, staff }: 
 
       <div className="space-y-2">
         <Label htmlFor={id("description")}>Description</Label>
-        <textarea
+        <Textarea
           id={id("description")}
           placeholder="Task description"
-          className="w-full px-3 py-2 border rounded-md text-sm resize-none bg-transparent"
           rows={2}
           value={values.description}
           onChange={(e) => onChange({ description: e.target.value })}

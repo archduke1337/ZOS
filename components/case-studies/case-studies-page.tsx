@@ -7,7 +7,7 @@ import { actionErrorMessage } from "@/lib/ui/action-error"
 import { formatDate } from "@/lib/dates"
 import { PageHeading } from "@/components/ui/page-heading"
 
-import { useState, useTransition, useMemo } from "react"
+import { useState, useTransition, useMemo, type FormEvent } from "react"
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
@@ -70,8 +70,9 @@ export function CaseStudiesPage() {
     })
   }
 
-  function handleCreate() {
-    if (!form.title) {
+  function handleCreate(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!form.title.trim()) {
       toast({ title: "Validation Error", description: "Title is required", variant: "destructive" })
       return
     }
@@ -94,8 +95,9 @@ export function CaseStudiesPage() {
     })
   }
 
-  function handleUpdate() {
-    if (!editingStudy || !form.title) return
+  function handleUpdate(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!editingStudy || !form.title.trim()) return
     startTransition(async () => {
       try {
         await updateCaseStudy(editingStudy.$id, {
@@ -143,7 +145,7 @@ export function CaseStudiesPage() {
           pending={isPending}
           submitLabel="Create"
           pendingLabel="Creating..."
-          onSubmitClick={handleCreate}
+          onSubmit={handleCreate}
           contentClassName="max-w-lg"
           trigger={<DialogTrigger asChild><Button><Plus className="h-4 w-4 mr-2" />New Case Study</Button></DialogTrigger>}
         >
@@ -242,7 +244,7 @@ export function CaseStudiesPage() {
         pending={isPending}
         submitLabel="Save"
         pendingLabel="Saving..."
-        onSubmitClick={handleUpdate}
+        onSubmit={handleUpdate}
         contentClassName="max-w-lg"
       >
         <div className="space-y-4">

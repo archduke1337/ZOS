@@ -6,7 +6,7 @@ import { EmptyState } from "@/components/ui/empty-state"
 import { actionErrorMessage } from "@/lib/ui/action-error"
 import { PageHeading } from "@/components/ui/page-heading"
 
-import { useState, useTransition, useMemo } from "react"
+import { useState, useTransition, useMemo, type FormEvent } from "react"
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -69,7 +69,8 @@ export function TimeLogsPage() {
     return { total, today, entries }
   }, [timeLogs])
 
-  function handleCreate() {
+  function handleCreate(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
     if (!form.taskId || !form.hours) {
       toast({ title: "Validation Error", description: "Task and hours are required", variant: "destructive" })
       return
@@ -119,7 +120,7 @@ export function TimeLogsPage() {
           pending={isPending}
           submitLabel="Log Time"
           pendingLabel="Logging..."
-          onSubmitClick={handleCreate}
+          onSubmit={handleCreate}
           trigger={<DialogTrigger asChild><Button><Plus className="h-4 w-4 mr-2" />Log Time</Button></DialogTrigger>}
         >
           <div className="space-y-4">

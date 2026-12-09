@@ -144,7 +144,8 @@ export function TasksPage() {
     failureTitle: "Could not move task",
   })
 
-  const handleCreateTask = async () => {
+  const handleCreateTask = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
     const data = {
       projectId: formData.projectId,
       name: formData.name,
@@ -293,7 +294,8 @@ export function TasksPage() {
     })
   }
 
-  const handleSaveEdit = async () => {
+  const handleSaveEdit = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
     if (!editingTask) return
 
     startTransition(async () => {
@@ -342,7 +344,7 @@ export function TasksPage() {
           pending={isPending}
           submitLabel="Create Task"
           pendingLabel="Creating..."
-          onSubmitClick={handleCreateTask}
+          onSubmit={handleCreateTask}
           contentClassName="sm:max-w-[500px] max-h-[90vh] overflow-y-auto"
           trigger={<DialogTrigger asChild><Button className="bg-primary hover:bg-primary/90"><Plus className="h-4 w-4 mr-2" />New Task</Button></DialogTrigger>}
         >
@@ -734,7 +736,7 @@ export function TasksPage() {
         submitDisabled={!editFormData.name}
         submitLabel="Save Changes"
         pendingLabel="Saving..."
-        onSubmitClick={handleSaveEdit}
+        onSubmit={handleSaveEdit}
         contentClassName="sm:max-w-[500px] max-h-[90vh] overflow-y-auto"
       >
         <div className="space-y-4">

@@ -7,7 +7,7 @@ import { actionErrorMessage } from "@/lib/ui/action-error"
 import { formatDate, isOverdueDate, localDateKey } from "@/lib/dates"
 import { PageHeading } from "@/components/ui/page-heading"
 
-import { useState, useTransition, useMemo } from "react"
+import { useState, useTransition, useMemo, type FormEvent } from "react"
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
@@ -59,7 +59,8 @@ export function MilestonesPage() {
     })
   }
 
-  function handleCreate() {
+  function handleCreate(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
     if (!form.name || !selectedProject) {
       toast({ title: "Validation Error", description: "Project and name are required", variant: "destructive" })
       return
@@ -83,7 +84,8 @@ export function MilestonesPage() {
     })
   }
 
-  function handleUpdate() {
+  function handleUpdate(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
     if (!editingMilestone || !form.name) return
     startTransition(async () => {
       try {
@@ -149,7 +151,7 @@ export function MilestonesPage() {
                 pending={isPending}
                 submitLabel="Create"
                 pendingLabel="Creating..."
-                onSubmitClick={handleCreate}
+                onSubmit={handleCreate}
                 trigger={<DialogTrigger asChild><Button><Plus className="h-4 w-4 mr-2" />Add Milestone</Button></DialogTrigger>}
               >
                 <div className="space-y-4">
@@ -221,7 +223,7 @@ export function MilestonesPage() {
         pending={isPending}
         submitLabel="Save"
         pendingLabel="Saving..."
-        onSubmitClick={handleUpdate}
+        onSubmit={handleUpdate}
       >
         <div className="space-y-4">
           <MilestoneFormFields idPrefix="edit" values={form} onChange={patch => setForm(f => ({ ...f, ...patch }))} showStatus />
