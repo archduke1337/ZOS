@@ -425,6 +425,10 @@ export async function assignUserRole(userId: string, roleId: string) {
 }
 
 export async function revokeWorkspaceStaff(id: string) {
+  return mutate("revoke staff access", () => revokeWorkspaceStaffImpl(id))
+}
+
+async function revokeWorkspaceStaffImpl(id: string) {
   const { user, roleName } = await requireAdmin()
   assertInput(accessIdSchema, id)
   const { databases, users } = await createStaffClient()
@@ -680,6 +684,10 @@ export async function addClientUser(clientId: string, userId: string, role: stri
 }
 
 export async function removeClientUser(id: string) {
+  return mutate("remove client user", () => removeClientUserImpl(id))
+}
+
+async function removeClientUserImpl(id: string) {
   const { user } = await requireAdmin()
   assertInput(accessIdSchema, id)
   const { databases, users } = await createStaffClient()
@@ -1453,7 +1461,11 @@ export async function getQuotation(id: string): Promise<Quotation | null> {
   }
 }
 
-export async function createQuotation(data: {
+export async function createQuotation(data: Parameters<typeof createQuotationImpl>[0]) {
+  return mutate("create quotation", () => createQuotationImpl(data))
+}
+
+async function createQuotationImpl(data: {
   clientId: string
   projectId?: string
   quotationNumber: string
@@ -1464,35 +1476,35 @@ export async function createQuotation(data: {
   notes?: string
 }) {
   const user = await requireFinanceWrite()
-  assertInput(quotationSchema, data)
+  const parsed = assertInput(quotationSchema, data)
   const { databases } = await createStaffClient()
   const databaseId = await workspaceDatabaseId()
-  await requireExistingRow(databases, C.clients, data.clientId, "Client")
-  if (data.projectId) await requireExistingRow(databases, C.projects, data.projectId, "Project")
-  for (const serviceId of new Set(data.items.map(item => item.serviceId).filter((id): id is string => !!id))) {
+  await requireExistingRow(databases, C.clients, parsed.clientId, "Client")
+  if (parsed.projectId) await requireExistingRow(databases, C.projects, parsed.projectId, "Project")
+  for (const serviceId of new Set(parsed.items.map(item => item.serviceId).filter((id): id is string => !!id))) {
     await requireExistingRow(databases, C.services, serviceId, "Service")
   }
-  const totals = calculateDocumentTotals(data.items, data.taxRate || 0, data.discount || 0)
-  const quotationNumber = await uniqueDocumentNumber(databases, C.quotations, "quotationNumber", data.quotationNumber)
+  const totals = calculateDocumentTotals(parsed.items, parsed.taxRate, parsed.discount)
+  const quotationNumber = await uniqueDocumentNumber(databases, C.quotations, "quotationNumber", parsed.quotationNumber)
 
   const doc = await withTransaction(databases, async transactionId => {
     const quotation = await databases.createRow({ databaseId, tableId: C.quotations, rowId: ID.unique(), data: {
-      client: data.clientId,
-      projectId: data.projectId || null,
+      client: parsed.clientId,
+      projectId: parsed.projectId || null,
       quotationNumber,
       status: "draft",
       subtotal: totals.subtotal,
-      taxRate: data.taxRate || 0,
+      taxRate: parsed.taxRate,
       taxAmount: totals.taxAmount,
-      discount: data.discount || 0,
+      discount: parsed.discount,
       total: totals.total,
-      validUntil: data.validUntil || null,
-      notes: data.notes || null,
+      validUntil: parsed.validUntil || null,
+      notes: parsed.notes || null,
       createdBy: user.$id,
     }, permissions: undefined, transactionId })
 
-    for (let i = 0; i < data.items.length; i++) {
-      const item = data.items[i]
+    for (let i = 0; i < parsed.items.length; i++) {
+      const item = parsed.items[i]
       await databases.createRow({ databaseId, tableId: C.quotationItems, rowId: ID.unique(), data: {
         quotation: quotation.$id,
         serviceId: item.serviceId || null,
@@ -1524,6 +1536,10 @@ async function recalculateQuotationTotals(databases: StaffDatabases, id: string,
 }
 
 export async function updateQuotation(id: string, data: Record<string, unknown>) {
+  return mutate("update quotation", () => updateQuotationImpl(id, data))
+}
+
+async function updateQuotationImpl(id: string, data: Record<string, unknown>) {
   await requireFinanceWrite()
   const update = assertUpdate(quotationSchema.omit({ items: true }).extend({ status: quotationStatusSchema }), data)
   const { databases } = await createStaffClient()
@@ -1615,6 +1631,10 @@ export async function addQuotationItem(quotationId: string, data: {
 }
 
 export async function deleteQuotationItem(id: string) {
+  return mutate("delete quotation item", () => deleteQuotationItemImpl(id))
+}
+
+async function deleteQuotationItemImpl(id: string) {
   await requireFinanceWrite()
   assertInput(idSchema, id)
   const { databases } = await createStaffClient()
@@ -1680,7 +1700,11 @@ export async function getInvoice(id: string): Promise<Invoice | null> {
 
 
 
-export async function createInvoice(data: {
+export async function createInvoice(data: Parameters<typeof createInvoiceImpl>[0]) {
+  return mutate("create invoice", () => createInvoiceImpl(data))
+}
+
+async function createInvoiceImpl(data: {
   clientId: string
   projectId?: string
   quotationId?: string
@@ -1695,41 +1719,41 @@ export async function createInvoice(data: {
   upiId?: string
 }) {
   const user = await requireFinanceWrite()
-  assertInput(createInvoiceSchema, data)
+  const parsed = assertInput(createInvoiceSchema, data)
   const { databases } = await createStaffClient()
   const databaseId = await workspaceDatabaseId()
-  await requireExistingRow(databases, C.clients, data.clientId, "Client")
-  if (data.projectId) await requireExistingRow(databases, C.projects, data.projectId, "Project")
-  if (data.installmentId) await requireExistingRow(databases, C.budgetInstallments, data.installmentId, "Installment")
-  if (data.quotationId) {
-    const quotation = await requireExistingRow(databases, C.quotations, data.quotationId, "Quotation")
-    if (relationId(quotation.client) !== data.clientId) throw new AppError("invalid", "Quotation does not belong to this client.")
+  await requireExistingRow(databases, C.clients, parsed.clientId, "Client")
+  if (parsed.projectId) await requireExistingRow(databases, C.projects, parsed.projectId, "Project")
+  if (parsed.installmentId) await requireExistingRow(databases, C.budgetInstallments, parsed.installmentId, "Installment")
+  if (parsed.quotationId) {
+    const quotation = await requireExistingRow(databases, C.quotations, parsed.quotationId, "Quotation")
+    if (relationId(quotation.client) !== parsed.clientId) throw new AppError("invalid", "Quotation does not belong to this client.")
   }
-  const totals = calculateDocumentTotals(data.items, data.taxRate || 0, data.discount || 0)
-  const invoiceNumber = await uniqueDocumentNumber(databases, C.invoices, "invoiceNumber", data.invoiceNumber)
+  const totals = calculateDocumentTotals(parsed.items, parsed.taxRate, parsed.discount)
+  const invoiceNumber = await uniqueDocumentNumber(databases, C.invoices, "invoiceNumber", parsed.invoiceNumber)
 
   const doc = await withTransaction(databases, async (transactionId) => {
     const invoice = await databases.createRow({ databaseId, tableId: C.invoices, rowId: ID.unique(), data: {
-      client: data.clientId,
-      projectId: data.projectId || null,
-      quotationId: data.quotationId || null,
-      installmentId: data.installmentId || null,
+      client: parsed.clientId,
+      projectId: parsed.projectId || null,
+      quotationId: parsed.quotationId || null,
+      installmentId: parsed.installmentId || null,
       invoiceNumber,
       status: "draft",
       subtotal: totals.subtotal,
-      taxRate: data.taxRate || 0,
+      taxRate: parsed.taxRate,
       taxAmount: totals.taxAmount,
-      discount: data.discount || 0,
+      discount: parsed.discount,
       total: totals.total,
-      issueDate: data.issueDate,
-      dueDate: data.dueDate,
-      notes: data.notes || null,
-      upiId: data.upiId || null,
+      issueDate: parsed.issueDate,
+      dueDate: parsed.dueDate,
+      notes: parsed.notes || null,
+      upiId: parsed.upiId || null,
       createdBy: user.$id,
     }, permissions: undefined, transactionId })
 
-    for (let i = 0; i < data.items.length; i++) {
-      const item = data.items[i]
+    for (let i = 0; i < parsed.items.length; i++) {
+      const item = parsed.items[i]
       await databases.createRow({ databaseId, tableId: C.invoiceItems, rowId: ID.unique(), data: {
         invoice: invoice.$id,
         description: item.description,
@@ -1749,6 +1773,10 @@ export async function createInvoice(data: {
 }
 
 export async function updateInvoice(id: string, data: Record<string, unknown>) {
+  return mutate("update invoice", () => updateInvoiceImpl(id, data))
+}
+
+async function updateInvoiceImpl(id: string, data: Record<string, unknown>) {
   await requireFinanceWrite()
   assertInput(idSchema, id)
   const update = assertUpdate(updateInvoiceSchema, data)
@@ -1862,6 +1890,10 @@ export async function addInvoiceItem(invoiceId: string, data: {
 }
 
 export async function deleteInvoiceItem(id: string) {
+  return mutate("delete invoice item", () => deleteInvoiceItemImpl(id))
+}
+
+async function deleteInvoiceItemImpl(id: string) {
   await requireFinanceWrite()
   assertInput(idSchema, id)
   const { databases } = await createStaffClient()
