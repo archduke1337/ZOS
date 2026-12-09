@@ -370,6 +370,64 @@ async function createAttributeForCollection(
   }
 }
 
+/**
+ * Delete columns (and their indexes) that are no longer in schema.ts.
+ * Appwrite caps tables at ~29 attributes and sync setup never removed
+ * obsolete ones, so long-lived tables eventually fail with
+ * COLUMN_LIMIT_EXCEEDED when a new attribute is added. Pruning runs before
+ * attribute creation so the space is freed first. Obsolete columns are by
+ * definition unread by the app; their stored values are discarded.
+ */
+async function pruneObsoleteSchema() {
+  log("\n🧹 Pruning obsolete columns and indexes...");
+  for (const col of COLLECTIONS) {
+    const tableId = collectionId(col.id);
+    const desired = new Set(col.attributes.map((attr) => attr.key));
+    for (const rel of RELATIONSHIPS) {
+      if (rel.from === col.id) desired.add(rel.key);
+      if (rel.twoWay && rel.to === col.id) desired.add(rel.twoWayKey);
+    }
+    let columns: { key: string }[];
+    try {
+      const result = await databases.listColumns({
+        databaseId: DATABASE_ID!,
+        tableId,
+        queries: [Query.limit(100)],
+      });
+      columns = result.columns;
+    } catch (e) {
+      if (errorCode(e) === 404) continue;
+      if (errorCode(e) === 401 || errorCode(e) === 403) throw e;
+      failSetup(`Failed to list columns of ${col.name}: ${errorMessage(e)}`);
+    }
+    const obsolete = columns.map((column) => column.key).filter((key) => !desired.has(key));
+    if (obsolete.length === 0) continue;
+    try {
+      const idxResult = await databases.listIndexes({
+        databaseId: DATABASE_ID!,
+        tableId,
+        queries: [Query.limit(100)],
+      });
+      for (const idx of idxResult.indexes) {
+        if (idx.columns?.some((column) => obsolete.includes(column))) {
+          await databases.deleteIndex({ databaseId: DATABASE_ID!, tableId, key: idx.key });
+          logSuccess(`  ${col.name}.${idx.key} (obsolete index)`);
+        }
+      }
+    } catch (e) {
+      if (errorCode(e) !== 404) console.warn(`  ! could not prune indexes of ${col.name}: ${errorMessage(e)}`);
+    }
+    for (const key of obsolete) {
+      try {
+        await databases.deleteColumn({ databaseId: DATABASE_ID!, tableId, key });
+        logSuccess(`  ${col.name}.${key} (obsolete column)`);
+      } catch (e) {
+        console.warn(`  ! could not prune ${col.name}.${key}: ${errorMessage(e)}`);
+      }
+    }
+  }
+}
+
 async function createAttributes() {
   log("\n📝 Creating attributes...");
   for (const col of COLLECTIONS) {
@@ -656,6 +714,7 @@ async function main() {
   await ensureDatabase();
 
   await createCollections();
+  await pruneObsoleteSchema();
   await createAttributes();
   await waitForAllAttributes();
   await createRelationships();
