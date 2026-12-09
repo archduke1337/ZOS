@@ -28,7 +28,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { TableSkeleton } from "@/components/dashboard/loading-skeleton"
 import { useInvoiceItems, useInvoicesInfinite, useInvoiceStats, useClients, useProjects, useWorkspacePayments, usePaymentProviders } from "@/hooks/use-data"
 import { PaymentOptions } from "@/components/payments/payment-options"
-import { createInvoice, createStaffPaymentLink, resendStaffPaymentLinkNotification, updateInvoice, deleteInvoice, recordPayment, getInvoice, getInvoiceItems, getInstallmentDraftSource, getQuotationDraftSource } from "@/lib/appwrite/data-actions"
+import { createInvoice, createStaffPaymentLink, resendStaffPaymentLinkNotification, sendInvoiceEmail, updateInvoice, deleteInvoice, recordPayment, getInvoice, getInvoiceItems, getInstallmentDraftSource, getQuotationDraftSource } from "@/lib/appwrite/data-actions"
 import { useToast } from "@/hooks/use-toast"
 import { formatCurrency } from "@/lib/finance/money"
 import { remainingCents } from "@/lib/finance/invoice-state"
@@ -42,7 +42,7 @@ import type { Invoice, Client } from "@/lib/appwrite/types"
 import {
   Plus, MoreHorizontal, Send, Trash2, FileText, Copy,
   Filter, TrendingUp, Clock, CheckCircle2, AlertTriangle, Eye,
-  X, CreditCard,
+  X, CreditCard, Mail, Printer,
 } from "lucide-react"
 import { confirmAction, confirmDelete } from "@/lib/ui/confirm"
 import { clientNameFor, getStatusMeta, invoiceStatusConfig } from "@/lib/ui/status"
@@ -106,6 +106,7 @@ function dateInDays(days: number): string {
 function freshPaymentForm(amount = 0) {
   return {
     amount,
+    tdsAmount: 0,
     paymentDate: localToday(),
     paymentMethod: "bank_transfer",
     reference: "",
@@ -193,7 +194,9 @@ export function InvoicesPage() {
     ? remainingCents(paymentDialogInvoice.total, payments.filter(p => relationId(p.invoice) === paymentDialogInvoice.$id)) / 100
     : 0
   const canRecordPayment = Boolean(paymentDialogInvoice && paymentForm.paymentDate && paymentForm.paymentMethod)
-    && Number.isFinite(paymentForm.amount) && paymentForm.amount > 0 && paymentForm.amount <= paymentRemaining
+    && Number.isFinite(paymentForm.amount) && paymentForm.amount > 0
+    && Number.isFinite(paymentForm.tdsAmount) && paymentForm.tdsAmount >= 0
+    && paymentForm.amount + paymentForm.tdsAmount <= paymentRemaining
     // A failed payments load makes every balance read as the full total;
     // recording against that guess must be impossible, not just unlikely.
     && !paymentsLoadError
@@ -512,7 +515,11 @@ export function InvoicesPage() {
       toast({ title: "Error", description: "Payment amount must be greater than 0", variant: "destructive" })
       return
     }
-    if (paymentForm.amount > paymentRemaining) {
+    if (!Number.isFinite(paymentForm.tdsAmount) || paymentForm.tdsAmount < 0) {
+      toast({ title: "Error", description: "TDS amount cannot be negative", variant: "destructive" })
+      return
+    }
+    if (paymentForm.amount + paymentForm.tdsAmount > paymentRemaining) {
       toast({ title: "Error", description: `Payment exceeds the remaining balance of ${formatCurrency(paymentRemaining)}`, variant: "destructive" })
       return
     }
@@ -526,6 +533,7 @@ export function InvoicesPage() {
         await recordPayment({
           invoiceId: paymentDialogInvoice.$id,
           amount: paymentForm.amount,
+          tdsAmount: paymentForm.tdsAmount > 0 ? paymentForm.tdsAmount : undefined,
           paymentDate: paymentForm.paymentDate,
           paymentMethod: paymentForm.paymentMethod,
           reference: paymentForm.reference.trim() || undefined,
@@ -809,7 +817,8 @@ export function InvoicesPage() {
                 </TableRow>
               ) : (
                 filteredInvoices.map((inv: Invoice) => {
-                  const sc = getStatusMeta(statusConfig, inv.status, "draft")
+                  const displayStatus = (inv.status === "sent" || inv.status === "partially_paid") && inv.dueDate.slice(0, 10) < localToday() ? "overdue" : inv.status
+                  const sc = getStatusMeta(statusConfig, displayStatus, "draft")
                   return (
                     <TableRow key={inv.$id}>
                       <TableCell>
@@ -981,6 +990,24 @@ export function InvoicesPage() {
               )}
 
               <div className="flex flex-wrap gap-2 pt-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={isPending}
+                  onClick={() => startTransition(async () => {
+                    try {
+                      await sendInvoiceEmail(viewInvoice.$id)
+                      toast({ title: "Invoice emailed", description: `${viewInvoice.invoiceNumber} was emailed to the client.` })
+                    } catch (error) {
+                      toastActionError(toast, error, "Could not email the invoice")
+                    }
+                  })}
+                >
+                  <Mail className="h-4 w-4 mr-1" /> Email invoice
+                </Button>
+                <Button size="sm" variant="outline" disabled={isPending} onClick={() => window.open(`/invoices/${viewInvoice.$id}/print`, "_blank")}>
+                  <Printer className="h-4 w-4 mr-1" /> Print / PDF
+                </Button>
                 <Button size="sm" variant="outline" disabled={isPending} onClick={() => handleDuplicateAsDraft(viewInvoice)}>
                   <Copy className="h-4 w-4 mr-1" /> Duplicate as draft
                 </Button>
@@ -1031,7 +1058,7 @@ export function InvoicesPage() {
                   value={paymentForm.amount || ""}
                   onChange={(e) => patchPaymentForm({ amount: Number(e.target.value) })}
                 />
-                {paymentForm.amount > paymentRemaining && (
+                {paymentForm.amount + paymentForm.tdsAmount > paymentRemaining && (
                   <p role="alert" className="text-sm text-destructive">Exceeds the remaining balance.</p>
                 )}
               </div>
@@ -1045,6 +1072,26 @@ export function InvoicesPage() {
                   onChange={(e) => patchPaymentForm({ paymentDate: e.target.value })}
                 />
               </div>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="payment-tds-amount">TDS Amount (₹)</Label>
+              <Input
+                id="payment-tds-amount"
+                type="number"
+                min={0}
+                step={0.01}
+                max={Math.max(0, paymentRemaining - paymentForm.amount)}
+                value={paymentForm.tdsAmount || ""}
+                onChange={(e) => patchPaymentForm({ tdsAmount: Number(e.target.value) })}
+                placeholder="Optional — tax deducted at source by the client"
+              />
+              <p className="text-xs text-muted-foreground">Counts toward settlement together with the amount received above.</p>
+              {paymentForm.tdsAmount < 0 && (
+                <p role="alert" className="text-sm text-destructive">TDS amount cannot be negative.</p>
+              )}
+              {paymentForm.amount + paymentForm.tdsAmount > paymentRemaining && (
+                <p role="alert" className="text-sm text-destructive">Amount plus TDS exceeds the remaining balance.</p>
+              )}
             </div>
             <div className="space-y-2">
               <Label htmlFor="payment-method">Payment Method *</Label>

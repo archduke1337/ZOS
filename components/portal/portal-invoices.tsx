@@ -19,7 +19,8 @@ import { humanizeStatus, invoiceStatusConfig } from "@/lib/ui/status"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
 
 /** Client-facing payment state: an unpaid issued invoice reads as pending, not internal "sent". */
-function portalPaymentLabel(status: string): string {
+function portalPaymentLabel(status: string, dueDate?: string): string {
+  if ((status === "sent" || status === "partially_paid") && dueDate && dueDate.slice(0, 10) < localToday()) return "Payment overdue"
   switch (status) {
     case "sent": return "Pending payment"
     case "overdue": return "Payment overdue"
@@ -86,7 +87,7 @@ export function PortalInvoices() {
                     <TableCell className="text-right">{formatWholeRupees(inv.total)}</TableCell>
                     <TableCell>
                       <Badge variant={invoiceStatusConfig[inv.status]?.variant ?? "secondary"}>
-                        {portalPaymentLabel(inv.status)}
+                        {portalPaymentLabel(inv.status, inv.dueDate)}
                       </Badge>
                     </TableCell>
                     <TableCell className="text-right">
@@ -139,7 +140,7 @@ export function PortalInvoices() {
                   <p className="font-medium">{detail.invoice.dueDate.slice(0, 10) < localToday() ? "Payment overdue" : "Payment pending"}</p>
                   <p className="text-muted-foreground">
                     {formatCurrency(detail.balance)} due by {formatDate(detail.invoice.dueDate)}
-                    {detail.paid > 0 ? ` · ${formatCurrency(detail.paid)} already paid` : ""}
+                    {detail.paid > 0 || detail.tds > 0 ? ` · ${formatCurrency(detail.paid)} already paid${detail.tds > 0 ? ` (incl. ${formatCurrency(detail.tds)} TDS)` : ""}` : ""}
                   </p>
                 </div>
               ) : detail.invoice.status === "paid" ? (
