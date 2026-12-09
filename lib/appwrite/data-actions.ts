@@ -9,6 +9,7 @@ import { ID, Query } from "node-appwrite"
 import { createAdminClient, getLoggedInUser, siteOrigin } from "./server"
 import { publicPaymentProviders, readPaymentsConfig } from "@/lib/payments/config"
 import { createPaymentLink } from "@/lib/payments/create"
+import { stageInvoiceForPayment, syncInvoicePaymentStatus } from "@/lib/payments/record"
 import type { GatewayProviderId } from "@/lib/payments/types"
 import { summarizeCollections } from "@/lib/finance/collections"
 import { rupeeLabel } from "@/lib/finance/money"
@@ -23,7 +24,6 @@ import {
   assertTotalCoversPayments,
   paidCents as sumPaidCents,
   remainingCents,
-  statusAfterPaymentChange,
   toCents,
 } from "@/lib/finance/invoice-state"
 import { recordAction } from "@/lib/action-events"
@@ -1913,57 +1913,36 @@ export async function recordPayment(data: {
 }) {
   return recordAction("record_payment", async () => {
     await requireFinanceWrite()
-    assertInput(paymentSchema, data)
+    const parsed = assertInput(paymentSchema, data)
     const { databases } = await createStaffClient()
 
     const doc = await withTransaction(databases, async (transactionId) => {
       const databaseId = await workspaceDatabaseId()
-      const invoice = await stageInvoiceForPayment(databases, data.invoiceId, transactionId)
+      const invoice = await stageInvoiceForPayment(databases, parsed.invoiceId, transactionId)
       if (invoice.status === "cancelled") throw new AppError("invalid", "Cannot record payment on a cancelled invoice.")
       if (invoice.status === "draft") throw new AppError("invalid", "Mark the invoice as sent before recording payment.")
       const payments = await listAllDocuments<InvoicePayment>(
-        databases, C.invoicePayments, [Query.equal("invoice", data.invoiceId), Query.orderAsc("$id")], transactionId,
+        databases, C.invoicePayments, [Query.equal("invoice", parsed.invoiceId), Query.orderAsc("$id")], transactionId,
       )
-      assertPaymentWithinBalance({ paid: sumPaidCents(payments), total: toCents(invoice.total), amount: data.amount })
+      assertPaymentWithinBalance({ paid: sumPaidCents(payments), total: toCents(invoice.total), amount: parsed.amount })
       const payment = await databases.createRow({ databaseId, tableId: C.invoicePayments, rowId: ID.unique(), data: {
-        invoice: data.invoiceId,
-        amount: data.amount,
-        paymentDate: data.paymentDate,
-        paymentMethod: data.paymentMethod,
-        reference: data.reference || null,
-        notes: data.notes || null,
+        invoice: parsed.invoiceId,
+        amount: parsed.amount,
+        paymentDate: parsed.paymentDate,
+        paymentMethod: parsed.paymentMethod,
+        reference: parsed.reference || null,
+        notes: parsed.notes || null,
       }, permissions: undefined, transactionId })
       await syncInvoicePaymentStatus(databases, invoice, transactionId)
       return payment
     })
 
-    await logActivity("created", rupeeLabel(data.amount), "invoice", "Payment recorded", data.invoiceId)
+    await logActivity("created", rupeeLabel(parsed.amount), "invoice", "Payment recorded", parsed.invoiceId)
     revalidatePath("/invoices")
     revalidatePath("/dashboard")
     revalidatePath("/reports")
     return plainAppwriteData(doc as unknown as InvoicePayment)
   })
-}
-
-async function stageInvoiceForPayment(databases: StaffDatabases, invoiceId: string, transactionId: string) {
-  const databaseId = await workspaceDatabaseId()
-  // Read the snapshot first, then stage a write to a real attribute so competing
-  // transactions conflict. Writing an empty payload relies on Appwrite accepting
-  // a no-op update, which is not guaranteed across versions.
-  const invoice = await databases.getRow({ databaseId, tableId: C.invoices, rowId: invoiceId, transactionId })
-  const status = typeof invoice.status === "string" ? invoice.status : "draft"
-  await databases.updateRow({ databaseId, tableId: C.invoices, rowId: invoiceId, data: { status }, permissions: undefined, transactionId })
-  return invoice as unknown as Invoice
-}
-
-async function syncInvoicePaymentStatus(databases: StaffDatabases, invoice: Invoice, transactionId: string) {
-  const payments = await listAllDocuments<InvoicePayment>(
-    databases, C.invoicePayments, [Query.equal("invoice", invoice.$id), Query.orderAsc("$id")], transactionId,
-  )
-  const status = statusAfterPaymentChange(invoice, payments, new Date().toISOString().slice(0, 10))
-  if (status !== invoice.status) {
-    await databases.updateRow({ databaseId: await workspaceDatabaseId(), tableId: C.invoices, rowId: invoice.$id, data: { status }, permissions: undefined, transactionId })
-  }
 }
 
 export async function deletePayment(id: string) {

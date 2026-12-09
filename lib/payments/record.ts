@@ -18,6 +18,32 @@ export type RecordGatewayResult =
   | { recorded: false; reason: "duplicate" | "already_paid" | "cancelled" | "draft" | "invoice_not_found" }
 
 /**
+ * Read the invoice snapshot, then stage a write to a real attribute so
+ * competing transactions conflict. Writing an empty payload relies on
+ * Appwrite accepting a no-op update, which is not guaranteed across versions.
+ * Shared by staff payments, invoice edits, recalculation and the gateway.
+ */
+export async function stageInvoiceForPayment(databases: Awaited<ReturnType<typeof createAdminClient>>["databases"], invoiceId: string, transactionId: string): Promise<Invoice> {
+  const databaseId = await workspaceDatabaseId()
+  const invoice = await databases.getRow({ databaseId, tableId: C.invoices, rowId: invoiceId, transactionId })
+  const status = typeof invoice.status === "string" ? invoice.status : "draft"
+  await databases.updateRow({ databaseId, tableId: C.invoices, rowId: invoiceId, data: { status }, permissions: undefined, transactionId })
+  return invoice as unknown as Invoice
+}
+
+/** Re-derive and persist the invoice status from its recorded payments. Returns the new status. */
+export async function syncInvoicePaymentStatus(databases: Awaited<ReturnType<typeof createAdminClient>>["databases"], invoice: Invoice, transactionId: string): Promise<string> {
+  const payments = await listAllDocuments<InvoicePayment>(
+    databases, C.invoicePayments, [Query.equal("invoice", invoice.$id), Query.orderAsc("$id")], transactionId,
+  )
+  const status = statusAfterPaymentChange(invoice, payments, new Date().toISOString().slice(0, 10))
+  if (status !== invoice.status) {
+    await databases.updateRow({ databaseId: await workspaceDatabaseId(), tableId: C.invoices, rowId: invoice.$id, data: { status }, permissions: undefined, transactionId })
+  }
+  return status
+}
+
+/**
  * Record a verified gateway payment against its invoice, using the same
  * transactional staging as the staff recordPayment action. Idempotent by
  * provider payment id (stored in the payment `reference`): Razorpay retries
@@ -32,8 +58,7 @@ export async function recordGatewayPayment(parsed: ParsedGatewayPayment): Promis
     return await withTransaction(databases, async transactionId => {
       let invoice: Invoice
       try {
-        const row = await databases.getRow({ databaseId, tableId: C.invoices, rowId: parsed.invoiceId, transactionId })
-        invoice = row as unknown as Invoice
+        invoice = await stageInvoiceForPayment(databases, parsed.invoiceId, transactionId)
       } catch (error) {
         if (isNotFoundError(error)) throw new TxAbort<RecordGatewayResult>({ recorded: false, reason: "invoice_not_found" })
         throw error
@@ -41,13 +66,6 @@ export async function recordGatewayPayment(parsed: ParsedGatewayPayment): Promis
 
       if (invoice.status === "cancelled") throw new TxAbort<RecordGatewayResult>({ recorded: false, reason: "cancelled" })
       if (invoice.status === "draft") throw new TxAbort<RecordGatewayResult>({ recorded: false, reason: "draft" })
-
-      // Stage the invoice row so a concurrent staff payment conflicts instead
-      // of both passing the balance check.
-      await databases.updateRow({
-        databaseId, tableId: C.invoices, rowId: invoice.$id,
-        data: { status: invoice.status }, permissions: undefined, transactionId,
-      })
 
       const existing = await listAllDocuments<InvoicePayment>(databases, C.invoicePayments, [
         Query.equal("invoice", invoice.$id), Query.orderAsc("$id"),
@@ -77,14 +95,7 @@ export async function recordGatewayPayment(parsed: ParsedGatewayPayment): Promis
         permissions: undefined, transactionId,
       })
 
-      const updatedPayments = [...existing, { amount: amountCents / 100 } as InvoicePayment]
-      const status = statusAfterPaymentChange(invoice, updatedPayments, new Date().toISOString().slice(0, 10))
-      if (status !== invoice.status) {
-        await databases.updateRow({
-          databaseId, tableId: C.invoices, rowId: invoice.$id,
-          data: { status }, permissions: undefined, transactionId,
-        })
-      }
+      const status = await syncInvoicePaymentStatus(databases, invoice, transactionId)
 
       return { recorded: true, status } satisfies RecordGatewayResult
     })
