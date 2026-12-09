@@ -1254,14 +1254,19 @@ export async function deleteBudget(id: string) {
     assertInput(idSchema, id)
     const { databases } = await createStaffClient()
     const databaseId = await workspaceDatabaseId()
-    const budget = await databases.getRow({ databaseId, tableId: C.budgets, rowId: id })
-    const installments = await listAllDocuments<BudgetInstallment>(databases, C.budgetInstallments, [
-      Query.equal("budget", id), Query.orderAsc("$id"),
-    ])
-    if (installments.some(installment => installment.status === "paid")) {
-      throw new AppError("invalid", "Reverse the paid installments before deleting this budget.")
-    }
-    await databases.deleteRow({ databaseId, tableId: C.budgets, rowId: id })
+    // Check-then-delete inside one transaction so an installment cannot flip
+    // to paid between the check and the cascading delete.
+    const budget = await withTransaction(databases, async transactionId => {
+      const current = await databases.getRow({ databaseId, tableId: C.budgets, rowId: id, transactionId })
+      const installments = await listAllDocuments<BudgetInstallment>(databases, C.budgetInstallments, [
+        Query.equal("budget", id), Query.orderAsc("$id"),
+      ], transactionId)
+      if (installments.some(installment => installment.status === "paid")) {
+        throw new AppError("invalid", "Reverse the paid installments before deleting this budget.")
+      }
+      await databases.deleteRow({ databaseId, tableId: C.budgets, rowId: id, transactionId })
+      return current
+    })
     await logActivity("deleted", rupeeLabel(Number(budget.totalAmount)), "budget", "Budget removed", id, relationId(budget.project))
     revalidatePath("/projects")
   })
@@ -1351,11 +1356,15 @@ export async function deleteInstallment(id: string) {
     await requireFinanceWrite()
     assertInput(idSchema, id)
     const { databases } = await createStaffClient()
-    const installment = await databases.getRow({ databaseId: await workspaceDatabaseId(), tableId: C.budgetInstallments, rowId: id })
-    if (installment.status === "paid") {
-      throw new AppError("invalid", "Reverse this paid installment (mark it pending) before deleting it.")
-    }
-    await databases.deleteRow({ databaseId: await workspaceDatabaseId(), tableId: C.budgetInstallments, rowId: id })
+    const databaseId = await workspaceDatabaseId()
+    const installment = await withTransaction(databases, async transactionId => {
+      const current = await databases.getRow({ databaseId, tableId: C.budgetInstallments, rowId: id, transactionId })
+      if (current.status === "paid") {
+        throw new AppError("invalid", "Reverse this paid installment (mark it pending) before deleting it.")
+      }
+      await databases.deleteRow({ databaseId, tableId: C.budgetInstallments, rowId: id, transactionId })
+      return current
+    })
     await logActivity("deleted", rupeeLabel(Number(installment.amount)), "budget", "Installment removed", id)
     revalidatePath("/projects")
   })
@@ -1835,6 +1844,15 @@ export async function deleteInvoice(id: string) {
     await requireFinanceWrite()
     assertInput(idSchema, id)
     const { databases } = await createStaffClient()
+    // Deleting cascades to items and payments, so a paid invoice must never
+    // be deletable: reverse its payments (or cancel it) first instead.
+    const payments = await databases.listRows({
+      databaseId: await workspaceDatabaseId(), tableId: C.invoicePayments,
+      queries: [Query.equal("invoice", id), Query.limit(1)],
+    })
+    if (payments.rows.length > 0) {
+      throw new AppError("invalid", "This invoice has recorded payments. Reverse the payments before deleting it — deleting would erase the payment history.")
+    }
     await deleteWithLog(databases, C.invoices, id, row => String(row.invoiceNumber), "invoice", "Invoice removed", ["/invoices"], row => typeof row.projectId === "string" ? row.projectId : null)
   })
 }
@@ -2688,15 +2706,20 @@ export async function respondToQuotation(quotationId: string, decision: "accepte
     const client = await requirePortalClientWrite()
     const { databases } = await createAdminClient()
     const databaseId = await workspaceDatabaseId()
-    const quotation = await databases.getRow({ databaseId, tableId: C.quotations, rowId: quotationId })
-    if (relationId(quotation.client) !== client.$id) throw new AppError("not_found")
-    if (quotation.status !== "sent") {
-      throw new AppError("invalid", "This quotation is no longer open for a response.")
-    }
-    if (quotation.validUntil && new Date(quotation.validUntil).getTime() < Date.now()) {
-      throw new AppError("invalid", "This quotation has expired. Contact your agency for a fresh quotation.")
-    }
-    await databases.updateRow({ databaseId, tableId: C.quotations, rowId: quotationId, data: { status: decision } })
+    // Read-check-write inside one transaction: two client contacts responding
+    // at once must not both succeed with contradictory outcomes.
+    const quotation = await withTransaction(databases, async transactionId => {
+      const current = await databases.getRow({ databaseId, tableId: C.quotations, rowId: quotationId, transactionId })
+      if (relationId(current.client) !== client.$id) throw new AppError("not_found")
+      if (current.status !== "sent") {
+        throw new AppError("invalid", "This quotation is no longer open for a response.")
+      }
+      if (current.validUntil && new Date(current.validUntil).getTime() < Date.now()) {
+        throw new AppError("invalid", "This quotation has expired. Contact your agency for a fresh quotation.")
+      }
+      await databases.updateRow({ databaseId, tableId: C.quotations, rowId: quotationId, data: { status: decision }, transactionId })
+      return current
+    })
     await logActivity("updated", String(quotation.quotationNumber), "quotation", `Client ${decision} the quotation`, quotationId, quotation.projectId ? String(quotation.projectId) : null)
     revalidatePath("/portal/quotes")
     revalidatePath("/quotes")

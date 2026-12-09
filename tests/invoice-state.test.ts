@@ -113,6 +113,15 @@ test("totals may not fall below money already received, and cancelled totals are
   assert.doesNotThrow(() => assertInvoiceTotalsEditable("sent"))
 })
 
+test("paid invoice totals are frozen, and a cancelled zero invoice cannot resurrect as paid", () => {
+  assertInvalid(() => assertInvoiceTotalsEditable("paid"), /paid invoice/)
+  assertInvalid(
+    () => assertStatusTransition({ currentStatus: "cancelled", targetStatus: "paid", paid: 0, total: 0 }),
+    /Cancelled invoices cannot/,
+  )
+  assert.equal(toCents(1.005), 101)
+})
+
 test("past-due comparison ignores the time component and missing dates", () => {
   assert.equal(isPastDue("2026-05-19T18:30:00.000+00:00", TODAY), true)
   assert.equal(isPastDue("2026-05-20T00:00:00.000+00:00", TODAY), false)

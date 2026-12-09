@@ -15,7 +15,9 @@ export type InvoiceStatus = Invoice["status"]
 export type PaymentLike = Pick<InvoicePayment, "amount">
 
 export function toCents(amount: number): number {
-  return Math.round(amount * 100)
+  // Same epsilon nudge as roundMoney (lib/finance/documents.ts) so the two
+  // rounding paths can never disagree by a cent on values like 1.005.
+  return Math.round(amount * (1 + Number.EPSILON) * 100)
 }
 
 /** Cents already received against an invoice. */
@@ -73,6 +75,11 @@ export function assertStatusTransition({
     if (paid > 0) throw new AppError("invalid", "Reverse payments before cancelling this invoice.")
     return
   }
+  // Cancelled is terminal even for zero-total invoices, where paid === total
+  // would otherwise satisfy the paid check below and resurrect the invoice.
+  if (currentStatus === "cancelled") {
+    throw new AppError("invalid", "Cancelled invoices cannot be reactivated.")
+  }
   if (targetStatus === "paid") {
     if (paid !== total) throw new AppError("invalid", "Cannot mark an invoice paid without exact recorded payments.")
     return
@@ -82,9 +89,6 @@ export function assertStatusTransition({
   }
   if (targetStatus === "draft" && paid > 0) {
     throw new AppError("invalid", "Cannot return an invoice with payments to draft.")
-  }
-  if (currentStatus === "cancelled") {
-    throw new AppError("invalid", "Cancelled invoices cannot be reactivated.")
   }
   if (currentStatus === "paid") {
     throw new AppError("invalid", "Remove recorded payments before changing paid invoice status.")
@@ -106,7 +110,12 @@ export function assertTotalCoversPayments({ paid, total }: { paid: number; total
   if (paid > total) throw new AppError("invalid", "Cannot reduce invoice total below amount paid.")
 }
 
-/** A cancelled invoice's money fields are frozen. */
+/**
+ * Money fields (items, tax, discount) are frozen once an invoice is settled:
+ * editing a paid invoice would silently reopen a bill the client already
+ * paid. Reverse the payments first, then correct the totals.
+ */
 export function assertInvoiceTotalsEditable(status: InvoiceStatus) {
   if (status === "cancelled") throw new AppError("invalid", "Cancelled invoice totals cannot be changed.")
+  if (status === "paid") throw new AppError("invalid", "A paid invoice's totals cannot be changed. Reverse the recorded payments first.")
 }
