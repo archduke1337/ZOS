@@ -332,7 +332,7 @@ const quotations: CollDef = {
       defaultValue: "draft",
     },
     { key: "subtotal", type: "float", required: true, min: 0 },
-    { key: "taxRate", type: "float", required: false, defaultValue: 18, min: 0, max: 100 },
+    { key: "taxRate", type: "float", required: false, defaultValue: 0, min: 0, max: 100 },
     { key: "taxAmount", type: "float", required: false, min: 0 },
     { key: "discount", type: "float", required: false, defaultValue: 0, min: 0 },
     { key: "total", type: "float", required: true, min: 0 },
@@ -373,7 +373,7 @@ const invoices: CollDef = {
       defaultValue: "draft",
     },
     { key: "subtotal", type: "float", required: true, min: 0 },
-    { key: "taxRate", type: "float", required: false, defaultValue: 18, min: 0, max: 100 },
+    { key: "taxRate", type: "float", required: false, defaultValue: 0, min: 0, max: 100 },
     { key: "taxAmount", type: "float", required: false, min: 0 },
     { key: "discount", type: "float", required: false, defaultValue: 0, min: 0 },
     { key: "total", type: "float", required: true, min: 0 },
@@ -414,7 +414,49 @@ const invoicePayments: CollDef = {
     },
     { key: "reference", type: "string", size: 200, required: false },
     { key: "notes", type: "string", size: 500, required: false },
+    // Client-generated key so a lost-response retry cannot double-book a
+    // staff payment; uniqueness is enforced by index where present.
+    { key: "idempotencyKey", type: "string", size: 64, required: false },
+    // Set only for gateway bookings (e.g. "razorpay:pay_…"): the dedupe key
+    // the webhook path checks, with a unique index as the DB backstop.
+    { key: "gatewayReference", type: "string", size: 200, required: false },
     // 'invoice' is a relationship → invoices
+  ],
+};
+
+/**
+ * Persisted Razorpay payment links. Links used to exist only at the provider,
+ * so the app could neither expire/revoke stale links nor tell how much money
+ * was collected outside the ledger. `invoiceId` is a plain string FK.
+ */
+const paymentLinks: CollDef = {
+  id: "payment_links",
+  name: "Payment Links",
+  attributes: [
+    { key: "invoiceId", type: "string", size: 36, required: true },
+    { key: "provider", type: "string", size: 20, required: true },
+    { key: "referenceId", type: "string", size: 100, required: true },
+    { key: "amount", type: "float", required: true, min: 0 },
+    { key: "status", type: "enum", elements: ["active", "paid", "cancelled", "expired"], required: true, defaultValue: "active" },
+    { key: "channel", type: "string", size: 20, required: false },
+    { key: "expiresAt", type: "datetime", required: false },
+  ],
+};
+
+/**
+ * Gateway events that could not be booked (paid but cancelled/draft/missing
+ * invoice, over-collection excess, refund notices). The webhook dead-letter
+ * queue: reconciliation reads this table instead of server logs.
+ */
+const gatewayEvents: CollDef = {
+  id: "gateway_events",
+  name: "Gateway Events",
+  attributes: [
+    { key: "eventType", type: "string", size: 100, required: true },
+    { key: "invoiceId", type: "string", size: 36, required: false },
+    { key: "providerPaymentId", type: "string", size: 100, required: false },
+    { key: "amountCents", type: "integer", required: false, min: 0 },
+    { key: "reason", type: "string", size: 200, required: false },
   ],
 };
 
@@ -556,7 +598,7 @@ const activities: CollDef = {
 // EXPORTS
 // ============================================================================
 
-/** All 27 collections in creation order (independent first, dependents after) */
+/** All workspace collections in creation order (independent first, dependents after) */
 const workspaceInvites: CollDef = {
   id: "workspace_invites",
   name: "Workspace invitations",
@@ -576,6 +618,8 @@ export const COLLECTIONS: CollDef[] = [
   clients,
   services,
   documents,
+  paymentLinks,
+  gatewayEvents,
   // Dependent on above
   userRoles,
   clientUsers,
@@ -753,7 +797,7 @@ export const INDEXES: IdxDef[] = [
   // Clients
   { collection: "clients", key: "idx_status", type: "key", attributes: ["status"] },
   { collection: "clients", key: "idx_name_search", type: "fulltext", attributes: ["name"] },
-  { collection: "client_users", key: "idx_userId", type: "key", attributes: ["userId"] },
+  { collection: "client_users", key: "idx_unique_userId", type: "unique", attributes: ["userId"] },
 
   // Projects
   { collection: "projects", key: "idx_status", type: "key", attributes: ["status"] },
@@ -772,6 +816,7 @@ export const INDEXES: IdxDef[] = [
   // Task Dependencies
   { collection: "task_dependencies", key: "idx_taskId", type: "key", attributes: ["taskId"] },
   { collection: "task_dependencies", key: "idx_dependsOn", type: "key", attributes: ["dependsOnTaskId"] },
+  { collection: "task_dependencies", key: "idx_unique_pair", type: "unique", attributes: ["taskId", "dependsOnTaskId", "type"] },
 
   // Task Comments
   { collection: "task_comments", key: "idx_taskId", type: "key", attributes: ["taskId"] },
@@ -793,6 +838,15 @@ export const INDEXES: IdxDef[] = [
   { collection: "invoices", key: "idx_status", type: "key", attributes: ["status"] },
   { collection: "invoices", key: "idx_invoiceNumber", type: "unique", attributes: ["invoiceNumber"] },
   { collection: "invoices", key: "idx_projectId", type: "key", attributes: ["projectId"] },
+
+  // Invoice Payments (idempotency backstops for staff retries + gateway dedupe)
+  { collection: "invoice_payments", key: "idx_unique_idempotencyKey", type: "unique", attributes: ["idempotencyKey"] },
+  { collection: "invoice_payments", key: "idx_unique_gatewayReference", type: "unique", attributes: ["gatewayReference"] },
+
+  // Payment Links & Gateway Events
+  { collection: "payment_links", key: "idx_invoiceId", type: "key", attributes: ["invoiceId"] },
+  { collection: "payment_links", key: "idx_referenceId", type: "unique", attributes: ["referenceId"] },
+  { collection: "gateway_events", key: "idx_invoiceId", type: "key", attributes: ["invoiceId"] },
 
   // Document Links
   { collection: "document_links", key: "idx_entity", type: "key", attributes: ["entityType", "entityId"] },

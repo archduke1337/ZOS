@@ -67,6 +67,8 @@ const COLLECTIONS = registryEnabled ? [...agencyTables, ...WORKSPACE_REGISTRY_TA
 const INDEXES = registryEnabled ? [...agencyIndexes, ...WORKSPACE_REGISTRY_INDEXES] : agencyIndexes;
 const BOOTSTRAP_ADMIN_USER_ID = process.env.APPWRITE_BOOTSTRAP_ADMIN_USER_ID?.trim();
 const IS_RESET = process.argv.includes("--reset");
+const FORCE_RESET = process.argv.includes("--force");
+const PRUNE_OBSOLETE = process.argv.includes("--prune");
 
 // ============================================================================
 // Helpers
@@ -439,10 +441,21 @@ async function createAttributes() {
       tableId,
       queries: [Query.limit(100)],
     });
-    const existing = new Set(columns.map((column) => column.key));
+    const existingColumns = new Map(columns.map((column) => [column.key, column]));
+    const existing = new Set(existingColumns.keys());
     for (const attr of col.attributes) {
       if (existing.has(attr.key)) {
-        logSkip(`  ${attr.key}`);
+        // Existing columns are never altered by sync; report drift loudly
+        // instead of silently leaving schema.ts and the DB disagreeing.
+        const current = existingColumns.get(attr.key) as unknown as { type?: string; size?: number } | undefined;
+        const drift: string[] = [];
+        if (current?.type && attr.type !== "enum" && current.type !== attr.type) drift.push(`type ${current.type} != ${attr.type}`);
+        if (current?.size !== undefined && attr.size !== undefined && current.size !== attr.size) drift.push(`size ${current.size} != ${attr.size}`);
+        if (drift.length > 0) {
+          console.warn(`  ! DRIFT ${col.name}.${attr.key}: live DB has ${drift.join(", ")} — sync cannot alter it; plan a migration or reset.`);
+        } else {
+          logSkip(`  ${attr.key}`);
+        }
         continue;
       }
       try {
@@ -707,13 +720,23 @@ async function main() {
   validateEnv();
   initClient();
 
+  if (IS_RESET && !FORCE_RESET) {
+    throw new Error(
+      "Refusing to wipe the database without --force. Reset deletes the database and ALL buckets/files with no undo. " +
+      "Re-run as: npm run setup-db:reset -- --force",
+    );
+  }
   if (IS_RESET) {
     await resetEverything();
   }
   await ensureDatabase();
 
   await createCollections();
-  await pruneObsoleteSchema();
+  if (PRUNE_OBSOLETE) {
+    await pruneObsoleteSchema();
+  } else {
+    log("Skipping obsolete-column prune (pass --prune to drop columns absent from schema.ts; their data is discarded).");
+  }
   await createAttributes();
   await waitForAllAttributes();
   await createRelationships();
