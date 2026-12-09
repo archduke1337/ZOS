@@ -35,6 +35,22 @@ export const requireUser = cache(async (): Promise<SessionUser> => {
   return user
 })
 
+/**
+ * The signed-in user's staff role name, or null. Unlike the guards this never
+ * throws for portal-only accounts, so the client session can advertise the
+ * role for UI gating (the server still enforces every write).
+ */
+export const getSessionRoleName = cache(async (): Promise<string | null> => {
+  const user = await getLoggedInUser()
+  if (!user) return null
+  try {
+    const { databases } = await createAdminClient()
+    return await resolveRoleName(databases, user.$id)
+  } catch {
+    return null
+  }
+})
+
 async function resolveRoleName(
   databases: Awaited<ReturnType<typeof createAdminClient>>["databases"],
   userId: string,

@@ -16,6 +16,7 @@ import { revalidatePath } from "next/cache"
 import { currentSlot, workspaceDatabaseId } from "@/lib/workspaces/current"
 import { findInvitation } from "@/lib/workspaces/invite-store"
 import { getSignupMode, verifySignupAllowed } from "@/lib/auth/signup-policy"
+import { getSessionRoleName } from "@/lib/auth/guards"
 import { loginSchema, nameSchema, signupSchema, emailSchema, passwordSchema } from "@/lib/validations"
 
 export interface AuthResult {
@@ -123,12 +124,13 @@ export async function signOut(): Promise<void> {
 /** Wrapper used by AuthProvider – returns raw Appwrite user for client-side context */
 export async function getCurrentUserAction(): Promise<{
   success: boolean
-  user: { $id: string; name: string; email: string } | null
+  user: { $id: string; name: string; email: string; role: string | null } | null
 }> {
   try {
     const user = await getLoggedInUser()
     if (!user) return { success: false, user: null }
-    return { success: true, user: { $id: user.$id, name: user.name, email: user.email } }
+    const role = await getSessionRoleName()
+    return { success: true, user: { $id: user.$id, name: user.name, email: user.email, role } }
   } catch {
     return { success: false, user: null }
   }

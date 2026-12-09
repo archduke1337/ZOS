@@ -5,7 +5,6 @@ import { PageHeading } from "@/components/ui/page-heading"
 
 import { useTransition, useEffect } from "react"
 import { useAuth } from "@/components/auth/auth-provider"
-import { useWorkspaceStaff } from "@/hooks/use-data"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { z } from "zod"
@@ -38,12 +37,11 @@ const passwordSchema = z
 
 export function ProfilePage() {
   const { user, refresh } = useAuth()
-  const { staff } = useWorkspaceStaff()
   const { toast } = useToast()
   const [isPendingProfile, startProfileTransition] = useTransition()
   const [isPendingPassword, startPasswordTransition] = useTransition()
 
-  const currentStaff = staff.find((member) => member.userId === user?.$id)
+  const currentRole = user?.role ?? null
 
   const profileForm = useForm<z.infer<typeof profileSchema>>({
     resolver: zodResolver(profileSchema),
@@ -156,10 +154,10 @@ export function ProfilePage() {
                   Active
                 </Badge>
               </div>
-              {currentStaff && (
+              {currentRole && (
                 <div className="flex items-center justify-between">
                   <span className="text-sm text-muted-foreground">Role</span>
-                  <Badge variant="outline">{currentStaff.role.replace(/_/g, " ")}</Badge>
+                  <Badge variant="outline">{currentRole.replace(/_/g, " ")}</Badge>
                 </div>
               )}
             </div>

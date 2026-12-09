@@ -1,5 +1,6 @@
 "use client"
 
+import { FinanceReadOnlyNotice } from "@/components/finance/finance-readonly-notice"
 import { actionErrorMessage } from "@/lib/ui/action-error"
 import { formatDate } from "@/lib/dates"
 import { relationId } from "@/lib/appwrite/activity-project"
@@ -280,6 +281,7 @@ export function InvoicesPage() {
 
   return (
     <div className="space-y-6">
+      <FinanceReadOnlyNotice />
       {/* Header */}
       <div className="flex items-center justify-between flex-wrap gap-4">
         <div>

@@ -1,5 +1,6 @@
 "use client"
 
+import { FinanceReadOnlyNotice } from "@/components/finance/finance-readonly-notice"
 import { formatDate } from "@/lib/dates"
 import { formatCurrency } from "@/lib/finance/money"
 import { PageHeading } from "@/components/ui/page-heading"
@@ -238,6 +239,7 @@ export function QuotesPage() {
 
   return (
     <div className="space-y-6">
+      <FinanceReadOnlyNotice />
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between flex-wrap gap-4">
         <div>
           <PageHeading title="Quotes" description="Client proposals and approval status." />
