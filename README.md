@@ -87,22 +87,25 @@ sign-up screen says so instead of collecting details that would be rejected.
 | `SIGNUP_MODE` | no | `invite` (default), `open`, or `closed` |
 | `SIGNUP_INVITE_CODE` | invite mode | Required invite code for self-serve sign-up |
 | `NEXT_PUBLIC_SWR_REFRESH_INTERVAL` | no | Polling interval in ms (default `30000`, `0` disables). Search-only consumers never poll |
-| `RESEND_API_KEY` | no | Sends workspace invitations through [Resend](https://resend.com). Without it, invitations still work: the link is displayed for you to deliver by hand |
-| `EMAIL_FROM` | with the key | Verified sender, e.g. `ZOS <no-reply@yourdomain.com>` |
+| _(none)_ | — | Invitation email goes through Appwrite Messaging; connect a provider in the Console (Messaging → Providers). Without one, invitations still work: the link is displayed for you to deliver by hand |
 | `ZOS_WORKSPACE_NAME` | no | Agency name used in invitation emails (defaults to "your workspace") |
 
 Collection and bucket IDs default to their schema names; every one can be overridden with `NEXT_PUBLIC_AMS_*_COLLECTION_ID` / `NEXT_PUBLIC_AMS_*_BUCKET_ID` (see `lib/appwrite/config.ts`).
 
 ### Email
 
-Invitations are the only message the app sends itself, through Resend when
-`RESEND_API_KEY` and `EMAIL_FROM` are set. The send is best-effort: if the provider
-is down or unconfigured the invitation is still created and the admin is shown the
-link, so nothing is lost.
+Invitations are the only message the app sends itself, through Appwrite
+Messaging (`lib/email/appwrite.ts`) once an email provider is connected in
+the Console (Messaging → Providers — Resend, SMTP, SendGrid, Mailgun, SES or
+Bird; the provider's credentials live there, not in this app's env). The
+server `APPWRITE_API_KEY` needs the messaging scopes for it. The send is
+best-effort: if no provider is connected or it fails, the invitation is still
+created and the admin is shown the link, so nothing is lost.
 
-Password recovery links are sent by Appwrite, not by the app, so they need the
-project's SMTP settings filled in (Console → Settings → SMTP). Resend works there
-too: host `smtp.resend.com`, port `465`, user `resend`, password = the API key.
+Password recovery links are sent by Appwrite Auth, not by the app, so they
+need the project's SMTP settings filled in (Console → Settings → SMTP).
+Resend works there too: host `smtp.resend.com`, port `465`, user `resend`,
+password = the API key.
 
 ## Scripts
 

@@ -1,41 +1,54 @@
 import assert from "node:assert/strict"
 import test, { afterEach, beforeEach } from "node:test"
-import { emailConfigured, sendEmail } from "../lib/email/resend"
+import { emailConfigured, sendEmail } from "../lib/email/appwrite"
 
 const originalFetch = globalThis.fetch
-const savedEnv = { key: process.env.RESEND_API_KEY, from: process.env.EMAIL_FROM }
+const KEYS = ["APPWRITE_API_KEY", "NEXT_PUBLIC_APPWRITE_ENDPOINT", "NEXT_PUBLIC_APPWRITE_PROJECT", "APPWRITE_ENDPOINT", "APPWRITE_PROJECT_ID"] as const
+const savedEnv = Object.fromEntries(KEYS.map(key => [key, process.env[key]]))
+
+function clearEnv() {
+  for (const key of KEYS) delete process.env[key]
+}
+function configure() {
+  process.env.APPWRITE_API_KEY = "test-key"
+  process.env.NEXT_PUBLIC_APPWRITE_ENDPOINT = "https://cloud.example.test/v1"
+  process.env.NEXT_PUBLIC_APPWRITE_PROJECT = "test-project"
+}
 
 beforeEach(() => {
-  delete process.env.RESEND_API_KEY
-  delete process.env.EMAIL_FROM
+  clearEnv()
 })
 
 afterEach(() => {
   globalThis.fetch = originalFetch
-  if (savedEnv.key === undefined) delete process.env.RESEND_API_KEY
-  else process.env.RESEND_API_KEY = savedEnv.key
-  if (savedEnv.from === undefined) delete process.env.EMAIL_FROM
-  else process.env.EMAIL_FROM = savedEnv.from
+  clearEnv()
+  for (const key of KEYS) {
+    const saved = savedEnv[key]
+    if (saved !== undefined) process.env[key] = saved
+  }
 })
 
 type FetchCall = { url: string; init: { method?: string; headers: Record<string, string>; body: string } }
-type FetchResult = { ok: boolean; status: number; text: () => Promise<string> }
 
-function stubFetch(handler: () => Promise<FetchResult>) {
+function stubFetch(handler: (url: string) => Promise<{ ok: boolean; status: number; json: () => Promise<unknown>; text: () => Promise<string> }>) {
   const calls: FetchCall[] = []
   globalThis.fetch = (async (url: string | URL, init?: RequestInit) => {
+    const href = String(url)
     calls.push({
-      url: String(url),
+      url: href,
       init: {
         method: init?.method,
         headers: (init?.headers ?? {}) as Record<string, string>,
         body: String(init?.body ?? ""),
       },
     })
-    return handler()
+    return handler(href)
   }) as typeof fetch
   return calls
 }
+
+const okJson = (body: unknown) => ({ ok: true, status: 200, json: async () => body, text: async () => "" })
+const providerOk = () => okJson({ providers: [{ type: "email", provider: "resend", enabled: true }] })
 
 const message = { to: "client@example.com", subject: "Invoice INV-1", html: "<p>Hi</p>", text: "Hi" }
 
@@ -45,58 +58,44 @@ test("unconfigured email is a supported no-op, not an error", async () => {
   globalThis.fetch = async () => { called = true; throw new Error("must not be called") }
   assert.deepEqual(await sendEmail(message), { sent: false, reason: "Email is not configured." })
   assert.equal(called, false)
-
-  process.env.RESEND_API_KEY = "re_test"
-  assert.equal(emailConfigured(), false)
-  assert.deepEqual(await sendEmail(message), { sent: false, reason: "Email is not configured." })
 })
 
-test("sends the Resend payload with auth and optional reply-to", async () => {
-  process.env.RESEND_API_KEY = "re_test_123"
-  process.env.EMAIL_FROM = "ZOS <hello@example.com>"
+test("without an enabled email provider it reports that, without sending", async () => {
+  configure()
   assert.equal(emailConfigured(), true)
-
-  const calls = stubFetch(async () => ({ ok: true, status: 200, text: async () => "" }))
-  assert.deepEqual(await sendEmail({ ...message, replyTo: "reply@example.com" }), { sent: true })
-
+  const calls = stubFetch(async () => okJson({ providers: [{ type: "sms", provider: "twilio", enabled: true }] }))
+  assert.deepEqual(await sendEmail(message), { sent: false, reason: "No email provider is configured in Appwrite (Messaging → Providers)." })
   assert.equal(calls.length, 1)
-  assert.equal(calls[0].url, "https://api.resend.com/emails")
-  assert.equal(calls[0].init.method, "POST")
-  assert.equal(calls[0].init.headers.authorization, "Bearer re_test_123")
-  const body = JSON.parse(calls[0].init.body)
-  assert.deepEqual(body, {
-    from: "ZOS <hello@example.com>",
-    to: ["client@example.com"],
-    subject: "Invoice INV-1",
-    html: "<p>Hi</p>",
-    text: "Hi",
-    reply_to: "reply@example.com",
-  })
+  assert.match(calls[0].url, /\/messaging\/providers$/)
 })
 
-test("omits reply_to when not provided", async () => {
-  process.env.RESEND_API_KEY = "re_test_123"
-  process.env.EMAIL_FROM = "ZOS <hello@example.com>"
-  const calls = stubFetch(async () => ({ ok: true, status: 200, text: async () => "" }))
-  await sendEmail(message)
-  assert.equal("reply_to" in JSON.parse(calls[0].init.body), false)
+test("sends through Appwrite Messaging to the raw email address", async () => {
+  configure()
+  const calls = stubFetch(async (url) => url.includes("/messaging/providers") ? providerOk() : okJson({}))
+  assert.deepEqual(await sendEmail({ ...message, replyTo: "reply@example.com" }), { sent: true })
+  assert.equal(calls.length, 2)
+  const post = calls[1]
+  assert.match(post.url, /\/messaging\/messages\/email$/)
+  assert.equal(post.init.method, "POST")
+  assert.equal(post.init.headers["X-Appwrite-Key"], "test-key")
+  assert.equal(post.init.headers["X-Appwrite-Project"], "test-project")
+  const body = JSON.parse(post.init.body) as Record<string, unknown>
+  assert.equal(typeof body.messageId, "string")
+  assert.equal(body.subject, "Invoice INV-1")
+  assert.equal(body.content, "<p>Hi</p>")
+  assert.deepEqual(body.emails, ["client@example.com"])
+  assert.equal(body.html, true)
+  assert.equal(body.draft, false)
+  assert.equal(body.replyToEmail, "reply@example.com")
 })
 
-test("provider rejection maps to a safe reason without leaking the body", async () => {
-  process.env.RESEND_API_KEY = "bad-key"
-  process.env.EMAIL_FROM = "ZOS <hello@example.com>"
-  stubFetch(async () => ({ ok: false, status: 401, text: async () => "invalid api key detail" }))
-  const rejected = await sendEmail(message)
-  assert.deepEqual(rejected, { sent: false, reason: "The email provider rejected the API key." })
-  assert.equal(JSON.stringify(rejected).includes("invalid api key"), false)
+test("provider rejections and network failures map to plain reasons", async () => {
+  configure()
+  stubFetch(async (url) => url.includes("/messaging/providers")
+    ? providerOk()
+    : { ok: false, status: 401, json: async () => ({}), text: async () => "unauthorized" })
+  assert.deepEqual(await sendEmail(message), { sent: false, reason: "The Appwrite API key was rejected (check its messaging scopes)." })
 
-  stubFetch(async () => ({ ok: false, status: 500, text: async () => "boom" }))
-  assert.deepEqual(await sendEmail(message), { sent: false, reason: "The email provider could not send the message." })
-})
-
-test("network failure is reported as unreachable", async () => {
-  process.env.RESEND_API_KEY = "re_test_123"
-  process.env.EMAIL_FROM = "ZOS <hello@example.com>"
-  globalThis.fetch = async () => { throw new Error("ECONNRESET") }
+  stubFetch(async () => { throw new Error("socket hang up") })
   assert.deepEqual(await sendEmail(message), { sent: false, reason: "The email provider could not be reached." })
 })
