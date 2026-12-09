@@ -3,7 +3,7 @@
 import { EmptyState } from "@/components/ui/empty-state"
 import { DocumentTotalsSummary } from "@/components/finance/document-totals-summary"
 
-import { formatDate } from "@/lib/dates"
+import { formatDate, localToday } from "@/lib/dates"
 import { PageHeading } from "@/components/ui/page-heading"
 
 import { usePortalInvoices, usePaymentProviders, usePortalClient, usePortalInvoiceDetail } from "@/hooks/use-data"
@@ -19,6 +19,18 @@ import { formatCurrency, formatWholeRupees } from "@/lib/finance/money"
 import { Button } from "@/components/ui/button"
 import { humanizeStatus, invoiceStatusConfig } from "@/lib/ui/status"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
+
+/** Client-facing payment state: an unpaid issued invoice reads as pending, not internal "sent". */
+function portalPaymentLabel(status: string): string {
+  switch (status) {
+    case "sent": return "Pending payment"
+    case "overdue": return "Payment overdue"
+    case "partially_paid": return "Partially paid"
+    case "paid": return "Paid"
+    case "cancelled": return "Cancelled"
+    default: return humanizeStatus(status)
+  }
+}
 
 export function PortalInvoices() {
   const { invoices, isLoading } = usePortalInvoices()
@@ -64,7 +76,7 @@ export function PortalInvoices() {
                   <TableHead>Issue Date</TableHead>
                   <TableHead>Due Date</TableHead>
                   <TableHead className="text-right">Amount</TableHead>
-                  <TableHead>Status</TableHead>
+                  <TableHead>Payment status</TableHead>
                   <TableHead className="text-right">Details</TableHead>
                 </TableRow>
               </TableHeader>
@@ -77,7 +89,7 @@ export function PortalInvoices() {
                     <TableCell className="text-right">{formatWholeRupees(inv.total)}</TableCell>
                     <TableCell>
                       <Badge variant={invoiceStatusConfig[inv.status]?.variant ?? "secondary"}>
-                        {invoiceStatusConfig[inv.status]?.label ?? humanizeStatus(inv.status)}
+                        {portalPaymentLabel(inv.status)}
                       </Badge>
                     </TableCell>
                     <TableCell className="text-right">
@@ -116,6 +128,20 @@ export function PortalInvoices() {
                   </li>
                 ))}
               </ul>
+              {detail.balance > 0 && detail.invoice.status !== "cancelled" ? (
+                <div role="status" className={`rounded-lg border p-3 ${detail.invoice.dueDate.slice(0, 10) < localToday() ? "border-destructive/50 bg-destructive/10" : "border-warning/50 bg-warning/10"}`}>
+                  <p className="font-medium">{detail.invoice.dueDate.slice(0, 10) < localToday() ? "Payment overdue" : "Payment pending"}</p>
+                  <p className="text-muted-foreground">
+                    {formatCurrency(detail.balance)} due by {formatDate(detail.invoice.dueDate)}
+                    {detail.paid > 0 ? ` · ${formatCurrency(detail.paid)} already paid` : ""}
+                  </p>
+                </div>
+              ) : detail.invoice.status === "paid" ? (
+                <div role="status" className="rounded-lg border border-primary/30 bg-primary/10 p-3">
+                  <p className="font-medium">Paid in full</p>
+                  <p className="text-muted-foreground">Thank you — nothing is due on this invoice.</p>
+                </div>
+              ) : null}
               <div className="space-y-1 border-t pt-3">
                 <DocumentTotalsSummary subtotal={detail.invoice.subtotal} taxRate={detail.invoice.taxRate} taxAmount={detail.invoice.taxAmount} discount={detail.invoice.discount} total={detail.invoice.total} paid={detail.paid} balance={detail.balance} />
               </div>

@@ -60,7 +60,7 @@ export function PortalOverview() {
         <StatCard icon={FolderKanban} label="Projects" value={projects.length} sublabel={`${projects.filter(p => p.status === "active").length} active`} />
         <StatCard icon={Receipt} label="Invoices" value={invoices.length} sublabel={`${invoices.filter(i => i.status === "paid").length} paid`} />
         <StatCard icon={FileText} label="Quotes" value={quotations.length} sublabel={`${pendingQuotes.length} pending review`} />
-        <StatCard icon={DollarSign} label="Outstanding" value={formatWholeRupees(outstanding)} sublabel={outstanding > 0 ? `of ${formatWholeRupees(totalInvoiced)} total` : "Nothing due"} />
+        <StatCard icon={DollarSign} label="Pending payment" value={formatWholeRupees(outstanding)} sublabel={outstanding > 0 ? `of ${formatWholeRupees(totalInvoiced)} total invoiced` : "Nothing due — all paid"} />
       </div>
 
       <div className="grid gap-6 lg:grid-cols-2">
@@ -118,7 +118,7 @@ export function PortalOverview() {
                       </div>
                       <div className="flex shrink-0 items-center gap-2">
                         <span className="text-sm font-medium">{formatWholeRupees(inv.total)}</span>
-                        <Badge variant={meta.variant}>{meta.label}</Badge>
+                        <Badge variant={meta.variant}>{inv.status === "sent" ? "Pending payment" : inv.status === "overdue" ? "Payment overdue" : meta.label}</Badge>
                       </div>
                     </li>
                   )
