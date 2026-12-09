@@ -10,7 +10,9 @@ import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/s
 import {
   LayoutDashboard,
   FolderKanban,
+  FileSignature,
   LayoutTemplate,
+  Settings as SettingsIcon,
   Users,
   UsersRound,
   FileText,
@@ -37,6 +39,7 @@ const navigation = [
     { name: "Team", href: "/team", icon: UsersRound },
     { name: "Activity", href: "/activity", icon: Activity },
     { name: "Reports", href: "/reports", icon: BarChart3 },
+    { name: "Settings", href: "/settings", icon: SettingsIcon },
   ] },
   { label: "Delivery", items: [
     { name: "Projects", href: "/projects", icon: FolderKanban },
@@ -48,6 +51,7 @@ const navigation = [
   { label: "Business", items: [
     { name: "Clients", href: "/clients", icon: Users },
     { name: "Quotes", href: "/quotes", icon: FileText },
+    { name: "Contracts", href: "/contracts", icon: FileSignature },
     { name: "Services", href: "/services", icon: Briefcase },
     { name: "Case studies", href: "/case-studies", icon: BookOpen },
     { name: "Templates", href: "/templates", icon: LayoutTemplate },
