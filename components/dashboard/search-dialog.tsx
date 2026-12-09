@@ -178,7 +178,7 @@ export function SearchDialog({
                   aria-selected={index === clampedIndex}
                   onClick={() => navigate(r.href)}
                   onMouseEnter={() => setActiveIndex(index)}
-                  className={`flex h-auto min-h-11 w-full items-center justify-start gap-3 rounded-md px-3 py-2 text-left hover:bg-accent ${index === clampedIndex ? "bg-accent text-accent-foreground" : ""}`}
+                  className={`flex h-auto min-h-11 w-full items-center justify-start gap-3 rounded-md px-3 py-2 text-left hover:bg-secondary ${index === clampedIndex ? "bg-secondary text-secondary-foreground" : ""}`}
                 >
                   <r.icon className="h-4 w-4 text-muted-foreground shrink-0" />
                   <div className="flex-1 min-w-0">

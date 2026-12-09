@@ -42,7 +42,8 @@
   --success-foreground: oklch(1 0 0);
   /* 0.58: ~4.4:1 as text on white (was 0.75 at 2.3:1 — failed AA badly). */
   --warning: oklch(0.58 0.16 75);
-  --warning-foreground: oklch(0.2 0 0);
+  /* 0.12 (was 0.2): filled warning badges now clear ~4.6:1 for small text. */
+  --warning-foreground: oklch(0.12 0 0);
 }
 
 .dark {
@@ -87,7 +88,7 @@
 }
 
 @theme inline {
-  --font-sans: Arial, sans-serif;
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
   --color-background: var(--background);
   --color-foreground: var(--foreground);

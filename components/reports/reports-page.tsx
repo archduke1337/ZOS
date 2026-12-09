@@ -24,7 +24,7 @@ import {
   AreaChart, Area, Legend,
 } from "@/components/charts/lazy-recharts"
 
-const expenseCategoryColors = ["#555555", "#999999", "#777777", "#bbbbbb", "#444444", "#aaaaaa", "#888888"]
+const expenseCategoryColors = ["var(--chart-1)", "var(--chart-2)", "var(--chart-3)", "var(--chart-4)", "var(--chart-5)", "var(--chart-2)", "var(--chart-4)"]
 
 export function ReportsPage() {
   const [dateRange, setDateRange] = useState<ReportsRange>("30d")
@@ -254,12 +254,12 @@ export function ReportsPage() {
             <AreaChart data={paymentsError ? [] : monthlyTrend}>
               <defs>
                 <linearGradient id="colorRevenue" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#555555" stopOpacity={0.3} />
-                  <stop offset="95%" stopColor="#555555" stopOpacity={0} />
+                  <stop offset="5%" stopColor="var(--chart-2)" stopOpacity={0.3} />
+                  <stop offset="95%" stopColor="var(--chart-2)" stopOpacity={0} />
                 </linearGradient>
                 <linearGradient id="colorExpenses" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#888888" stopOpacity={0.3} />
-                  <stop offset="95%" stopColor="#888888" stopOpacity={0} />
+                  <stop offset="5%" stopColor="var(--chart-3)" stopOpacity={0.3} />
+                  <stop offset="95%" stopColor="var(--chart-3)" stopOpacity={0} />
                 </linearGradient>
               </defs>
               <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
@@ -270,9 +270,9 @@ export function ReportsPage() {
                 formatter={(value: number | undefined, name: string | undefined) => [formatCurrency(value ?? 0), name ?? ""]}
               />
               <Legend />
-              <Area type="monotone" dataKey="revenue" name="Payments received" stroke="#555555" fillOpacity={1} fill="url(#colorRevenue)" strokeWidth={2} />
-              <Area type="monotone" dataKey="expenses" name="Expenses" stroke="#888888" fillOpacity={1} fill="url(#colorExpenses)" strokeWidth={2} />
-              <Line type="monotone" dataKey="profit" name="Payments less expenses" stroke="#555555" strokeWidth={2} dot={{ fill: "#555555" }} />
+              <Area type="monotone" dataKey="revenue" name="Payments received" stroke="var(--chart-2)" fillOpacity={1} fill="url(#colorRevenue)" strokeWidth={2} />
+              <Area type="monotone" dataKey="expenses" name="Expenses" stroke="var(--chart-3)" fillOpacity={1} fill="url(#colorExpenses)" strokeWidth={2} />
+              <Line type="monotone" dataKey="profit" name="Payments less expenses" stroke="var(--chart-1)" strokeWidth={2} dot={{ fill: "var(--chart-1)" }} />
             </AreaChart>
           </ResponsiveContainer>
         </CardContent>

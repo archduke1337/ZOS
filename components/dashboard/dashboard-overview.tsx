@@ -399,8 +399,8 @@ export function DashboardOverview() {
               <AreaChart data={billingTrend}>
                 <defs>
                   <linearGradient id="colorRevenue" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#444444" stopOpacity={0.3} />
-                    <stop offset="95%" stopColor="#444444" stopOpacity={0} />
+                    <stop offset="5%" stopColor="var(--chart-2)" stopOpacity={0.3} />
+                    <stop offset="95%" stopColor="var(--chart-2)" stopOpacity={0} />
                   </linearGradient>
                 </defs>
                 <XAxis dataKey="day" tick={{ fill: "var(--muted-foreground)", fontSize: 12 }} axisLine={false} tickLine={false} />
@@ -416,7 +416,7 @@ export function DashboardOverview() {
                 <Area
                   type="monotone"
                   dataKey="billed"
-                  stroke="#444444"
+                  stroke="var(--chart-2)"
                   strokeWidth={2}
                   fillOpacity={1}
                   fill="url(#colorRevenue)"
