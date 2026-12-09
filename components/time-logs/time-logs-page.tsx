@@ -23,8 +23,9 @@ import { useTimeLogs, useProjects, useTasks } from "@/hooks/use-data"
 import { logTime, deleteTimeLog } from "@/lib/appwrite/data-actions"
 
 import { useToast } from "@/hooks/use-toast"
+import { useRouter } from "next/navigation"
 import { localDateKey, localToday, parseDateValue } from "@/lib/dates"
-import { Plus, Clock, Timer, TrendingUp, Calendar } from "lucide-react"
+import { Plus, Clock, Timer, TrendingUp, Calendar, FileText } from "lucide-react"
 import { confirmDelete } from "@/lib/ui/confirm"
 
 function formatHours(h: number) {
@@ -39,9 +40,10 @@ interface TimeLogForm {
   hours: string
   description: string
   logDate: string
+  billable: boolean
 }
 
-const emptyForm: TimeLogForm = { taskId: "", hours: "", description: "", logDate: "" }
+const emptyForm: TimeLogForm = { taskId: "", hours: "", description: "", logDate: "", billable: true }
 
 export function TimeLogsPage() {
   const { projects, isLoading: projectsLoading } = useProjects()
@@ -50,6 +52,9 @@ export function TimeLogsPage() {
   const [filterProject, setFilterProject] = useState<string>("all")
   const { timeLogs, isLoading, mutate } = useTimeLogs(selectedTask || undefined)
   const { toast } = useToast()
+  const router = useRouter()
+  const [selectedIds, setSelectedIds] = useState<string[]>([])
+  const [hourlyRate, setHourlyRate] = useState("")
 
   const [createOpen, setCreateOpen] = useState(false)
   const [form, setForm] = useState<TimeLogForm>({ ...emptyForm, logDate: localToday() })
@@ -82,6 +87,7 @@ export function TimeLogsPage() {
           hours: Number(form.hours),
           description: form.description || undefined,
           logDate: parseDateValue(form.logDate)?.toISOString(),
+          billable: form.billable,
         })
         toast({ title: "Time logged", description: `${form.hours}h recorded` })
         setCreateOpen(false)
@@ -93,11 +99,27 @@ export function TimeLogsPage() {
     })
   }
 
+  function toggleSelected(id: string, checked: boolean) {
+    setSelectedIds(ids => checked ? [...ids, id] : ids.filter(selectedId => selectedId !== id))
+  }
+
+  function handleInvoiceSelected() {
+    const visibleIds = timeLogs.filter(log => selectedIds.includes(log.$id)).map(log => log.$id)
+    if (visibleIds.length === 0) return
+    const rate = Number(hourlyRate)
+    if (!Number.isFinite(rate) || rate <= 0) {
+      toast({ title: "Validation Error", description: "Enter an hourly rate greater than 0", variant: "destructive" })
+      return
+    }
+    router.push(`/invoices?createFromTime=${visibleIds.join(",")}&rate=${rate}`)
+  }
+
   function handleDelete(id: string) {
     if (!confirmDelete("this time log")) return
     startTransition(async () => {
       try {
         await deleteTimeLog(id)
+        setSelectedIds(ids => ids.filter(selectedId => selectedId !== id))
         toast({ title: "Deleted", description: "Time log removed" })
         mutate()
       } catch (error) {
@@ -148,6 +170,16 @@ export function TimeLogsPage() {
                 <div><Label>Date</Label><Input type="date" value={form.logDate} onChange={e => setForm(f => ({ ...f, logDate: e.target.value }))} /></div>
               </div>
             <div><Label>Description</Label><Textarea value={form.description} onChange={e => setForm(f => ({ ...f, description: e.target.value }))} placeholder="What did you work on?" /></div>
+              <label htmlFor="tl-billable" className="flex cursor-pointer items-center gap-3">
+                <input
+                  id="tl-billable"
+                  type="checkbox"
+                  className="h-4 w-4 shrink-0 accent-primary"
+                  checked={form.billable}
+                  onChange={e => setForm(f => ({ ...f, billable: e.target.checked }))}
+                />
+                <span className="text-sm">Billable — include in time-to-invoice</span>
+              </label>
           </div>
         </FormDialog>
       </div>
@@ -189,13 +221,26 @@ export function TimeLogsPage() {
       ) : timeLogs.length === 0 ? (
         <EmptyState message="No time logged for this task yet." />
       ) : (
-        <Card>
+        <>
+          <div className="flex flex-wrap items-end gap-4">
+            <div className="space-y-2">
+              <Label htmlFor="tl-rate">Hourly rate (₹)</Label>
+              <Input id="tl-rate" type="number" min="0.01" step="0.01" className="w-40" value={hourlyRate} onChange={e => setHourlyRate(e.target.value)} placeholder="e.g. 1500" />
+            </div>
+            <Button onClick={handleInvoiceSelected} disabled={selectedIds.length === 0 || !hourlyRate}>
+              <FileText className="h-4 w-4 mr-2" />Add selected to invoice
+            </Button>
+            {selectedIds.length > 0 && <p className="text-sm text-muted-foreground">{selectedIds.length} selected</p>}
+          </div>
+          <Card>
           <Table>
             <TableHeader>
               <TableRow>
+                <TableHead className="w-10"></TableHead>
                 <TableHead isRowHeader>Date</TableHead>
                 <TableHead>User</TableHead>
                 <TableHead>Hours</TableHead>
+                <TableHead>Billing</TableHead>
                 <TableHead>Description</TableHead>
                 <TableHead className="w-12"></TableHead>
               </TableRow>
@@ -203,9 +248,19 @@ export function TimeLogsPage() {
             <TableBody>
               {timeLogs.map(log => (
                 <TableRow key={log.$id}>
+                  <TableCell>
+                    <input
+                      type="checkbox"
+                      aria-label={`Select time log from ${localDateKey(log.logDate) || "unknown date"}`}
+                      className="h-4 w-4 accent-primary"
+                      checked={selectedIds.includes(log.$id)}
+                      onChange={e => toggleSelected(log.$id, e.target.checked)}
+                    />
+                  </TableCell>
                   <TableCell><div className="flex items-center gap-2"><Calendar className="h-4 w-4 text-muted-foreground" />{localDateKey(log.logDate) || "—"}</div></TableCell>
                   <TableCell>{log.userName}</TableCell>
                   <TableCell><Badge variant="secondary">{formatHours(log.hours)}</Badge></TableCell>
+                  <TableCell>{log.billable === false ? <Badge variant="outline">Non-billable</Badge> : <Badge variant="secondary">Billable</Badge>}</TableCell>
                   <TableCell className="max-w-[300px] truncate text-muted-foreground">{log.description || "—"}</TableCell>
                   <TableCell>
                     <RowActionsMenu label="Time log actions" onDelete={() => handleDelete(log.$id)} />
@@ -214,7 +269,8 @@ export function TimeLogsPage() {
               ))}
             </TableBody>
           </Table>
-        </Card>
+          </Card>
+        </>
       )}
     </div>
   )

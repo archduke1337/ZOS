@@ -57,6 +57,7 @@ interface ExpenseFormState {
   taskId: string
   category: string
   amount: string
+  gstAmount: string
   description: string
   expenseDate: string
 }
@@ -67,6 +68,7 @@ function emptyExpenseForm(): ExpenseFormState {
     taskId: "",
     category: "",
     amount: "",
+    gstAmount: "",
     description: "",
     expenseDate: localToday(),
   }
@@ -137,6 +139,7 @@ export function ExpensesPage() {
           taskId: form.taskId || undefined,
           category: form.category,
           amount: Number(form.amount),
+          gstAmount: form.gstAmount ? Number(form.gstAmount) : undefined,
           description: form.description || undefined,
           expenseDate: form.expenseDate || undefined,
         })
@@ -262,15 +265,30 @@ export function ExpensesPage() {
                 </div>
               </div>
 
-              {/* Date */}
-              <div className="space-y-2">
-                <Label htmlFor="exp-date">Expense Date</Label>
-                <Input
-                  id="exp-date"
-                  type="date"
-                  value={form.expenseDate}
-                  onChange={(e) => setForm({ ...form, expenseDate: e.target.value })}
-                />
+              {/* GST + Date */}
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div className="space-y-2">
+                  <Label htmlFor="exp-gst">GST Amount (₹)</Label>
+                  <Input
+                    id="exp-gst"
+                    type="number"
+                    min={0}
+                    step={0.01}
+                    value={form.gstAmount}
+                    onChange={(e) => setForm({ ...form, gstAmount: e.target.value })}
+                    placeholder="0.00"
+                  />
+                  <p className="text-xs text-muted-foreground">GST charged on this expense (input credit)</p>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="exp-date">Expense Date</Label>
+                  <Input
+                    id="exp-date"
+                    type="date"
+                    value={form.expenseDate}
+                    onChange={(e) => setForm({ ...form, expenseDate: e.target.value })}
+                  />
+                </div>
               </div>
 
               {/* Description */}
@@ -430,6 +448,10 @@ export function ExpensesPage() {
                   <div>
                     <span className="text-muted-foreground">Category</span>
                     <p className="mt-1"><Badge variant="secondary">{viewingExpense.category}</Badge></p>
+                  </div>
+                  <div>
+                    <span className="text-muted-foreground">GST Amount</span>
+                    <p className="font-medium mt-1">{viewingExpense.gstAmount != null ? formatCurrency(viewingExpense.gstAmount) : "—"}</p>
                   </div>
                   <div>
                     <span className="text-muted-foreground">Date</span>
