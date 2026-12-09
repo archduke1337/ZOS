@@ -2,7 +2,7 @@
 
 import { useDragMove } from "@/components/delivery/use-drag-move"
 
-import { initials } from "@/lib/ui/names"
+import { initials, nameById } from "@/lib/ui/names"
 import { BoardChangeDialog } from "@/components/delivery/board-change-dialog"
 import { PageHeading } from "@/components/ui/page-heading"
 
@@ -110,9 +110,7 @@ export function TeamPage() {
     failureTitle: "Could not reassign task",
   })
 
-  const getProjectName = (projectId: string) => {
-    return projects.find((p) => p.$id === projectId)?.name || "Unknown"
-  }
+  const getProjectName = (projectId: string) => nameById(projects, projectId)
 
   const getMemberDisplayName = (member: { userName?: string; userEmail?: string }) => member.userName || member.userEmail || "Unknown"
 

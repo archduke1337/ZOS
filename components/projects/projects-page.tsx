@@ -1,5 +1,8 @@
 "use client"
 
+import { AuditTimestamps } from "@/components/ui/audit-timestamps"
+import { formatLongDate } from "@/lib/dates"
+
 import { useDragMove } from "@/components/delivery/use-drag-move"
 
 import { formatDate, isOverdueDate, localDateKey } from "@/lib/dates"
@@ -52,7 +55,7 @@ import {
 } from "lucide-react"
 import { confirmDelete } from "@/lib/ui/confirm"
 import { ProjectFormFields, emptyProjectForm, type ProjectFormData } from "@/components/projects/project-form-fields"
-import { clientNameFor } from "@/lib/ui/status"
+import { clientNameFor, humanizeStatus } from "@/lib/ui/status"
 
 type ProjectStatus = "draft" | "active" | "on_hold" | "completed" | "cancelled"
 
@@ -518,7 +521,7 @@ export function ProjectsPage() {
                   >
                     {selectedTask.priority} priority
                   </Badge>
-                  <Badge variant="outline">{selectedTask.status.replace("_", " ")}</Badge>
+                  <Badge variant="outline">{humanizeStatus(selectedTask.status)}</Badge>
                 </div>
                 <div className="grid grid-cols-2 gap-4 text-sm">
                   <div>
@@ -558,7 +561,7 @@ export function ProjectsPage() {
                     variant={viewingProject.status === "completed" ? "default" : viewingProject.status === "active" ? "secondary" : "outline"}
                     className={viewingProject.status === "completed" ? "bg-neutral-500" : viewingProject.status === "active" ? "bg-primary" : ""}
                   >
-                    {viewingProject.status.replace("_", " ")}
+                    {humanizeStatus(viewingProject.status)}
                   </Badge>
                   <Badge
                     variant="outline"
@@ -599,26 +602,13 @@ export function ProjectsPage() {
                       <Label className="text-sm text-muted-foreground">Expected End Date</Label>
                       <p className={`mt-1 font-medium flex items-center gap-1 ${isOverdueDate(viewingProject.expectedEndDate) && viewingProject.status !== "completed" ? "text-destructive" : ""}`}>
                         <Calendar className="h-4 w-4" />
-                        {formatDate(viewingProject.expectedEndDate, "en-IN", {
-                          year: "numeric",
-                          month: "long",
-                          day: "numeric",
-                        })}
+                        {formatLongDate(viewingProject.expectedEndDate)}
                       </p>
                     </div>
                   )}
                 </div>
 
-                <div className="grid grid-cols-2 gap-4 text-sm text-muted-foreground border-t pt-4">
-                  <div>
-                    <span>Created:</span>
-                    <p className="font-medium text-foreground">{formatDate(viewingProject.$createdAt)}</p>
-                  </div>
-                  <div>
-                    <span>Last Updated:</span>
-                    <p className="font-medium text-foreground">{formatDate(viewingProject.$updatedAt)}</p>
-                  </div>
-                </div>
+                <AuditTimestamps createdAt={viewingProject.$createdAt} updatedAt={viewingProject.$updatedAt} />
               </div>
               <DialogFooter>
                 <Button variant="outline" onClick={() => setViewModalOpen(false)}>Close</Button>

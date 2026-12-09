@@ -26,6 +26,7 @@ import { useToast } from "@/hooks/use-toast"
 import { Plus, BookOpen, Pencil, ExternalLink, Globe, Eye } from "lucide-react"
 import { confirmDelete } from "@/lib/ui/confirm"
 import { caseStudyStatusConfig, getStatusMeta } from "@/lib/ui/status"
+import { nameById } from "@/lib/ui/names"
 
 const statusConfig = caseStudyStatusConfig
 
@@ -54,8 +55,7 @@ export function CaseStudiesPage() {
   }, [caseStudies, filterStatus])
 
   function getProjectName(id: string | null) {
-    if (!id) return "—"
-    return projects.find(p => p.$id === id)?.name || "Unknown"
+    return id ? nameById(projects, id) : "—"
   }
 
   function openEdit(cs: CaseStudy) {

@@ -1,6 +1,7 @@
 "use client"
 
 import { formatCurrency, formatCompactCurrency } from "@/lib/finance/money"
+import { humanizeStatus } from "@/lib/ui/status"
 import { PageHeading } from "@/components/ui/page-heading"
 
 import { useState } from "react"
@@ -280,7 +281,7 @@ export function ReportsPage() {
                     <div key={cat.name} className="flex items-center justify-between text-sm">
                       <div className="flex items-center gap-2">
                         <div className="w-3 h-3 rounded-full" style={{ backgroundColor: expenseCategoryColors[i] }} />
-                        <span className="text-muted-foreground capitalize">{cat.name.replace("_", " ")}</span>
+                        <span className="text-muted-foreground capitalize">{humanizeStatus(cat.name)}</span>
                       </div>
                       <span className="font-medium">{formatCompactCurrency(cat.value)}</span>
                     </div>
@@ -344,7 +345,7 @@ export function ReportsPage() {
                   <div key={status} className="flex items-center justify-between text-sm">
                     <div className="flex items-center gap-2">
                       <div className={`w-2.5 h-2.5 rounded-full ${colors[status]}`} />
-                      <span className="capitalize">{status.replace("_", " ")}</span>
+                      <span className="capitalize">{humanizeStatus(status)}</span>
                       <Badge variant="secondary" className="text-xs">{count}</Badge>
                     </div>
                     <span className="font-medium">{formatCompactCurrency(total)}</span>

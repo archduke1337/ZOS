@@ -3,8 +3,10 @@
 import { useDragMove } from "@/components/delivery/use-drag-move"
 
 import { actionErrorMessage, toastActionError } from "@/lib/ui/action-error"
-import { initials } from "@/lib/ui/names"
-import { formatDate, formatDateTime, isOverdueDate, localDateKey } from "@/lib/dates"
+import { initials, nameById } from "@/lib/ui/names"
+import { humanizeStatus } from "@/lib/ui/status"
+import { formatDate, formatDateTime, formatLongDate, isOverdueDate, localDateKey } from "@/lib/dates"
+import { AuditTimestamps } from "@/components/ui/audit-timestamps"
 import { BoardChangeDialog } from "@/components/delivery/board-change-dialog"
 import { TaskFormFields } from "@/components/tasks/task-form-fields"
 import { PageHeading } from "@/components/ui/page-heading"
@@ -215,9 +217,7 @@ export function TasksPage() {
     return staff.find((m) => m.userId === assigneeId)?.name || "Unassigned"
   }
 
-  const getProjectName = (projectId: string) => {
-    return projects.find((p) => p.$id === projectId)?.name || "Unknown"
-  }
+  const getProjectName = (projectId: string) => nameById(projects, projectId)
 
 
   const addDependency = () => {
@@ -324,10 +324,6 @@ export function TasksPage() {
         })
       }
     })
-  }
-
-  const formatStatusLabel = (status: string) => {
-    return status.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase())
   }
 
   if (isLoading) {
@@ -575,7 +571,7 @@ export function TasksPage() {
                     variant={viewingTask.status === "done" ? "default" : "outline"}
                     className={viewingTask.status === "done" ? "bg-neutral-500" : viewingTask.status === "in_progress" ? "bg-neutral-500 text-white" : ""}
                   >
-                    {formatStatusLabel(viewingTask.status)}
+                    {humanizeStatus(viewingTask.status)}
                   </Badge>
                   <Badge
                     variant="outline"
@@ -628,11 +624,7 @@ export function TasksPage() {
                         }`}
                       >
                         <Calendar className="h-4 w-4" />
-                        {formatDate(viewingTask.dueDate, "en-IN", {
-                          year: "numeric",
-                          month: "long",
-                          day: "numeric",
-                        })}
+                        {formatLongDate(viewingTask.dueDate)}
                       </p>
                     </div>
                   )}
@@ -657,7 +649,7 @@ export function TasksPage() {
                           <li key={dependency.$id} className="flex items-center justify-between gap-2 py-2 text-sm">
                             <span className="min-w-0 truncate">
                               {blocking?.name ?? "Another task"}
-                              {blocking && <span className="ml-2 text-xs text-muted-foreground">{formatStatusLabel(blocking.status)}</span>}
+                              {blocking && <span className="ml-2 text-xs text-muted-foreground">{humanizeStatus(blocking.status)}</span>}
                             </span>
                             <Button
                               size="sm"
@@ -737,16 +729,7 @@ export function TasksPage() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-4 text-sm text-muted-foreground border-t pt-4">
-                  <div>
-                    <span>Created:</span>
-                    <p className="font-medium text-foreground">{formatDate(viewingTask.$createdAt)}</p>
-                  </div>
-                  <div>
-                    <span>Last Updated:</span>
-                    <p className="font-medium text-foreground">{formatDate(viewingTask.$updatedAt)}</p>
-                  </div>
-                </div>
+                <AuditTimestamps createdAt={viewingTask.$createdAt} updatedAt={viewingTask.$updatedAt} />
               </div>
               <DialogFooter>
                 <Button variant="outline" onClick={() => setViewModalOpen(false)}>

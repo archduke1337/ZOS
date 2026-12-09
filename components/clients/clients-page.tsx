@@ -45,7 +45,7 @@ import { useToast } from "@/hooks/use-toast"
 import { clientSchema } from "@/lib/validations/client"
 import { confirmDelete } from "@/lib/ui/confirm"
 import { actionErrorMessage } from "@/lib/ui/action-error"
-import { clientStatusClasses } from "@/lib/ui/status"
+import { clientStatusClasses, humanizeStatus } from "@/lib/ui/status"
 
 export function ClientsPage() {
   const [searchQuery, setSearchQuery] = useState("")
@@ -599,7 +599,7 @@ export function ClientsPage() {
                                   : "bg-muted text-muted-foreground"
                             }
                           >
-                            {project.status.replace("_", " ")}
+                            {humanizeStatus(project.status)}
                           </Badge>
                         </div>
                       ))

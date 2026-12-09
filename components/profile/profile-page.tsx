@@ -70,7 +70,7 @@ export function ProfilePage() {
     })
   }
 
-  const userInitials = user?.name ? initials(user.name) : "U"
+  const userInitials = initials(user?.name)
 
   return (
     <div className="flex flex-col gap-6 p-6">

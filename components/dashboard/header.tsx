@@ -61,7 +61,7 @@ export function Header({ workspaceName }: { workspaceName: string }) {
     })
   }
 
-  const userInitials = user?.name ? initials(user.name) : "U"
+  const userInitials = initials(user?.name)
 
   return (
     <header

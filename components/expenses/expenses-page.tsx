@@ -31,6 +31,7 @@ import { createExpense, deleteExpense } from "@/lib/appwrite/data-actions"
 import type { Expense, Project, Task } from "@/lib/appwrite/types"
 import { useToast } from "@/hooks/use-toast"
 import { formatCurrency } from "@/lib/finance/money"
+import { nameById } from "@/lib/ui/names"
 import {
   Plus, DollarSign, TrendingUp, Wallet, Filter,
   Trash2, Eye, Calendar, FolderKanban,
@@ -117,7 +118,7 @@ export function ExpensesPage() {
   }, [tasks, form.projectId])
 
   function getProjectName(projectId: string) {
-    return (projects || []).find((p: Project) => p.$id === projectId)?.name || "Unknown"
+    return nameById(projects || [], projectId)
   }
 
   // ── Handlers ──────────────────────────────────────────────────────────

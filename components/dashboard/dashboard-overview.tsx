@@ -3,7 +3,7 @@
 import { initials } from "@/lib/ui/names"
 import { formatDate } from "@/lib/dates"
 import { formatCompactCurrency } from "@/lib/finance/money"
-import { projectStatusClasses } from "@/lib/ui/status"
+import { humanizeStatus, projectStatusClasses } from "@/lib/ui/status"
 import { PageHeading } from "@/components/ui/page-heading"
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -469,7 +469,7 @@ export function DashboardOverview() {
                         </td>
                         <td className="py-3 px-2">
                           <Badge variant="outline" className={projectStatusClasses(project.status)}>
-                            {project.status.replace("_", " ")}
+                            {humanizeStatus(project.status)}
                           </Badge>
                         </td>
                         <td className="py-3 px-2 text-right">
@@ -502,7 +502,7 @@ export function DashboardOverview() {
                         <div className="text-xs text-muted-foreground">{project.clientName}</div>
                       </div>
                       <Badge variant="outline" className={projectStatusClasses(project.status)}>
-                        {project.status.replace("_", " ")}
+                        {humanizeStatus(project.status)}
                       </Badge>
                     </div>
                     <div className="flex items-center justify-between text-xs text-muted-foreground">

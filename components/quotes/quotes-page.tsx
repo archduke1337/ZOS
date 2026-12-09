@@ -1,5 +1,8 @@
 "use client"
 
+import { AuditTimestamps } from "@/components/ui/audit-timestamps"
+import { formatLongDate } from "@/lib/dates"
+
 import { FinanceReadOnlyNotice } from "@/components/finance/finance-readonly-notice"
 import { formatDate } from "@/lib/dates"
 import { formatCurrency } from "@/lib/finance/money"
@@ -48,6 +51,7 @@ import {
 } from "lucide-react"
 import { confirmDelete } from "@/lib/ui/confirm"
 import { clientNameFor } from "@/lib/ui/status"
+import { nameById } from "@/lib/ui/names"
 
 type QuotationStatusType = "draft" | "sent" | "accepted" | "rejected" | "expired"
 
@@ -110,10 +114,7 @@ export function QuotesPage() {
 
   const getClientName = (clientId: string | null) => clientNameFor(clients, clientId)
 
-  const getProjectName = (projectId: string | null) => {
-    if (!projectId) return null
-    return projects.find((p) => p.$id === projectId)?.name || null
-  }
+  const getProjectName = (projectId: string | null) => nameById(projects, projectId, "") || null
 
   const resetForm = () => {
     setSelectedClientId("")
@@ -586,11 +587,7 @@ export function QuotesPage() {
                     <Label className="text-sm text-muted-foreground">Valid Until</Label>
                     <p className="mt-1 font-medium flex items-center gap-2">
                       <Calendar className="h-4 w-4" />
-                      {formatDate(viewingQuotation.validUntil, "en-IN", {
-                        year: "numeric",
-                        month: "long",
-                        day: "numeric",
-                      })}
+                      {formatLongDate(viewingQuotation.validUntil)}
                     </p>
                   </div>
                 )}
@@ -616,16 +613,7 @@ export function QuotesPage() {
                   />
                 )}
 
-                <div className="grid grid-cols-2 gap-4 text-sm text-muted-foreground border-t pt-4">
-                  <div>
-                    <span>Created:</span>
-                    <p className="font-medium text-foreground">{formatDate(viewingQuotation.$createdAt)}</p>
-                  </div>
-                  <div>
-                    <span>Last Updated:</span>
-                    <p className="font-medium text-foreground">{formatDate(viewingQuotation.$updatedAt)}</p>
-                  </div>
-                </div>
+                <AuditTimestamps createdAt={viewingQuotation.$createdAt} updatedAt={viewingQuotation.$updatedAt} />
               </div>
               <DialogFooter>
                 <Button variant="outline" onClick={() => setViewModalOpen(false)}>Close</Button>
