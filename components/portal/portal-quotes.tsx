@@ -19,9 +19,10 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Input } from "@/components/ui/input"
 import { useState, useTransition } from "react"
 import { quotationStatusConfig } from "@/lib/ui/status"
+import { DataLoadError } from "@/components/ui/data-load-error"
 
 export function PortalQuotes() {
-  const { quotations, isLoading, mutate } = usePortalQuotations()
+  const { quotations, isLoading, isError, mutate } = usePortalQuotations()
   const { client: portalClient } = usePortalClient()
   const viewOnly = portalClient?.role === "viewer"
   const [now] = useState(() => Date.now())
@@ -37,11 +38,12 @@ export function PortalQuotes() {
     startTransition(async () => {
       try {
         await respondToQuotation(id, decision)
-        await mutate()
-        toast({ title: decision === "accepted" ? "Quotation accepted" : "Quotation declined" })
       } catch (error) {
         toastActionError(toast, error, "Try again or contact your agency.", "Could not save your response")
+        return
       }
+      toast({ title: decision === "accepted" ? "Quotation accepted" : "Quotation declined" })
+      void mutate()
     })
   }
 
@@ -54,17 +56,19 @@ export function PortalQuotes() {
   return (
     <>
       <div className="space-y-6">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <PageHeading title="Quotes" />
           <Input
             placeholder="Search by quote #..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="max-w-xs"
+            className="w-full sm:max-w-xs"
           />
         </div>
 
-        {isLoading ? (
+        {isError ? (
+          <DataLoadError message="Could not load your quotes." onRetry={() => { void mutate() }} />
+        ) : isLoading ? (
           <Skeleton className="h-64" />
         ) : filtered.length === 0 ? (
           <EmptyState contentClassName="py-10 text-center text-muted-foreground" message={search ? "No quotes match your search." : "No quotes yet."} />

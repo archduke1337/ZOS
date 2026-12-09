@@ -43,6 +43,7 @@ import { useToast } from "@/hooks/use-toast"
 import { Textarea } from "@/components/ui/textarea"
 import { ClientProjectFields, TaxDiscountFields } from "@/components/finance/document-builder-fields"
 import { FormDialog } from "@/components/ui/form-dialog"
+import { DataLoadError } from "@/components/ui/data-load-error"
 import {
   Plus,
   MoreHorizontal,
@@ -80,7 +81,7 @@ function generateQuotationNumber() {
 }
 
 export function QuotesPage() {
-  const { quotations, isLoading, mutate } = useQuotations()
+  const { quotations, isLoading, isError, mutate } = useQuotations()
   const { clients } = useClients()
   const { projects } = useProjects()
   const { toast } = useToast()
@@ -178,14 +179,16 @@ export function QuotesPage() {
           validUntil: validUntil || undefined,
           notes: notes.trim() || undefined,
         })
-
-        await mutate()
-        setBuilderOpen(false)
-        resetForm()
-        toast({ title: "Quotation created" })
       } catch (error) {
         toastActionError(toast, error, "Failed to create quotation")
+        return
       }
+      // Revalidation failure must never rewrite a successful create as a
+      // failure (which invites a duplicate-causing retry).
+      setBuilderOpen(false)
+      resetForm()
+      toast({ title: "Quotation created" })
+      void mutate()
     })
   }
 
@@ -193,11 +196,12 @@ export function QuotesPage() {
     startTransition(async () => {
       try {
         await updateQuotation(id, { status })
-        await mutate()
-        toast({ title: "Success", description: `Quotation marked as ${status}` })
       } catch (error) {
         toastActionError(toast, error, "Failed to update quotation")
+        return
       }
+      toast({ title: "Success", description: `Quotation marked as ${status}` })
+      void mutate()
     })
   }
 
@@ -206,11 +210,12 @@ export function QuotesPage() {
     startTransition(async () => {
       try {
         await deleteQuotation(id)
-        await mutate()
-        toast({ title: "Quotation deleted" })
       } catch (error) {
         toastActionError(toast, error, "Failed to delete quotation")
+        return
       }
+      toast({ title: "Quotation deleted" })
+      void mutate()
     })
   }
 
@@ -223,6 +228,15 @@ export function QuotesPage() {
           </div>
         </div>
         <KanbanSkeleton />
+      </div>
+    )
+  }
+
+  if (isError) {
+    return (
+      <div className="space-y-6">
+        <PageHeading title="Quotes" description="Client proposals and approval status." />
+        <DataLoadError message="Could not load quotations." onRetry={() => { void mutate() }} />
       </div>
     )
   }

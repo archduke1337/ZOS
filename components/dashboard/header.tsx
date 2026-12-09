@@ -20,6 +20,7 @@ import { useAuth } from "@/components/auth/auth-provider"
 import { signOut } from "@/lib/appwrite/auth-actions"
 import { ThemeSwitcher } from "@/components/theme-switcher"
 import { useActivities } from "@/hooks/use-data"
+import { mutate as globalSWRMutate } from "swr"
 import { Search, Bell, WifiOff, Loader2, LogOut, UserIcon, RefreshCw, CheckCircle2 } from "lucide-react"
 import { useState, useEffect, useCallback, useSyncExternalStore } from "react"
 
@@ -58,6 +59,9 @@ export function Header({ workspaceName }: { workspaceName: string }) {
 
   const handleSignOut = () => {
     startTransition(async () => {
+      // SWR keys carry no identity: purge the cache so the next account in
+      // this tab never flashes this user's clients/invoices.
+      await globalSWRMutate(() => true, undefined, { revalidate: false })
       await signOut()
     })
   }

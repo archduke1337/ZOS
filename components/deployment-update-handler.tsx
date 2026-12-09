@@ -1,17 +1,18 @@
 "use client"
 
-import { useEffect } from "react"
+import { useEffect, useState } from "react"
 import { reloadOnceForStaleDeployment } from "@/lib/ui/action-error"
+import { Button } from "@/components/ui/button"
 
 /**
  * Recovers stale tabs after a redeploy. Every deploy changes server-action
  * hashes, so a tab left open from an older bundle fails with
  * "Server Action … was not found on the server" — on clicks, and silently
- * on SWR polling. Three layers here:
- *  1. unhandled rejections / window errors (existing behaviour),
- *  2. a build-id watchdog: periodically (and on tab refocus) fetch the
- *     current page's HTML and reload if the served build differs from the
- *     build this tab loaded — catches staleness before the user clicks,
+ * on SWR polling. Layers:
+ *  1. unhandled rejections / window errors → rate-limited reload (the tab
+ *     is already broken; nothing unsaved can be salvaged through it),
+ *  2. a build-id watchdog that *offers* a reload banner instead of forcing
+ *     one — a forced reload mid-form destroys unsaved invoice/quote work,
  *  3. `reloadOnceForStaleDeployment` rate-limits each distinct failure.
  */
 function buildIdOf(html: string): string | null {
@@ -27,6 +28,9 @@ function loadedBuildId(): string | null {
 }
 
 export function DeploymentUpdateHandler() {
+  const [updateReady, setUpdateReady] = useState(false)
+  const [dismissed, setDismissed] = useState(false)
+
   useEffect(() => {
     function onRejection(event: PromiseRejectionEvent) {
       reloadOnceForStaleDeployment(event.reason)
@@ -47,10 +51,7 @@ export function DeploymentUpdateHandler() {
         if (!res.ok) return
         const served = buildIdOf(await res.text())
         if (!served || served === initialBuildId) return
-        const guardKey = `zos-build-reload:${served}`
-        if (window.sessionStorage.getItem(guardKey)) return
-        window.sessionStorage.setItem(guardKey, "1")
-        window.location.reload()
+        setUpdateReady(true)
       } catch {
         // Offline/transient: the next tick or refocus retries.
       } finally {
@@ -73,5 +74,15 @@ export function DeploymentUpdateHandler() {
     }
   }, [])
 
-  return null
+  if (!updateReady || dismissed) return null
+
+  return (
+    <div role="status" className="fixed inset-x-0 bottom-0 z-[100] border-t bg-background/95 p-3 shadow-lg backdrop-blur">
+      <div className="mx-auto flex max-w-3xl flex-wrap items-center justify-center gap-3 text-sm">
+        <p>A new version of ZOS is ready. Reload when you are done — unsaved form changes are not kept across a reload.</p>
+        <Button type="button" size="sm" onClick={() => window.location.reload()}>Reload now</Button>
+        <Button type="button" size="sm" variant="ghost" onClick={() => setDismissed(true)}>Later</Button>
+      </div>
+    </div>
+  )
 }

@@ -119,6 +119,7 @@ export function LineItemsEditor({ kind, documentId, items, loading = false, onCh
     if (!Number.isFinite(parsedQuantity) || parsedQuantity <= 0) return setError("Quantity must be greater than zero.")
     if (!Number.isFinite(parsedPrice) || parsedPrice < 0) return setError("Unit price must be zero or more.")
     setError(null)
+    const submitted = { description, quantity, unitPrice }
     startTransition(async () => {
       try {
         const data = { description: description.trim(), quantity: parsedQuantity, unitPrice: parsedPrice, sortOrder: items.length }
@@ -129,9 +130,11 @@ export function LineItemsEditor({ kind, documentId, items, loading = false, onCh
           const { addQuotationItem } = await import("@/lib/appwrite/data-actions")
           await addQuotationItem(documentId, data)
         }
-        setDescription("")
-        setQuantity("1")
-        setUnitPrice("")
+        // Clear only fields still holding the submitted values: anything the
+        // user typed for the next line during the request must survive.
+        setDescription(current => current === submitted.description ? "" : current)
+        setQuantity(current => current === submitted.quantity ? "1" : current)
+        setUnitPrice(current => current === submitted.unitPrice ? "" : current)
         onChanged()
       } catch (cause) {
         if (!reloadOnceForStaleDeployment(cause)) setError(actionErrorMessage(cause, `Could not add the line to this ${noun}.`))

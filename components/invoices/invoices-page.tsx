@@ -7,6 +7,7 @@ import { relationId } from "@/lib/appwrite/activity-project"
 import { PageHeading } from "@/components/ui/page-heading"
 
 import { useRef, useState, useTransition, type FormEvent } from "react"
+import { mutate as globalSWRMutate } from "swr"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -131,7 +132,7 @@ export function InvoicesPage() {
   const { projects } = useProjects()
   const { toast } = useToast()
 
-  const { payments, isLoading: paymentsLoading, refresh: refreshPayments } = useWorkspacePayments()
+  const { payments, isError: paymentsLoadError, refresh: refreshPayments } = useWorkspacePayments()
   const { providers: paymentProviders } = usePaymentProviders()
   const [addInvoiceOpen, setAddInvoiceOpen] = useState(false)
   const [viewInvoice, setViewInvoice] = useState<Invoice | null>(null)
@@ -175,6 +176,9 @@ export function InvoicesPage() {
     : 0
   const canRecordPayment = Boolean(paymentDialogInvoice && paymentForm.paymentDate && paymentForm.paymentMethod)
     && Number.isFinite(paymentForm.amount) && paymentForm.amount > 0 && paymentForm.amount <= paymentRemaining
+    // A failed payments load makes every balance read as the full total;
+    // recording against that guess must be impossible, not just unlikely.
+    && !paymentsLoadError
 
   // One idempotency key per dialog session: retrying after a lost response
   // replays the same key so the server returns the original payment.
@@ -245,7 +249,7 @@ export function InvoicesPage() {
         toast({ title: "Invoice created", description: `Invoice ${created.invoiceNumber} created successfully` })
         setAddInvoiceOpen(false)
         setForm(emptyInvoiceForm())
-        mutate(); refreshStats()
+        mutate(); refreshStats(); void globalSWRMutate(["invoices"])
       } catch (err: unknown) {
         toastActionError(toast, err, "Failed to create invoice")
       }
@@ -257,7 +261,7 @@ export function InvoicesPage() {
       try {
         await updateInvoice(invoice.$id, { status })
         toast({ title: "Status updated", description: `${invoice.invoiceNumber} → ${statusConfig[status]?.label || status}` })
-        mutate(); refreshStats()
+        mutate(); refreshStats(); void globalSWRMutate(["invoices"])
       } catch (error) {
         toast({ title: "Error", description: actionErrorMessage(error, "Failed to update status"), variant: "destructive" })
       }
@@ -270,7 +274,7 @@ export function InvoicesPage() {
       try {
         await deleteInvoice(invoice.$id)
         toast({ title: "Deleted", description: `${invoice.invoiceNumber} deleted` })
-        mutate(); refreshStats()
+        mutate(); refreshStats(); void globalSWRMutate(["invoices"])
       } catch (error) {
         toast({ title: "Error", description: actionErrorMessage(error, "Failed to delete invoice"), variant: "destructive" })
       }
@@ -308,7 +312,7 @@ export function InvoicesPage() {
         toast({ title: "Payment recorded", description: `${formatCurrency(paymentForm.amount)} recorded for ${paymentDialogInvoice.invoiceNumber}` })
         setPaymentDialogInvoice(null)
         setPaymentForm(freshPaymentForm())
-        mutate(); refreshStats()
+        mutate(); refreshStats(); void globalSWRMutate(["invoices"])
         refreshPayments()
       } catch (error) {
         toast({ title: "Error", description: actionErrorMessage(error, "Failed to record payment"), variant: "destructive" })
@@ -318,7 +322,7 @@ export function InvoicesPage() {
 
   // ── Loading State ─────────────────────────────────────────────────────
 
-  if (isLoading || clientsLoading || paymentsLoading) {
+  if (isLoading || clientsLoading) {
     return (
       <div className="space-y-6">
         <div className="flex items-center justify-between flex-wrap gap-4">
@@ -634,7 +638,7 @@ export function InvoicesPage() {
                     await mutateInvoiceItems()
                     const fresh = await getInvoice(viewInvoice.$id)
                     setViewInvoice(fresh)
-                    mutate(); refreshStats()
+                    mutate(); refreshStats(); void globalSWRMutate(["invoices"])
                   }}
                 />
               )}

@@ -6,6 +6,8 @@ import { usePathname } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { usePortalClient } from "@/hooks/use-data"
 import { signOut } from "@/lib/appwrite/auth-actions"
+import { useState } from "react"
+import { mutate as globalSWRMutate } from "swr"
 import {
   LayoutDashboard,
   FolderKanban,
@@ -27,7 +29,11 @@ export function PortalLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
   const { client } = usePortalClient()
 
+  const [signingOut, setSigningOut] = useState(false)
   const handleSignOut = async () => {
+    if (signingOut) return
+    setSigningOut(true)
+    await globalSWRMutate(() => true, undefined, { revalidate: false })
     await signOut()
   }
 
@@ -37,7 +43,7 @@ export function PortalLayout({ children }: { children: React.ReactNode }) {
         <div className="mx-auto max-w-7xl px-4 sm:px-8">
           <div className="flex h-14 items-center justify-between gap-3">
             <Link href="/portal" className="min-w-0 truncate font-semibold">{client?.name ?? "Client portal"}</Link>
-            <Button variant="ghost" size="sm" onClick={handleSignOut}>
+            <Button variant="ghost" size="sm" disabled={signingOut} onClick={handleSignOut}>
               <LogOut className="size-4" aria-hidden /> Sign out
             </Button>
           </div>

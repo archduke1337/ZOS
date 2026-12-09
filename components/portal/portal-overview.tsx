@@ -14,9 +14,10 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { FolderKanban, Receipt, FileText, DollarSign } from "lucide-react"
 import { getStatusMeta, invoiceStatusConfig, projectStatusConfig, quotationStatusConfig } from "@/lib/ui/status"
 import Link from "next/link"
+import { DataLoadError } from "@/components/ui/data-load-error"
 
 export function PortalOverview() {
-  const { client, projects, invoices, quotations, financials, isLoading } = usePortalOverview()
+  const { client, projects, invoices, quotations, financials, isLoading, isError, mutate } = usePortalOverview()
   const { totalInvoiced, outstanding } = financials
 
   if (isLoading) {
@@ -35,6 +36,15 @@ export function PortalOverview() {
           <Skeleton className="h-48" />
           <Skeleton className="h-48" />
         </div>
+      </div>
+    )
+  }
+
+  if (isError) {
+    return (
+      <div className="space-y-6">
+        <PageHeading title="Overview" />
+        <DataLoadError message="Could not load your overview." onRetry={() => { void mutate() }} />
       </div>
     )
   }

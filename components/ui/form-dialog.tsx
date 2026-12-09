@@ -24,9 +24,15 @@ export function FormDialog({ open, onOpenChange, title, description, pending = f
   children: ReactNode
   contentClassName?: string
 }) {
+  // While a submit is in flight, every close path (Cancel, Escape, backdrop,
+  // X) is inert: a late success must never clobber a form the user reopened.
+  function handleOpenChange(open: boolean) {
+    if (!open && pending) return
+    onOpenChange?.(open)
+  }
   const footer = (
     <DialogFooter className="pt-4">
-      <Button type="button" variant="outline" onClick={() => onOpenChange?.(false)}>Cancel</Button>
+      <Button type="button" variant="outline" disabled={pending} onClick={() => onOpenChange?.(false)}>Cancel</Button>
       {onSubmit ? (
         <Button type="submit" disabled={pending || submitDisabled}>{pending ? pendingLabel ?? "Saving..." : submitLabel}</Button>
       ) : (
@@ -35,7 +41,7 @@ export function FormDialog({ open, onOpenChange, title, description, pending = f
     </DialogFooter>
   )
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       {trigger}
       <DialogContent className={contentClassName}>
         <DialogHeader>

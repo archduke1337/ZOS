@@ -12,9 +12,10 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Input } from "@/components/ui/input"
 import { useState } from "react"
 import { projectStatusConfig } from "@/lib/ui/status"
+import { DataLoadError } from "@/components/ui/data-load-error"
 
 export function PortalProjects() {
-  const { projects, isLoading } = usePortalProjects()
+  const { projects, isLoading, isError, mutate } = usePortalProjects()
   const [search, setSearch] = useState("")
 
   const filtered = projects.filter((p) =>
@@ -24,17 +25,19 @@ export function PortalProjects() {
   return (
     <>
       <div className="space-y-6">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <PageHeading title="Projects" />
           <Input
             placeholder="Search projects..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="max-w-xs"
+            className="w-full sm:max-w-xs"
           />
         </div>
 
-        {isLoading ? (
+        {isError ? (
+          <DataLoadError message="Could not load your projects." onRetry={() => { void mutate() }} />
+        ) : isLoading ? (
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
             {Array.from({ length: 6 }).map((_, i) => (
               <Skeleton key={i} className="h-36" />
