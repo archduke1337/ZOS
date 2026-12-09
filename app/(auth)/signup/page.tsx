@@ -1,6 +1,7 @@
 import { validInviteToken } from "@/lib/workspaces/invite-token"
 import { currentSlot, requireWorkspacePage } from "@/lib/workspaces/current"
 import { workspaceDestination } from "@/lib/auth/guards"
+import { authHref } from "@/lib/auth/destination"
 import { SignupForm } from "@/components/auth/signup-form"
 
 import Link from "next/link"
@@ -8,15 +9,6 @@ import type { ReactNode } from "react"
 import { connection } from "next/server"
 import { getSignupMode, selfServeSignupAvailable } from "@/lib/auth/signup-policy"
 import { redirect } from "next/navigation"
-
-function loginHref({ invitation, createOrganization, redirectPath }: { invitation?: string; createOrganization: boolean; redirectPath?: string }) {
-  const params = new URLSearchParams()
-  if (invitation) params.set("invite", invitation)
-  else if (createOrganization) params.set("createOrganization", "1")
-  if (redirectPath) params.set("redirect", redirectPath)
-  const query = params.toString()
-  return query ? `/login?${query}` : "/login"
-}
 
 function Notice({ title, body, href, action }: { title: string; body: ReactNode; href: string; action: string }) {
   return (
@@ -38,7 +30,7 @@ export default async function SignupPage({ searchParams }: { searchParams: Promi
   const invitation = validInviteToken(params.invite) ? params.invite : undefined
   const createOrganization = !slot && !!process.env.ZOS_WORKSPACE_DOMAIN && params.createOrganization === "1"
   const mode = getSignupMode()
-  const signInLink = loginHref({ invitation, createOrganization, redirectPath: params.redirect })
+  const signInLink = authHref("/login", { invitation, createOrganization, redirectPath: params.redirect })
 
   if (mode === "closed") {
     return <Notice title="Registration is closed" body="Contact your agency administrator for an account." href={signInLink} action="Sign in" />
