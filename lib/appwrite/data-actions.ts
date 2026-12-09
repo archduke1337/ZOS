@@ -2393,13 +2393,13 @@ export async function getDashboardOverview() {
     const paymentsAttempt = fetchPaymentsAttempt(databases)
     const [projects, tasks, clients, expenses, invoices, quotations, budgets, staff, clientUsers, paymentsResult] = await Promise.all([
       listAllDocuments<Project>(databases, C.projects, [Query.orderDesc("$createdAt"), Query.orderDesc("$id")]),
-      listAllDocuments<Task>(databases, C.tasks, [Query.orderDesc("$createdAt"), Query.orderDesc("$id")]),
+      listAllDocuments<Task>(databases, C.tasks, [Query.select(["status", "dueDate", "assigneeId"]), Query.orderDesc("$createdAt"), Query.orderDesc("$id")]),
       listAllDocuments<Client>(databases, C.clients, [
         Query.select(["name"]), Query.orderAsc("$id"),
       ]),
-      listAllDocuments<Expense>(databases, C.expenses, [Query.orderDesc("$createdAt"), Query.orderDesc("$id")]),
-      listAllDocuments<Invoice>(databases, C.invoices, [Query.orderDesc("$createdAt"), Query.orderDesc("$id")]),
-      listAllDocuments<Quotation>(databases, C.quotations, [Query.orderDesc("$createdAt"), Query.orderDesc("$id")]),
+      listAllDocuments<Expense>(databases, C.expenses, [Query.select(["amount"]), Query.orderDesc("$createdAt"), Query.orderDesc("$id")]),
+      listAllDocuments<Invoice>(databases, C.invoices, [Query.select(["status", "total", "issueDate", "dueDate"]), Query.orderDesc("$createdAt"), Query.orderDesc("$id")]),
+      listAllDocuments<Quotation>(databases, C.quotations, [Query.select(["status"]), Query.orderDesc("$createdAt"), Query.orderDesc("$id")]),
       // No Query.select here: "project" is a relationship column and
       // TablesDB rejects selecting relationship attributes (400).
       listAllDocuments<Budget>(databases, C.budgets, [
