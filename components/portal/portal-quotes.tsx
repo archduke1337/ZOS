@@ -94,9 +94,13 @@ export function PortalQuotes() {
                     </TableCell>
                     <TableCell className="text-right">{formatWholeRupees(q.total)}</TableCell>
                     <TableCell>
-                      <Badge variant={quotationStatusConfig[q.status]?.variant ?? "secondary"}>
-                        {quotationStatusConfig[q.status]?.label ?? q.status}
-                      </Badge>
+                      {q.status === "sent" && q.validUntil && new Date(q.validUntil).getTime() < now ? (
+                        <Badge variant="destructive">Expired</Badge>
+                      ) : (
+                        <Badge variant={quotationStatusConfig[q.status]?.variant ?? "secondary"}>
+                          {quotationStatusConfig[q.status]?.label ?? q.status}
+                        </Badge>
+                      )}
                     </TableCell>
                     <TableCell className="text-right">
                       {q.status === "sent" && !viewOnly && !(q.validUntil && new Date(q.validUntil).getTime() < now) ? (

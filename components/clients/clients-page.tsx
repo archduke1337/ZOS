@@ -27,7 +27,7 @@ import {
 } from "@/components/ui/dialog"
 import { TableSkeleton } from "@/components/dashboard/loading-skeleton"
 import { useClientsInfinite, useClientStats, useProjects } from "@/hooks/use-data"
-import { createClient, deleteClient, updateClient } from "@/lib/appwrite/data-actions"
+import { checkClientDuplicate, createClient, deleteClient, updateClient } from "@/lib/appwrite/data-actions"
 import type { Client } from "@/lib/appwrite/types"
 import {
   Search,
@@ -43,7 +43,7 @@ import {
 } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
 import { clientSchema } from "@/lib/validations/client"
-import { confirmDelete } from "@/lib/ui/confirm"
+import { confirmAction, confirmDelete } from "@/lib/ui/confirm"
 import { actionErrorMessage } from "@/lib/ui/action-error"
 import { clientStatusClasses, humanizeStatus } from "@/lib/ui/status"
 
@@ -157,6 +157,15 @@ export function ClientsPage() {
         variant: "destructive",
       })
       return
+    }
+
+    // Duplicate guard: same email/phone already belongs to a client — creating
+    // another record splits portal access and revenue. Advice only, confirm to proceed.
+    try {
+      const dupe = await checkClientDuplicate({ email: result.data.email, phone: result.data.phone })
+      if (dupe && !confirmAction(`A client named "${dupe.name}" already exists with this email or phone. Create another client anyway?`)) return
+    } catch {
+      // The check is best-effort advice; creation itself still validates server-side.
     }
 
     startTransition(async () => {
