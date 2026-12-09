@@ -9,3 +9,10 @@
 export function actionErrorMessage(error: unknown, fallback: string): string {
   return error instanceof Error && error.message ? error.message : fallback
 }
+
+type ToastInput = { title: string; description?: string; variant?: "destructive" }
+
+/** `actionErrorMessage` plus the destructive error toast most handlers end with. */
+export function toastActionError(toast: (input: ToastInput) => void, error: unknown, fallback: string, title = "Error") {
+  toast({ title, description: actionErrorMessage(error, fallback), variant: "destructive" })
+}

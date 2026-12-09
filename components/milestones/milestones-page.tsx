@@ -27,7 +27,7 @@ import type { Milestone } from "@/lib/appwrite/types"
 import { useToast } from "@/hooks/use-toast"
 import { Plus, Flag, Trash2, MoreHorizontal, Pencil, CheckCircle2, Clock, AlertCircle } from "lucide-react"
 import { confirmDelete } from "@/lib/ui/confirm"
-import { milestoneStatusConfig } from "@/lib/ui/status"
+import { getStatusMeta, milestoneStatusConfig } from "@/lib/ui/status"
 
 const statusConfig = milestoneStatusConfig
 
@@ -213,7 +213,7 @@ export function MilestonesPage() {
             </TableHeader>
             <TableBody>
               {milestones.map((m) => {
-                const cfg = statusConfig[m.status] || statusConfig.pending
+                const cfg = getStatusMeta(statusConfig, m.status, "pending")
                 return (
                   <TableRow key={m.$id}>
                     <TableCell className="font-mono text-muted-foreground">{m.sortOrder}</TableCell>

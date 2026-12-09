@@ -1,7 +1,7 @@
 "use client"
 
 import { FinanceReadOnlyNotice } from "@/components/finance/finance-readonly-notice"
-import { actionErrorMessage } from "@/lib/ui/action-error"
+import { actionErrorMessage, toastActionError } from "@/lib/ui/action-error"
 import { formatDate } from "@/lib/dates"
 import { relationId } from "@/lib/appwrite/activity-project"
 import { PageHeading } from "@/components/ui/page-heading"
@@ -41,7 +41,7 @@ import {
   X, CreditCard,
 } from "lucide-react"
 import { confirmDelete } from "@/lib/ui/confirm"
-import { clientNameFor, invoiceStatusConfig } from "@/lib/ui/status"
+import { clientNameFor, getStatusMeta, invoiceStatusConfig } from "@/lib/ui/status"
 
 // ── Helpers ───────────────────────────────────────────────────────────────
 
@@ -208,7 +208,7 @@ export function InvoicesPage() {
         setForm({ ...emptyForm, invoiceNumber: generateInvoiceNumber() })
         mutate(); refreshStats()
       } catch (err: unknown) {
-        toast({ title: "Error", description: err instanceof Error ? err.message : "Failed to create invoice", variant: "destructive" })
+        toastActionError(toast, err, "Failed to create invoice")
       }
     })
   }
@@ -518,7 +518,7 @@ export function InvoicesPage() {
                 </TableRow>
               ) : (
                 filteredInvoices.map((inv: Invoice) => {
-                  const sc = statusConfig[inv.status] || statusConfig.draft
+                  const sc = getStatusMeta(statusConfig, inv.status, "draft")
                   return (
                     <TableRow key={inv.$id}>
                       <TableCell className="font-medium">{inv.invoiceNumber}</TableCell>
@@ -601,7 +601,7 @@ export function InvoicesPage() {
                 </div>
                 <div>
                   <span className="text-muted-foreground">Status</span>
-                  <p><Badge variant={statusConfig[viewInvoice.status]?.variant}>{statusConfig[viewInvoice.status]?.label}</Badge></p>
+                  <p><Badge variant={getStatusMeta(statusConfig, viewInvoice.status, "draft").variant}>{getStatusMeta(statusConfig, viewInvoice.status, "draft").label}</Badge></p>
                 </div>
                 <div>
                   <span className="text-muted-foreground">Issue Date</span>

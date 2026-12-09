@@ -27,7 +27,7 @@ import { isSafeHttpUrl } from "@/lib/validations/url"
 import { useToast } from "@/hooks/use-toast"
 import { Plus, BookOpen, Trash2, MoreHorizontal, Pencil, ExternalLink, Globe, Eye } from "lucide-react"
 import { confirmDelete } from "@/lib/ui/confirm"
-import { caseStudyStatusConfig } from "@/lib/ui/status"
+import { caseStudyStatusConfig, getStatusMeta } from "@/lib/ui/status"
 
 const statusConfig = caseStudyStatusConfig
 
@@ -206,7 +206,7 @@ export function CaseStudiesPage() {
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {filtered.map(cs => {
-            const cfg = statusConfig[cs.status] || statusConfig.draft
+            const cfg = getStatusMeta(statusConfig, cs.status, "draft")
             return (
               <Card key={cs.$id} className="flex flex-col">
                 <CardContent className="pt-6 flex-1 space-y-3">
@@ -253,7 +253,7 @@ export function CaseStudiesPage() {
             <DialogTitle>{viewingStudy?.title}</DialogTitle>
             <DialogDescription>
               {viewingStudy?.industry && <Badge variant="secondary" className="mr-2">{viewingStudy.industry}</Badge>}
-              <Badge variant={statusConfig[viewingStudy?.status || "draft"]?.variant}>{statusConfig[viewingStudy?.status || "draft"]?.label}</Badge>
+              <Badge variant={getStatusMeta(statusConfig, viewingStudy?.status || "draft", "draft").variant}>{getStatusMeta(statusConfig, viewingStudy?.status || "draft", "draft").label}</Badge>
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3">

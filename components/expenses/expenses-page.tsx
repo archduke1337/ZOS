@@ -1,6 +1,6 @@
 "use client"
 
-import { actionErrorMessage } from "@/lib/ui/action-error"
+import { actionErrorMessage, toastActionError } from "@/lib/ui/action-error"
 import { formatDate } from "@/lib/dates"
 import { PageHeading } from "@/components/ui/page-heading"
 
@@ -139,7 +139,7 @@ export function ExpensesPage() {
         setForm({ ...emptyForm })
         mutate()
       } catch (err: unknown) {
-        toast({ title: "Error", description: err instanceof Error ? err.message : "Failed to add expense", variant: "destructive" })
+        toastActionError(toast, err, "Failed to add expense")
       }
     })
   }

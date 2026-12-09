@@ -1,6 +1,6 @@
 "use client"
 
-import { actionErrorMessage } from "@/lib/ui/action-error"
+import { actionErrorMessage, toastActionError } from "@/lib/ui/action-error"
 import { initials } from "@/lib/ui/names"
 import { formatDate, formatDateTime } from "@/lib/dates"
 import { BoardChangeDialog } from "@/components/delivery/board-change-dialog"
@@ -157,8 +157,8 @@ export function TasksPage() {
     startTransition(async () => {
       try {
         await moveTask(id, status)
-      } catch {
-        toast({ title: "Could not move task", variant: "destructive" })
+      } catch (error) {
+        toastActionError(toast, error, "Could not move task", "Could not move task")
       }
     })
   }
@@ -207,11 +207,7 @@ export function TasksPage() {
           description: "Task created successfully",
         })
       } catch (error) {
-        toast({
-          title: "Error",
-          description: error instanceof Error ? error.message : "Failed to create task",
-          variant: "destructive",
-        })
+        toastActionError(toast, error, "Failed to create task")
       }
     })
   }
@@ -251,8 +247,9 @@ export function TasksPage() {
     startTransition(async () => {
       try {
         setDependencies(await getTaskDependencies(taskId))
-      } catch {
+      } catch (error) {
         setDependencies([])
+        toastActionError(toast, error, "Could not load dependencies", "Dependencies")
       }
     })
   }
@@ -267,7 +264,7 @@ export function TasksPage() {
       } catch (cause) {
         toast({
           title: "Could not add the dependency",
-          description: cause instanceof Error ? cause.message : undefined,
+          description: actionErrorMessage(cause, "Could not add the dependency"),
           variant: "destructive",
         })
       }
@@ -291,8 +288,9 @@ export function TasksPage() {
     startTransition(async () => {
       try {
         setComments(await getTaskComments(taskId))
-      } catch {
+      } catch (error) {
         setComments([])
+        toastActionError(toast, error, "Could not load comments", "Comments")
       } finally {
         setCommentsLoading(false)
       }

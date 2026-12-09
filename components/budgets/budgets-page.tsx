@@ -33,7 +33,7 @@ import {
   Plus, Trash2, MoreHorizontal, Pencil, ChevronRight, Calendar, CheckCircle2, Clock,
 } from "lucide-react"
 import { confirmDelete } from "@/lib/ui/confirm"
-import { installmentStatusConfig } from "@/lib/ui/status"
+import { getStatusMeta, installmentStatusConfig } from "@/lib/ui/status"
 
 interface BudgetForm {
   projectId: string
@@ -351,7 +351,7 @@ export function BudgetsPage() {
                   ) : (
                     <div className="space-y-2">
                       {installments.map(inst => {
-                        const cfg = installmentStatusConfig[inst.status] || installmentStatusConfig.pending
+                        const cfg = getStatusMeta(installmentStatusConfig, inst.status, "pending")
                         return (
                           <div key={inst.$id} className="flex items-center justify-between p-3 rounded-lg border">
                             <div className="flex items-center gap-3">

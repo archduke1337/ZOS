@@ -174,7 +174,7 @@ export function ClientsPage() {
       } catch (error) {
         toast({
           title: "Error",
-          description: error instanceof Error ? error.message : "Failed to add client",
+          description: actionErrorMessage(error, "Failed to add client"),
           variant: "destructive",
         })
       }
@@ -191,7 +191,7 @@ export function ClientsPage() {
       } catch (error) {
         toast({
           title: "Error",
-          description: error instanceof Error ? error.message : "Failed to delete client",
+          description: actionErrorMessage(error, "Failed to delete client"),
           variant: "destructive",
         })
       }
@@ -247,7 +247,7 @@ export function ClientsPage() {
       } catch (error) {
         toast({
           title: "Error",
-          description: error instanceof Error ? error.message : "Failed to update client",
+          description: actionErrorMessage(error, "Failed to update client"),
           variant: "destructive",
         })
       }
