@@ -10,9 +10,36 @@ export function actionErrorMessage(error: unknown, fallback: string): string {
   return error instanceof Error && error.message ? error.message : fallback
 }
 
+/**
+ * After a redeploy, a tab opened under the old build calls server actions by
+ * hashes the new server no longer has ("Server Action … was not found on the
+ * server"). Reloading once picks up the new bundle; a sessionStorage
+ * timestamp guards against reload loops if the action is genuinely gone.
+ */
+const RELOAD_KEY = "zos-stale-deployment-reload-at"
+
+export function isStaleDeploymentError(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error ?? "")
+  return message.includes("was not found on the server") || message.includes("Failed to find Server Action")
+}
+
+export function reloadOnceForStaleDeployment(error: unknown): boolean {
+  if (!isStaleDeploymentError(error) || typeof window === "undefined") return false
+  try {
+    const last = Number(window.sessionStorage.getItem(RELOAD_KEY) ?? 0)
+    if (Date.now() - last < 60_000) return false
+    window.sessionStorage.setItem(RELOAD_KEY, String(Date.now()))
+  } catch {
+    // Storage unavailable (private mode): fall through to a single reload.
+  }
+  window.location.reload()
+  return true
+}
+
 type ToastInput = { title: string; description?: string; variant?: "destructive" }
 
 /** `actionErrorMessage` plus the destructive error toast most handlers end with. */
 export function toastActionError(toast: (input: ToastInput) => void, error: unknown, fallback: string, title = "Error") {
+  if (reloadOnceForStaleDeployment(error)) return
   toast({ title, description: actionErrorMessage(error, fallback), variant: "destructive" })
 }

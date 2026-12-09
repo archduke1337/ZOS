@@ -7,6 +7,7 @@ import { AuthProvider } from "@/components/auth/auth-provider"
 import { Toaster } from "@/components/ui/toaster"
 import { ErrorBoundary } from "@/components/error-boundary"
 import { DataErrorProvider } from "@/components/data-error-provider"
+import { DeploymentUpdateHandler } from "@/components/deployment-update-handler"
 
 export const metadata: Metadata = {
   referrer: "no-referrer",
@@ -40,6 +41,7 @@ export default function RootLayout({
                 <AuthProvider>{children}</AuthProvider>
               </DataErrorProvider>
             <Toaster />
+            <DeploymentUpdateHandler />
           </ThemeProvider>
         </ErrorBoundary>
         <Analytics />
