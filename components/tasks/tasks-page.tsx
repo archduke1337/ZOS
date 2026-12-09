@@ -112,9 +112,7 @@ export function TasksPage() {
   const { dependencies, mutate: mutateDependencies } = useTaskDependencies(viewingTask?.$id)
   const [commentText, setCommentText] = useState("")
   const [dependsOnId, setDependsOnId] = useState("")
-  const [viewModalOpen, setViewModalOpen] = useState(false)
   const [editingTask, setEditingTask] = useState<Task | null>(null)
-  const [editModalOpen, setEditModalOpen] = useState(false)
   const [editFormData, setEditFormData] = useState({
     projectId: "",
     name: "",
@@ -251,7 +249,6 @@ export function TasksPage() {
 
   const handleViewTask = (task: Task) => {
     setViewingTask(task)
-    setViewModalOpen(true)
     setCommentText("")
     setDependsOnId("")
   }
@@ -294,7 +291,6 @@ export function TasksPage() {
       priority: task.priority,
       estimatedHours: task.estimatedHours ? String(task.estimatedHours) : "",
     })
-    setEditModalOpen(true)
   }
 
   const handleSaveEdit = async () => {
@@ -313,7 +309,6 @@ export function TasksPage() {
           estimatedHours: editFormData.estimatedHours ? parseFloat(editFormData.estimatedHours) : null,
         })
         await mutate()
-        setEditModalOpen(false)
         setEditingTask(null)
         toast({ title: "Task updated" })
       } catch (error) {
@@ -550,7 +545,7 @@ export function TasksPage() {
       </div>
 
       {/* View Task Modal */}
-      <Dialog open={viewModalOpen} onOpenChange={setViewModalOpen}>
+      <Dialog open={!!viewingTask} onOpenChange={open => { if (!open) setViewingTask(null) }}>
         <DialogContent className="sm:max-w-[500px]">
           {viewingTask && (
             <>
@@ -728,12 +723,12 @@ export function TasksPage() {
                 <AuditTimestamps createdAt={viewingTask.$createdAt} updatedAt={viewingTask.$updatedAt} />
               </div>
               <DialogFooter>
-                <Button variant="outline" onClick={() => setViewModalOpen(false)}>
+                <Button variant="outline" onClick={() => setViewingTask(null)}>
                   Close
                 </Button>
                 <Button
                   onClick={() => {
-                    setViewModalOpen(false)
+                    setViewingTask(null)
                     handleEditTask(viewingTask)
                   }}
                 >
@@ -747,7 +742,7 @@ export function TasksPage() {
       </Dialog>
 
       {/* Edit Task Modal */}
-      <Dialog open={editModalOpen} onOpenChange={setEditModalOpen}>
+      <Dialog open={!!editingTask} onOpenChange={open => { if (!open) setEditingTask(null) }}>
         <DialogContent className="sm:max-w-[500px] max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Edit Task</DialogTitle>
@@ -757,7 +752,7 @@ export function TasksPage() {
             <TaskFormFields idPrefix="edit-" values={editFormData} onChange={(patch) => setEditFormData({ ...editFormData, ...patch })} projects={projects} staff={staff} />
           </div>
           <DialogFooter className="mt-4">
-            <Button variant="outline" onClick={() => setEditModalOpen(false)}>
+            <Button variant="outline" onClick={() => setEditingTask(null)}>
               Cancel
             </Button>
             <Button onClick={handleSaveEdit} disabled={isPending || !editFormData.name}>

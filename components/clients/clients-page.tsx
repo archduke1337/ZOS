@@ -66,11 +66,9 @@ export function ClientsPage() {
   const canInvite = isAdminRole(user?.role)
 
   const [selectedClient, setSelectedClient] = useState<Client | null>(null)
-  const [clientModalOpen, setClientModalOpen] = useState(false)
   const [addDialogOpen, setAddDialogOpen] = useState(false)
   const [isPending, startTransition] = useTransition()
   const [editingClient, setEditingClient] = useState<Client | null>(null)
-  const [editDialogOpen, setEditDialogOpen] = useState(false)
   const [pendingInvites, setPendingInvites] = useState<{ id: string; email: string; expiresAt: string }[]>([])
   const [inviteClient, setInviteClient] = useState<Client | null>(null)
   const [inviteEmail, setInviteEmail] = useState("")
@@ -80,7 +78,7 @@ export function ClientsPage() {
   const [invitesError, setInvitesError] = useState("")
   const selectedClientId = selectedClient?.$id
   useEffect(() => {
-    if (!clientModalOpen || !selectedClientId || !canInvite) return
+    if (!selectedClientId || !canInvite) return
     let cancelled = false
     listWorkspaceInvites()
       .then(all => {
@@ -96,7 +94,7 @@ export function ClientsPage() {
         }
       })
     return () => { cancelled = true }
-  }, [clientModalOpen, selectedClientId, canInvite])
+  }, [selectedClientId, canInvite])
 
   function revokePendingInvite(id: string) {
     startTransition(async () => {
@@ -227,7 +225,6 @@ export function ClientsPage() {
           status: data.status,
         })
         await mutate(); refreshStats()
-        setEditDialogOpen(false)
         setEditingClient(null)
         toast({ title: "Client updated" })
       } catch (error) {
@@ -435,10 +432,10 @@ export function ClientsPage() {
                             </Button>
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="end">
-                            <DropdownMenuItem onClick={() => { setSelectedClient(client); setClientModalOpen(true) }}>
+                            <DropdownMenuItem onClick={() => setSelectedClient(client)}>
                               View Details
                             </DropdownMenuItem>
-                            <DropdownMenuItem onClick={() => { setEditingClient(client); setEditDialogOpen(true) }}>
+                            <DropdownMenuItem onClick={() => setEditingClient(client)}>
                               Edit Client
                             </DropdownMenuItem>
                             {canInvite && (
@@ -467,7 +464,7 @@ export function ClientsPage() {
               <Card
                 key={client.$id}
                 className="cursor-pointer hover:border-primary/50 transition-colors"
-                onClick={() => { setSelectedClient(client); setClientModalOpen(true) }}
+                onClick={() => setSelectedClient(client)}
               >
                 <CardContent className="p-4">
                   <div className="flex items-start justify-between mb-3">
@@ -516,7 +513,7 @@ export function ClientsPage() {
       )}
 
       {/* Client Detail Modal */}
-      <Dialog open={clientModalOpen} onOpenChange={setClientModalOpen}>
+      <Dialog open={!!selectedClient} onOpenChange={open => { if (!open) setSelectedClient(null) }}>
         <DialogContent className="sm:max-w-[700px] max-h-[90vh] overflow-y-auto">
           {selectedClient && (
             <>
@@ -651,7 +648,7 @@ export function ClientsPage() {
       </Dialog>
 
       {/* Edit Client Dialog */}
-      <Dialog open={editDialogOpen} onOpenChange={setEditDialogOpen}>
+      <Dialog open={!!editingClient} onOpenChange={open => { if (!open) setEditingClient(null) }}>
         <DialogContent className="sm:max-w-[500px]">
           {editingClient && (
             <form onSubmit={handleEditClient}>
@@ -663,7 +660,7 @@ export function ClientsPage() {
                 <ClientFormFields idPrefix="edit" client={editingClient} />
               </div>
               <DialogFooter>
-                <Button type="button" variant="outline" onClick={() => setEditDialogOpen(false)} disabled={isPending}>
+                <Button type="button" variant="outline" onClick={() => setEditingClient(null)} disabled={isPending}>
                   Cancel
                 </Button>
                 <Button type="submit" className="bg-primary hover:bg-primary/90" disabled={isPending}>

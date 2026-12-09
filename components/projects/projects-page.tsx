@@ -80,15 +80,12 @@ export function ProjectsPage() {
   const [filterStatus, setFilterStatus] = useState<string[]>([])
   const [movingProject, setMovingProject] = useState<Project | null>(null)
   const [selectedTask, setSelectedTask] = useState<Task | null>(null)
-  const [taskModalOpen, setTaskModalOpen] = useState(false)
   const [addDialogOpen, setAddDialogOpen] = useState(false)
   const [isPending, startTransition] = useTransition()
 
   // View & Edit Project States
   const [viewingProject, setViewingProject] = useState<Project | null>(null)
-  const [viewModalOpen, setViewModalOpen] = useState(false)
   const [editingProject, setEditingProject] = useState<Project | null>(null)
-  const [editModalOpen, setEditModalOpen] = useState(false)
   const [editFormState, setEditFormState] = useState<ProjectFormData>(emptyProjectForm)
   const [createFormState, setCreateFormState] = useState<ProjectFormData>(emptyProjectForm)
 
@@ -170,7 +167,6 @@ export function ProjectsPage() {
 
   const handleViewProject = (project: Project) => {
     setViewingProject(project)
-    setViewModalOpen(true)
   }
 
   const handleEditProject = (project: Project) => {
@@ -184,7 +180,6 @@ export function ProjectsPage() {
       startDate: localDateKey(project.startDate),
       expectedEndDate: localDateKey(project.expectedEndDate),
     })
-    setEditModalOpen(true)
   }
 
   const handleSaveEdit = async () => {
@@ -202,7 +197,6 @@ export function ProjectsPage() {
           expectedEndDate: editFormState.expectedEndDate || null,
         })
         await mutateProjects()
-        setEditModalOpen(false)
         setEditingProject(null)
         toast({ title: "Project updated" })
       } catch (error) {
@@ -454,7 +448,7 @@ export function ProjectsPage() {
                                 {projectTasks.slice(0, 2).map((task) => (
                                   <Button variant="ghost" size="sm"
                                     key={task.$id}
-                                    onClick={() => { setSelectedTask(task); setTaskModalOpen(true) }}
+                                    onClick={() => setSelectedTask(task)}
                                     className="h-auto w-full justify-start gap-2 p-1.5 text-left"
                                   >
                                     <div
@@ -490,7 +484,7 @@ export function ProjectsPage() {
       )}
 
       {/* Task Detail Modal */}
-      <Dialog open={taskModalOpen} onOpenChange={setTaskModalOpen}>
+      <Dialog open={!!selectedTask} onOpenChange={open => { if (!open) setSelectedTask(null) }}>
         <DialogContent className="sm:max-w-[500px]">
           {selectedTask && (
             <>
@@ -534,7 +528,7 @@ export function ProjectsPage() {
       </Dialog>
 
       {/* View Project Modal */}
-      <Dialog open={viewModalOpen} onOpenChange={setViewModalOpen}>
+      <Dialog open={!!viewingProject} onOpenChange={open => { if (!open) setViewingProject(null) }}>
         <DialogContent className="sm:max-w-[600px] max-h-[90vh] overflow-y-auto">
           {viewingProject && (
             <>
@@ -601,8 +595,8 @@ export function ProjectsPage() {
                 <AuditTimestamps createdAt={viewingProject.$createdAt} updatedAt={viewingProject.$updatedAt} />
               </div>
               <DialogFooter>
-                <Button variant="outline" onClick={() => setViewModalOpen(false)}>Close</Button>
-                <Button onClick={() => { setViewModalOpen(false); handleEditProject(viewingProject) }}>
+                <Button variant="outline" onClick={() => setViewingProject(null)}>Close</Button>
+                <Button onClick={() => { setViewingProject(null); handleEditProject(viewingProject) }}>
                   <Pencil className="h-4 w-4 mr-2" />
                   Edit Project
                 </Button>
@@ -613,7 +607,7 @@ export function ProjectsPage() {
       </Dialog>
 
       {/* Edit Project Modal */}
-      <Dialog open={editModalOpen} onOpenChange={setEditModalOpen}>
+      <Dialog open={!!editingProject} onOpenChange={open => { if (!open) setEditingProject(null) }}>
         <DialogContent className="sm:max-w-[550px] max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Edit Project</DialogTitle>
@@ -623,7 +617,7 @@ export function ProjectsPage() {
             <ProjectFormFields idPrefix="edit-" values={editFormState} onChange={(patch) => setEditFormState({ ...editFormState, ...patch })} clients={clients} />
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setEditModalOpen(false)}>Cancel</Button>
+            <Button variant="outline" onClick={() => setEditingProject(null)}>Cancel</Button>
             <Button onClick={handleSaveEdit} disabled={isPending || !editFormState.name}>
               {isPending ? (
                 <>
