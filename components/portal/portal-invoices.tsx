@@ -17,7 +17,7 @@ import { formatCurrency } from "@/lib/finance/money"
 import { Button } from "@/components/ui/button"
 import { humanizeStatus, invoiceStatusConfig } from "@/lib/ui/status"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
-import { Printer } from "lucide-react"
+import { CalendarPlus, Printer } from "lucide-react"
 import QRCode from "react-qr-code"
 
 /** Client-facing payment state: an unpaid issued invoice reads as pending, not internal "sent". */
@@ -45,6 +45,47 @@ const portalPaymentMethodLabels: Record<string, string> = {
 
 export function portalPaymentMethodLabel(method: string | null | undefined): string {
   return (method && portalPaymentMethodLabels[method]) || "Other"
+}
+
+function pad2(n: number) {
+  return String(n).padStart(2, "0")
+}
+
+/** Downloads a one-event .ics for the invoice due date (09:00 local, 1-day alarm). */
+function downloadDueDateIcs(invoiceNumber: string, dueDate: string, balance: number, currency: string) {
+  const due = new Date(`${dueDate.slice(0, 10)}T09:00:00`)
+  if (Number.isNaN(due.getTime())) return
+  const end = new Date(due.getTime() + 60 * 60 * 1000)
+  const stamp = (d: Date) => `${d.getFullYear()}${pad2(d.getMonth() + 1)}${pad2(d.getDate())}T${pad2(d.getHours())}${pad2(d.getMinutes())}00`
+  const utcStamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "")
+  const esc = (s: string) => s.replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\n/g, "\\n")
+  const summary = `Invoice ${invoiceNumber} due ${formatCurrency(balance, currency)}`
+  const lines = [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "PRODID:-//ZOS//Portal Invoices//EN",
+    "BEGIN:VEVENT",
+    `UID:${invoiceNumber}-${dueDate.slice(0, 10)}@zos.zocav.tech`,
+    `DTSTAMP:${utcStamp}`,
+    `DTSTART:${stamp(due)}`,
+    `DTEND:${stamp(end)}`,
+    `SUMMARY:${esc(summary)}`,
+    `DESCRIPTION:${esc(`Payment of ${formatCurrency(balance, currency)} for invoice ${invoiceNumber} is due today.`)}`,
+    "BEGIN:VALARM",
+    "TRIGGER:-P1D",
+    "ACTION:DISPLAY",
+    `DESCRIPTION:${esc(`Invoice ${invoiceNumber} is due tomorrow`)}`,
+    "END:VALARM",
+    "END:VEVENT",
+    "END:VCALENDAR",
+  ]
+  const blob = new Blob([lines.join("\r\n")], { type: "text/calendar;charset=utf-8" })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement("a")
+  a.href = url
+  a.download = `invoice-${invoiceNumber}-due-date.ics`
+  a.click()
+  URL.revokeObjectURL(url)
 }
 
 export function PortalInvoices() {
@@ -159,6 +200,15 @@ export function PortalInvoices() {
                     {formatCurrency(detail.balance, detailCurrency)} due by {formatDate(detail.invoice.dueDate)}
                     {detail.paid > 0 || detail.tds > 0 || detail.creditsTotal > 0 ? ` · ${formatCurrency(detail.paid, detailCurrency)} paid${detail.tds > 0 ? ` + ${formatCurrency(detail.tds, detailCurrency)} TDS` : ""}${detail.creditsTotal > 0 ? ` + ${formatCurrency(detail.creditsTotal, detailCurrency)} credit` : ""}` : ""}
                   </p>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="mt-2 min-h-11 bg-card sm:min-h-8"
+                    onClick={() => downloadDueDateIcs(detail.invoice.invoiceNumber, detail.invoice.dueDate, detail.balance, detailCurrency)}
+                  >
+                    <CalendarPlus className="mr-1 h-4 w-4" aria-hidden /> Add due date to calendar
+                  </Button>
                 </div>
               ) : detail.invoice.status === "paid" ? (
                 <div role="status" className="rounded-lg border border-primary/30 bg-primary/10 p-3">
