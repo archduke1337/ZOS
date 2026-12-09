@@ -58,9 +58,11 @@ export function statusAfterPaymentChange(
   invoice: Pick<Invoice, "status" | "total" | "dueDate">,
   payments: PaymentLike[],
   today: string,
+  creditsCents = 0,
 ): InvoiceStatus {
   if (invoice.status === "cancelled") return "cancelled"
-  const settled = settledCents(payments)
+  // Credit notes settle the receivable exactly like payments (no cash moves).
+  const settled = settledCents(payments) + creditsCents
   if (settled > 0) return settled >= toCents(invoice.total) ? "paid" : "partially_paid"
   if (invoice.status === "paid" || invoice.status === "partially_paid") {
     return isPastDue(invoice.dueDate, today) ? "overdue" : "sent"

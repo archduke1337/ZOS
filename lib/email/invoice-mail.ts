@@ -209,3 +209,86 @@ export function buildPaymentReceiptEmail(input: {
 
   return { subject, html, text }
 }
+
+export function buildInvoiceReminderEmail(input: {
+  invoiceNumber: string
+  clientName: string
+  amountDue: number
+  total?: number | null
+  paid?: number | null
+  dueDate?: string | null
+  daysOverdue: number
+  agencyName?: string | null
+}) {
+  const dueToday = input.daysOverdue === 0
+  const subject = dueToday
+    ? `Invoice ${input.invoiceNumber} is due today — ${formatMoney(input.amountDue)} outstanding`
+    : `Invoice ${input.invoiceNumber} is ${input.daysOverdue} day${input.daysOverdue === 1 ? "" : "s"} overdue — ${formatMoney(input.amountDue)} outstanding`
+  const opening = dueToday
+    ? `This is a reminder that invoice ${input.invoiceNumber} for ${formatMoney(input.amountDue)} is due today.`
+    : `This is a reminder that invoice ${input.invoiceNumber} for ${formatMoney(input.amountDue)} is ${input.daysOverdue} day${input.daysOverdue === 1 ? "" : "s"} overdue.`
+  const detailRows: Array<{ label: string; value: string }> = [
+    { label: "Amount due", value: formatMoney(input.amountDue) },
+    ...(typeof input.total === "number" ? [{ label: "Invoice total", value: formatMoney(input.total) }] : []),
+    ...(typeof input.paid === "number" && input.paid > 0 ? [{ label: "Paid so far", value: formatMoney(input.paid) }] : []),
+    ...(input.dueDate ? [{ label: "Due date", value: formatDateLabel(input.dueDate) }] : []),
+  ]
+
+  const text = [
+    `Hello ${input.clientName},`,
+    "",
+    opening,
+    "",
+    ...detailRows.map(row => `${row.label}: ${row.value}`),
+    "",
+    "If you have already paid, please ignore this reminder. Thank you.",
+  ].join("\n")
+
+  const detailHtmlRows = detailRows.map(row => `<tr><td style="padding:6px 0;color:#555">${escapeHtml(row.label)}</td><td style="padding:6px 0;text-align:right">${escapeHtml(row.value)}</td></tr>`).join("")
+
+  const html = `<div style="font-family:system-ui,-apple-system,Segoe UI,sans-serif;line-height:1.6;max-width:520px">
+  <p>Hello ${escapeHtml(input.clientName)},</p>
+  <p>${escapeHtml(opening)}</p>
+  <table style="width:100%;border-collapse:collapse;margin-top:16px;max-width:360px">${detailHtmlRows}</table>
+  <p style="color:#666;font-size:14px;margin-top:20px">If you have already paid, please ignore this reminder. Thank you.</p>
+</div>`
+
+  return { subject, html, text }
+}
+
+export function buildDailyDigestEmail(input: {
+  date?: string | null
+  collectedToday: number
+  collectedCount?: number | null
+  overdueCount: number
+  overdueAmount: number
+  dueTodayCount: number
+  dueTodayAmount?: number | null
+}) {
+  const dateLabel = input.date ? formatDateLabel(input.date) : formatDateLabel(new Date().toISOString())
+  const subject = `Daily digest — ${dateLabel}: ${formatMoney(input.collectedToday)} collected, ${input.overdueCount} overdue`
+  const detailRows: Array<{ label: string; value: string }> = [
+    ...(typeof input.collectedCount === "number" && input.collectedCount > 0
+      ? [{ label: "Collected today", value: `${formatMoney(input.collectedToday)} (${input.collectedCount} payment${input.collectedCount === 1 ? "" : "s"})` }]
+      : [{ label: "Collected today", value: formatMoney(input.collectedToday) }]),
+    { label: "Overdue invoices", value: `${input.overdueCount} (${formatMoney(input.overdueAmount)} outstanding)` },
+    ...(typeof input.dueTodayAmount === "number"
+      ? [{ label: "Due today", value: `${input.dueTodayCount} (${formatMoney(input.dueTodayAmount)} outstanding)` }]
+      : [{ label: "Due today", value: String(input.dueTodayCount) }]),
+  ]
+
+  const text = [
+    `Daily digest for ${dateLabel}.`,
+    "",
+    ...detailRows.map(row => `${row.label}: ${row.value}`),
+  ].join("\n")
+
+  const detailHtmlRows = detailRows.map(row => `<tr><td style="padding:6px 0;color:#555">${escapeHtml(row.label)}</td><td style="padding:6px 0;text-align:right">${escapeHtml(row.value)}</td></tr>`).join("")
+
+  const html = `<div style="font-family:system-ui,-apple-system,Segoe UI,sans-serif;line-height:1.6;max-width:520px">
+  <p>Daily digest for <strong>${escapeHtml(dateLabel)}</strong>.</p>
+  <table style="width:100%;border-collapse:collapse;margin-top:16px;max-width:420px">${detailHtmlRows}</table>
+</div>`
+
+  return { subject, html, text }
+}

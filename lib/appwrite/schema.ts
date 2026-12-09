@@ -109,6 +109,8 @@ const clients: CollDef = {
     { key: "phone", type: "string", size: 20, required: false },
     { key: "website", type: "url", required: false },
     { key: "address", type: "string", size: 500, required: false },
+    { key: "state", type: "string", size: 50, required: false },
+    { key: "gstin", type: "string", size: 15, required: false },
     {
       key: "status",
       type: "enum",
@@ -401,6 +403,9 @@ const invoices: CollDef = {
     { key: "subtotal", type: "float", required: true, min: 0 },
     { key: "taxRate", type: "float", required: false, defaultValue: 0, min: 0, max: 100 },
     { key: "taxAmount", type: "float", required: false, min: 0 },
+    { key: "cgstAmount", type: "float", required: false, min: 0 },
+    { key: "sgstAmount", type: "float", required: false, min: 0 },
+    { key: "igstAmount", type: "float", required: false, min: 0 },
     { key: "discount", type: "float", required: false, defaultValue: 0, min: 0 },
     { key: "total", type: "float", required: true, min: 0 },
     { key: "issueDate", type: "datetime", required: true },
@@ -670,6 +675,132 @@ const templates: CollDef = {
   ],
 };
 
+/**
+ * Singleton workspace profile (GST/bank identity), stored as one row with
+ * id "default". Drives the GST split on invoices and printed letterheads.
+ */
+const workspaceProfile: CollDef = {
+  id: "workspace_profile",
+  name: "Workspace Profile",
+  attributes: [
+    { key: "legalName", type: "string", size: 200, required: false },
+    { key: "gstin", type: "string", size: 15, required: false },
+    { key: "state", type: "string", size: 50, required: false },
+    { key: "address", type: "string", size: 500, required: false },
+    { key: "email", type: "email", required: false },
+    { key: "phone", type: "string", size: 20, required: false },
+    { key: "bankName", type: "string", size: 100, required: false },
+    { key: "accountName", type: "string", size: 100, required: false },
+    { key: "accountNumber", type: "string", size: 50, required: false },
+    { key: "ifsc", type: "string", size: 20, required: false },
+    { key: "pan", type: "string", size: 15, required: false },
+  ],
+};
+
+/**
+ * Credit notes against an invoice. Credits reduce the amount receivable
+ * exactly like settled payments, without pretending money was received.
+ * `invoiceId` is a plain string FK (no native relationship).
+ */
+const creditNotes: CollDef = {
+  id: "credit_notes",
+  name: "Credit Notes",
+  attributes: [
+    { key: "invoiceId", type: "string", size: 36, required: true },
+    { key: "amount", type: "float", required: true, min: 0 },
+    { key: "reason", type: "string", size: 500, required: false },
+    { key: "notes", type: "string", size: 2000, required: false },
+    { key: "createdBy", type: "string", size: 36, required: false },
+  ],
+};
+
+/**
+ * Recurring billing schedules. The daily cron (lib/cron/reminders.ts) reads
+ * active rows whose `nextDate` has arrived and materialises a draft invoice
+ * (staff sends it from the invoices page) or an expense row, then advances
+ * `nextDate` by `intervalMonths`. `clientId`/`projectId` are plain string
+ * FKs, matching the expenses table convention.
+ */
+const recurringInvoices: CollDef = {
+  id: "recurring_invoices",
+  name: "Recurring Invoices",
+  attributes: [
+    { key: "clientId", type: "string", size: 36, required: true },
+    { key: "projectId", type: "string", size: 36, required: false },
+    { key: "description", type: "string", size: 500, required: false },
+    { key: "amount", type: "float", required: true, min: 0 },
+    { key: "intervalMonths", type: "integer", required: true, defaultValue: 1, min: 1, max: 12 },
+    { key: "nextDate", type: "datetime", required: true },
+    { key: "active", type: "boolean", required: true, defaultValue: true },
+    { key: "notes", type: "string", size: 2000, required: false },
+  ],
+};
+
+const recurringExpenses: CollDef = {
+  id: "recurring_expenses",
+  name: "Recurring Expenses",
+  attributes: [
+    { key: "projectId", type: "string", size: 36, required: true },
+    { key: "category", type: "string", size: 100, required: true },
+    { key: "amount", type: "float", required: true, min: 0 },
+    { key: "description", type: "string", size: 500, required: false },
+    { key: "intervalMonths", type: "integer", required: true, defaultValue: 1, min: 1, max: 12 },
+    { key: "nextDate", type: "datetime", required: true },
+    { key: "active", type: "boolean", required: true, defaultValue: true },
+  ],
+};
+
+/**
+ * Contract snapshot sent to a client for signature. `body` is the rendered
+ * template text captured at creation and never changes afterwards; the
+ * signature evidence lives in contract_acceptances. Plain string FKs.
+ */
+const contracts: CollDef = {
+  id: "contracts",
+  name: "Contracts",
+  attributes: [
+    { key: "templateId", type: "string", size: 36, required: false },
+    { key: "clientId", type: "string", size: 36, required: true },
+    { key: "title", type: "string", size: 200, required: true },
+    { key: "body", type: "string", size: 10000, required: true },
+    {
+      key: "status",
+      type: "enum",
+      elements: ["draft", "sent", "accepted", "declined"],
+      required: true,
+      defaultValue: "draft",
+    },
+    { key: "amount", type: "float", required: false, min: 0 },
+    { key: "sentAt", type: "datetime", required: false },
+    { key: "createdBy", type: "string", size: 36, required: false },
+  ],
+};
+
+/**
+ * Evidence row for one portal signature: who signed, the typed signature,
+ * IP/user-agent at acceptance, and a SHA-256 hash binding the contract body
+ * to the signer details. Immutable once written.
+ */
+const contractAcceptances: CollDef = {
+  id: "contract_acceptances",
+  name: "Contract Acceptances",
+  attributes: [
+    { key: "contractId", type: "string", size: 36, required: true },
+    { key: "clientId", type: "string", size: 36, required: true },
+    { key: "userId", type: "string", size: 36, required: true },
+    { key: "signerName", type: "string", size: 200, required: true },
+    { key: "signerDesignation", type: "string", size: 200, required: false },
+    { key: "signerCompany", type: "string", size: 200, required: false },
+    { key: "signerEmail", type: "email", required: true },
+    { key: "signerPhone", type: "string", size: 20, required: false },
+    { key: "signatureText", type: "string", size: 200, required: true },
+    { key: "ipAddress", type: "string", size: 45, required: false },
+    { key: "userAgent", type: "string", size: 500, required: false },
+    { key: "bodyHash", type: "string", size: 64, required: true },
+    { key: "acceptedAt", type: "datetime", required: true },
+  ],
+};
+
 // ============================================================================
 // EXPORTS
 // ============================================================================
@@ -698,6 +829,11 @@ export const COLLECTIONS: CollDef[] = [
   gatewayEvents,
   termsAcceptances,
   templates,
+  contracts,
+  contractAcceptances,
+  workspaceProfile,
+  recurringInvoices,
+  recurringExpenses,
   // Dependent on above
   userRoles,
   clientUsers,
@@ -714,6 +850,7 @@ export const COLLECTIONS: CollDef[] = [
   quotationItems,
   invoiceItems,
   invoicePayments,
+  creditNotes,
   // Independent (manual FKs only)
   tasks,
   taskDependencies,
@@ -932,9 +1069,19 @@ export const INDEXES: IdxDef[] = [
   { collection: "payment_links", key: "idx_invoiceId", type: "key", attributes: ["invoiceId"] },
   { collection: "payment_links", key: "idx_referenceId", type: "unique", attributes: ["referenceId"] },
   { collection: "gateway_events", key: "idx_invoiceId", type: "key", attributes: ["invoiceId"] },
+  { collection: "credit_notes", key: "idx_invoiceId", type: "key", attributes: ["invoiceId"] },
+
+  // Recurring billing
+  { collection: "recurring_invoices", key: "idx_nextDate", type: "key", attributes: ["nextDate"] },
+  { collection: "recurring_expenses", key: "idx_nextDate", type: "key", attributes: ["nextDate"] },
 
   // Terms Acceptances
   { collection: "terms_acceptances", key: "idx_clientId", type: "key", attributes: ["clientId"] },
+
+  // Contracts
+  { collection: "contracts", key: "idx_clientId", type: "key", attributes: ["clientId"] },
+  { collection: "contract_acceptances", key: "idx_contractId", type: "key", attributes: ["contractId"] },
+  { collection: "contract_acceptances", key: "idx_clientId", type: "key", attributes: ["clientId"] },
 
   // Document Links
   { collection: "document_links", key: "idx_entity", type: "key", attributes: ["entityType", "entityId"] },

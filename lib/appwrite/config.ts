@@ -46,6 +46,12 @@ export const appwriteConfig = {
     invoicePayments: process.env.NEXT_PUBLIC_AMS_INVOICE_PAYMENTS_COLLECTION_ID || "invoice_payments",
     paymentLinks: process.env.NEXT_PUBLIC_AMS_PAYMENT_LINKS_COLLECTION_ID || "payment_links",
     gatewayEvents: process.env.NEXT_PUBLIC_AMS_GATEWAY_EVENTS_COLLECTION_ID || "gateway_events",
+    recurringInvoices: process.env.NEXT_PUBLIC_AMS_RECURRING_INVOICES_COLLECTION_ID || "recurring_invoices",
+    recurringExpenses: process.env.NEXT_PUBLIC_AMS_RECURRING_EXPENSES_COLLECTION_ID || "recurring_expenses",
+    contracts: process.env.NEXT_PUBLIC_AMS_CONTRACTS_COLLECTION_ID || "contracts",
+    contractAcceptances: process.env.NEXT_PUBLIC_AMS_CONTRACT_ACCEPTANCES_COLLECTION_ID || "contract_acceptances",
+    workspaceProfile: process.env.NEXT_PUBLIC_AMS_WORKSPACE_PROFILE_COLLECTION_ID || "workspace_profile",
+    creditNotes: process.env.NEXT_PUBLIC_AMS_CREDIT_NOTES_COLLECTION_ID || "credit_notes",
     termsAcceptances: process.env.NEXT_PUBLIC_AMS_TERMS_ACCEPTANCES_COLLECTION_ID || "terms_acceptances",
     templates: process.env.NEXT_PUBLIC_AMS_TEMPLATES_COLLECTION_ID || "templates",
 

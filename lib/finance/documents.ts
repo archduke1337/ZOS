@@ -32,3 +32,20 @@ export function calculateDocumentTotals(items: DocumentLine[], taxRate = 0, disc
   if (total < 0) throw new AppError("invalid", "Total cannot be negative.")
   return { subtotal, taxAmount, total }
 }
+
+/**
+ * GST split for an invoice tax amount. Intra-state supplies (agency state
+ * equals client state) split evenly into CGST + SGST; everything else —
+ * inter-state, or either state unknown — is IGST. The SGST half absorbs the
+ * rounding remainder so the parts always sum back to the tax amount.
+ */
+export function splitTax(taxAmount: number, agencyState?: string | null, clientState?: string | null): { cgstAmount: number; sgstAmount: number; igstAmount: number } {
+  finiteNumber(taxAmount, "Tax amount")
+  const agency = agencyState?.trim().toLowerCase() ?? ""
+  const client = clientState?.trim().toLowerCase() ?? ""
+  if (agency && client && agency === client) {
+    const cgstAmount = roundMoney(taxAmount / 2)
+    return { cgstAmount, sgstAmount: roundMoney(taxAmount - cgstAmount), igstAmount: 0 }
+  }
+  return { cgstAmount: 0, sgstAmount: 0, igstAmount: taxAmount }
+}

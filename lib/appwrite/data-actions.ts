@@ -6,6 +6,8 @@ import { plainAppwriteData } from "./plain-data"
 import { listAllDocuments } from "./list"
 import { withTransaction } from "./transaction"
 import { ID, Query } from "node-appwrite"
+import { InputFile } from "node-appwrite/file"
+import { createHash } from "node:crypto"
 import { createAdminClient, getLoggedInUser, siteOrigin } from "./server"
 import { publicPaymentProviders, readPaymentsConfig } from "@/lib/payments/config"
 import { cancelPaymentLink, createPaymentLink, notifyPaymentLink } from "@/lib/payments/create"
@@ -16,7 +18,7 @@ import { utcTodayKey } from "@/lib/dates"
 import { rupeeLabel } from "@/lib/finance/money"
 import { buildDashboardOverview } from "@/lib/dashboard/overview"
 import { buildReportsOverview, type ReportsRange } from "@/lib/reports/overview"
-import { calculateDocumentTotals, lineAmount } from "@/lib/finance/documents"
+import { calculateDocumentTotals, lineAmount, splitTax } from "@/lib/finance/documents"
 import { assertQuotationEditable } from "@/lib/finance/quotation-state"
 import {
   assertInvoiceTotalsEditable,
@@ -61,6 +63,10 @@ import type {
   PaymentLink,
   GatewayEvent,
   TermsAcceptance,
+  WorkspaceProfile,
+  CreditNote,
+  Contract,
+  ContractAcceptance,
   DocumentTemplate,
   TemplateKind,
   Activity,
@@ -109,6 +115,9 @@ import {
   updateInvoiceSchema,
 } from "@/lib/validations"
 import { templateKindSchema, templateSchema, templateUpdateSchema, type TemplateInput } from "@/lib/validations/template"
+import { contractDraftSchema, contractSignerSchema, type ContractDraftInput, type ContractSignerInput } from "@/lib/validations/contract"
+import { creditNoteSchema, workspaceProfileSchema } from "@/lib/validations/settings"
+import { extractTemplateVariables, renderTemplateText } from "@/lib/templates/render"
 import { relationId, resolveActivityProjectId } from "./activity-project"
 
 // ============================================================================
@@ -720,6 +729,8 @@ export async function createClient(data: {
   phone?: string
   website?: string
   address?: string
+  state?: string
+  gstin?: string
   status?: string
 }) {
   return mutate("create client", async () => {
@@ -735,6 +746,8 @@ export async function createClient(data: {
     phone: parsed.phone || null,
     website: parsed.website || null,
     address: parsed.address || null,
+    state: parsed.state || null,
+    gstin: parsed.gstin || null,
     status: parsed.status,
     createdBy: user.$id,
   } })
@@ -1910,6 +1923,7 @@ async function createInvoiceImpl(data: {
     }
   }
   const totals = calculateDocumentTotals(parsed.items, parsed.taxRate, parsed.discount)
+  const taxSplit = await invoiceTaxSplit(databases, parsed.clientId, totals.taxAmount)
   const invoiceNumber = await uniqueDocumentNumber(databases, C.invoices, "invoiceNumber", parsed.invoiceNumber)
 
   const doc = await withTransaction(databases, async (transactionId) => {
@@ -1923,6 +1937,9 @@ async function createInvoiceImpl(data: {
       subtotal: totals.subtotal,
       taxRate: parsed.taxRate,
       taxAmount: totals.taxAmount,
+      cgstAmount: taxSplit.cgstAmount,
+      sgstAmount: taxSplit.sgstAmount,
+      igstAmount: taxSplit.igstAmount,
       discount: parsed.discount,
       total: totals.total,
       issueDate: parsed.issueDate,
@@ -2044,7 +2061,7 @@ async function updateInvoiceImpl(id: string, data: Record<string, unknown>) {
     const payments = needsPaymentCheck
       ? await listAllDocuments<InvoicePayment>(databases, C.invoicePayments, [Query.equal("invoice", id), Query.orderAsc("$id")], transactionId)
       : []
-    const paidTotal = settledCents(payments)
+    const paidTotal = settledCents(payments) + (needsPaymentCheck ? await creditCentsForInvoice(databases, id, transactionId) : 0)
     const total = toCents(currentInvoice.total)
     if (targetStatus) {
       assertStatusTransition({ currentStatus: sourceStatus, targetStatus: targetStatus as Invoice["status"], paid: paidTotal, total })
@@ -2099,8 +2116,9 @@ async function recalculateInvoiceTotals(databases: StaffDatabases, id: string, t
   ])
   const totals = calculateDocumentTotals(items, Number(invoice.taxRate || 0), Number(invoice.discount || 0))
   assertTotalCoversPayments({ paid: settledCents(payments), total: toCents(totals.total) })
-  const updated = await databases.updateRow({ databaseId, tableId: C.invoices, rowId: id, data: totals, permissions: undefined, transactionId }) as unknown as Invoice
-  await syncInvoicePaymentStatus(databases, { ...invoice, ...totals, ...updated, total: totals.total }, transactionId)
+  const taxSplit = await invoiceTaxSplit(databases, relationId(invoice.client), totals.taxAmount, transactionId)
+  const updated = await databases.updateRow({ databaseId, tableId: C.invoices, rowId: id, data: { ...totals, ...taxSplit }, permissions: undefined, transactionId }) as unknown as Invoice
+  await syncInvoicePaymentStatus(databases, { ...invoice, ...totals, ...taxSplit, ...updated, total: totals.total }, transactionId)
   return updated
 }
 
@@ -2236,7 +2254,7 @@ async function payableInvoiceBalance(databases: StaffDatabases, invoiceId: strin
   const payments = await listAllDocuments<InvoicePayment>(databases, C.invoicePayments, [
     Query.equal("invoice", invoiceId), Query.orderAsc("$id"),
   ])
-  const remaining = remainingCents(invoice.total, payments)
+  const remaining = remainingCents(invoice.total, payments) - await creditCentsForInvoice(databases, invoiceId)
   if (remaining <= 0) throw new AppError("invalid", "There is no balance left to pay on this invoice.")
   return { invoice, amount: remaining / 100 }
 }
@@ -2340,6 +2358,7 @@ export async function sendInvoiceEmail(invoiceId: string) {
       batchActivePaymentLinks(databases, [invoiceId]),
     ])
     const agencyName = (await workspaceResources()).name
+    const creditsCents = await creditCentsForInvoice(databases, invoiceId)
     const email = buildInvoiceEmail({
       invoiceNumber: invoice.invoiceNumber,
       clientName,
@@ -2355,7 +2374,7 @@ export async function sendInvoiceEmail(invoiceId: string) {
       discount: invoice.discount ?? null,
       total: Number(invoice.total),
       paid: sumPaidCents(payments) / 100,
-      balance: remainingCents(Number(invoice.total), payments) / 100,
+      balance: Math.max(0, remainingCents(Number(invoice.total), payments) - creditsCents) / 100,
       dueDate: invoice.dueDate ?? null,
       issueDate: invoice.issueDate ?? null,
       paymentLinkUrl: links.get(invoiceId)?.url ?? null,
@@ -2396,8 +2415,9 @@ async function sendPaymentReceiptBestEffort(databases: StaffDatabases, invoiceId
     const payments = await listAllDocuments<InvoicePayment>(databases, C.invoicePayments, [
       Query.equal("invoice", invoiceId), Query.orderAsc("$id"),
     ])
-    const balanceAfter = Math.max(0, remainingCents(Number(invoice.total), payments)) / 100
-    const statusLabel = balanceAfter <= 0 ? "paid" : sumPaidCents(payments) > 0 ? "partially_paid" : invoice.status
+    const creditsCents = await creditCentsForInvoice(databases, invoiceId)
+    const balanceAfter = Math.max(0, remainingCents(Number(invoice.total), payments) - creditsCents) / 100
+    const statusLabel = balanceAfter <= 0 ? "paid" : settledCents(payments) + creditsCents > 0 ? "partially_paid" : invoice.status
     const email = buildPaymentReceiptEmail({
       invoiceNumber: invoice.invoiceNumber,
       clientName,
@@ -2454,7 +2474,8 @@ export async function recordPayment(data: {
         replayedExisting = true
         return existing
       }
-      assertPaymentWithinBalance({ paid: settledCents(payments), total: toCents(invoice.total), amount: parsed.amount + (parsed.tdsAmount ?? 0) })
+      const creditsCents = await creditCentsForInvoice(databases, parsed.invoiceId, transactionId)
+      assertPaymentWithinBalance({ paid: settledCents(payments) + creditsCents, total: toCents(invoice.total), amount: parsed.amount + (parsed.tdsAmount ?? 0) })
       const payment = await databases.createRow({ databaseId, tableId: C.invoicePayments, rowId: ID.unique(), data: {
         invoice: parsed.invoiceId,
         amount: parsed.amount,
@@ -2985,6 +3006,9 @@ export async function getAttentionItems() {
     const openPayments = openInvoices.length === 0 ? [] : await listAllDocuments<InvoicePayment>(databases, C.invoicePayments, [
       Query.equal("invoice", openInvoices.map(invoice => invoice.$id)), Query.orderAsc("$id"),
     ])
+    const openCredits = openInvoices.length === 0 ? [] : await listAllDocuments<CreditNote>(databases, C.creditNotes, [
+      Query.equal("invoiceId", openInvoices.map(invoice => invoice.$id)), Query.orderAsc("$id"),
+    ])
     const overdue = openInvoices
       .filter(invoice => invoice.dueDate.slice(0, 10) < today)
       .map(invoice => ({
@@ -2992,7 +3016,8 @@ export async function getAttentionItems() {
         invoiceNumber: invoice.invoiceNumber,
         status: invoice.status,
         dueDate: invoice.dueDate,
-        balance: remainingCents(Number(invoice.total), openPayments.filter(p => relationId(p.invoice) === invoice.$id)) / 100,
+        balance: Math.max(0, remainingCents(Number(invoice.total), openPayments.filter(p => relationId(p.invoice) === invoice.$id))
+          - openCredits.filter(c => c.invoiceId === invoice.$id).reduce((sum, c) => sum + toCents(Number(c.amount ?? 0)), 0)) / 100,
       }))
       .filter(row => row.balance > 0)
       .slice(0, 10)
@@ -3229,7 +3254,11 @@ export async function getPortalInvoiceDetail(invoiceId: string) {
       Query.equal("invoice", invoiceId), Query.orderAsc("$id"),
     ])
     const links = await batchActivePaymentLinks(databases as StaffDatabases, [invoiceId])
-    const balance = remainingCents(Number(invoice.total), payments) / 100
+    const credits = await listAllDocuments<CreditNote>(databases, C.creditNotes, [
+      Query.equal("invoiceId", invoiceId), Query.orderAsc("$createdAt"), Query.orderAsc("$id"),
+    ])
+    const creditsTotalCents = credits.reduce((sum, credit) => sum + toCents(Number(credit.amount)), 0)
+    const balance = Math.max(0, remainingCents(Number(invoice.total), payments) - creditsTotalCents) / 100
     const totalTds = payments.reduce((sum, payment) => {
       const tds = Number(payment.tdsAmount ?? 0)
       return sum + toCents(Number.isFinite(tds) ? tds : 0)
@@ -3247,6 +3276,9 @@ export async function getPortalInvoiceDetail(invoiceId: string) {
         subtotal: invoice.subtotal,
         taxRate: invoice.taxRate,
         taxAmount: invoice.taxAmount,
+        cgstAmount: invoice.cgstAmount,
+        sgstAmount: invoice.sgstAmount,
+        igstAmount: invoice.igstAmount,
         discount: invoice.discount,
         total: invoice.total,
         issueDate: invoice.issueDate,
@@ -3256,7 +3288,8 @@ export async function getPortalInvoiceDetail(invoiceId: string) {
       items: items.map(({ description, quantity, unitPrice, amount }) => ({ description, quantity, unitPrice, amount })),
       paid: sumPaidCents(payments) / 100,
       tds: totalTds / 100,
-      balance: remainingCents(Number(invoice.total), payments) / 100,
+      creditsTotal: creditsTotalCents / 100,
+      balance,
     }
   } catch (error) {
     throw toActionError(error, "portal invoice")
@@ -3864,5 +3897,758 @@ export async function addPortalProjectComment(projectId: string, body: string) {
     revalidatePath(`/portal/projects/${projectId}`)
     revalidatePath("/projects")
     return pickPortalComment(plainAppwriteData(doc as unknown as PortalCommentRow))
+  })
+}
+
+// ============================================================================
+// CONTRACTS
+// ============================================================================
+
+// activities.targetType has no "contract" value yet; logActivity swallows the
+// rejected write, so contract activity logging starts working as soon as the
+// enum gains it (same approach as templates above).
+const contractActivityTargetType = "contract" as ActivityTargetType
+
+function escapeContractHtml(value: string) {
+  return value.replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char] as string)
+}
+
+async function findContractAcceptance(databases: StaffDatabases, contractId: string, transactionId?: string): Promise<ContractAcceptance | null> {
+  const rows = await databases.listRows({ databaseId: await workspaceDatabaseId(), tableId: C.contractAcceptances, queries: [
+    Query.equal("contractId", contractId), Query.orderAsc("$createdAt"), Query.orderAsc("$id"), Query.limit(1),
+  ], transactionId })
+  return rows.rows.length ? plainAppwriteData(rows.rows[0] as unknown as ContractAcceptance) : null
+}
+
+function pickContractAcceptance(acceptance: ContractAcceptance) {
+  return {
+    signerName: acceptance.signerName,
+    signerDesignation: acceptance.signerDesignation ?? null,
+    signerCompany: acceptance.signerCompany ?? null,
+    signerEmail: acceptance.signerEmail,
+    signerPhone: acceptance.signerPhone ?? null,
+    signatureText: acceptance.signatureText,
+    ipAddress: acceptance.ipAddress ?? null,
+    userAgent: acceptance.userAgent ?? null,
+    bodyHash: acceptance.bodyHash,
+    acceptedAt: acceptance.acceptedAt,
+  }
+}
+
+/** Best-effort signature-request email to the client contact on record. */
+async function emailContractForSignature(databases: StaffDatabases, contract: Contract): Promise<boolean> {
+  try {
+    const client = await databases.getRow({ databaseId: await workspaceDatabaseId(), tableId: C.clients, rowId: contract.clientId }).catch(() => null) as unknown as Client | null
+    const clientEmail = typeof client?.email === "string" && client.email.trim() ? client.email.trim() : null
+    if (!clientEmail) return false
+    const clientName = typeof client?.name === "string" && client.name ? client.name : "there"
+    const link = `${await siteOrigin()}/portal/contracts`
+    const subject = `Contract awaiting your signature: ${contract.title}`
+    const text = [
+      `Hello ${clientName},`,
+      "",
+      `A contract is ready for your signature: ${contract.title}.`,
+      "",
+      `Review and sign it in your client portal: ${link}`,
+      "",
+      "Thank you.",
+    ].join("\n")
+    const html = `<div style="font-family:system-ui,-apple-system,Segoe UI,sans-serif;line-height:1.6;max-width:640px">
+  <p>Hello ${escapeContractHtml(clientName)},</p>
+  <p>A contract is ready for your signature: <strong>${escapeContractHtml(contract.title)}</strong>.</p>
+  <p style="margin-top:20px"><a href="${escapeContractHtml(link)}" style="display:inline-block;padding:10px 18px;background:#111;color:#fff;border-radius:6px;text-decoration:none">Review and sign</a></p><p style="color:#666;font-size:14px">Or paste this link into your browser:<br><span style="word-break:break-all">${escapeContractHtml(link)}</span></p>
+  <p style="color:#666;font-size:14px;margin-top:20px">Thank you.</p>
+</div>`
+    const sent = await sendEmail({ to: clientEmail, subject, html, text })
+    if (!sent.sent) console.error("[contracts] signature email not sent", { contractId: contract.$id, reason: sent.reason })
+    return sent.sent
+  } catch (error) {
+    console.error("[contracts] signature email failed", { contractId: contract.$id, error: error instanceof Error ? error.message : "unknown" })
+    return false
+  }
+}
+
+export async function getContracts() {
+  try {
+    await requireStaff()
+    const { databases } = await createStaffClient()
+    const [contracts, clients, acceptances] = await Promise.all([
+      listAllDocuments<Contract>(databases, C.contracts, [Query.orderDesc("$createdAt"), Query.orderDesc("$id")]),
+      listAllDocuments<Pick<Client, "$id" | "name">>(databases, C.clients, [Query.select(["name"]), Query.orderAsc("$id")]),
+      listAllDocuments<ContractAcceptance>(databases, C.contractAcceptances, [Query.orderAsc("$createdAt"), Query.orderAsc("$id")]),
+    ])
+    const clientNames = new Map(clients.map(client => [client.$id, client.name]))
+    const acceptanceByContract = new Map<string, ContractAcceptance>()
+    for (const acceptance of acceptances) {
+      if (!acceptanceByContract.has(acceptance.contractId)) acceptanceByContract.set(acceptance.contractId, acceptance)
+    }
+    return contracts.map(contract => {
+      const acceptance = acceptanceByContract.get(contract.$id)
+      return {
+        $id: contract.$id,
+        $createdAt: contract.$createdAt,
+        templateId: contract.templateId ?? null,
+        clientId: contract.clientId,
+        clientName: clientNames.get(contract.clientId) ?? "Unknown client",
+        title: contract.title,
+        status: contract.status,
+        amount: contract.amount ?? null,
+        sentAt: contract.sentAt ?? null,
+        acceptedAt: acceptance?.acceptedAt ?? null,
+        signerName: acceptance?.signerName ?? null,
+      }
+    })
+  } catch (error) {
+    throw toActionError(error, "contracts")
+  }
+}
+
+export async function createContractDraft(data: ContractDraftInput) {
+  return mutate("create contract draft", async () => {
+    const user = await requireFinanceWrite()
+    const parsed = assertInput(contractDraftSchema, data)
+    const { databases } = await createStaffClient()
+    const databaseId = await workspaceDatabaseId()
+    const template = await requireExistingRow(databases, C.templates, parsed.templateId, "Template") as unknown as DocumentTemplate
+    if (template.kind !== "contract") throw new AppError("invalid", "Choose a contract template.")
+    const client = await requireExistingRow(databases, C.clients, parsed.clientId, "Client") as unknown as Client
+    const values: Record<string, string> = {}
+    for (const name of extractTemplateVariables(template.body)) {
+      const value = parsed.variables[name]
+      if (value !== undefined) values[name] = value
+    }
+    const body = renderTemplateText(template.body, values)
+    if (body.length > 10000) {
+      throw new AppError("invalid", "The filled-in contract is longer than 10,000 characters. Shorten the template values and try again.")
+    }
+    const title = (parsed.title?.trim() || `${template.name} — ${client.name}`).slice(0, 200)
+    const doc = await databases.createRow({ databaseId, tableId: C.contracts, rowId: ID.unique(), data: {
+      templateId: parsed.templateId,
+      clientId: parsed.clientId,
+      title,
+      body,
+      status: "draft",
+      amount: parsed.amount ?? null,
+      sentAt: null,
+      createdBy: user.$id,
+    } })
+    await logActivity("created", title, contractActivityTargetType, "Contract draft created", doc.$id)
+    revalidatePath("/contracts")
+    return plainAppwriteData(doc as unknown as Contract)
+  })
+}
+
+export async function sendContractForSignature(contractId: string) {
+  return mutate("send contract for signature", async () => {
+    await requireFinanceWrite()
+    assertInput(idSchema, contractId)
+    const { databases } = await createStaffClient()
+    const databaseId = await workspaceDatabaseId()
+    const contract = await requireExistingRow(databases, C.contracts, contractId, "Contract") as unknown as Contract
+    if (contract.status === "accepted") throw new AppError("invalid", "This contract has already been signed.")
+    if (contract.status === "declined") throw new AppError("invalid", "This contract was declined and cannot be sent again.")
+    const wasDraft = contract.status === "draft"
+    if (wasDraft) {
+      await databases.updateRow({ databaseId, tableId: C.contracts, rowId: contractId, data: { status: "sent", sentAt: new Date().toISOString() } })
+    }
+    const emailed = await emailContractForSignature(databases, contract)
+    await logActivity("updated", contract.title, contractActivityTargetType, wasDraft ? "Contract sent for signature" : "Signature reminder sent", contractId)
+    revalidatePath("/contracts")
+    revalidatePath("/portal/contracts")
+    return { sent: true, emailed }
+  })
+}
+
+export async function resendContractNotification(contractId: string) {
+  return mutate("resend contract notification", async () => {
+    await requireFinanceWrite()
+    assertInput(idSchema, contractId)
+    const { databases } = await createStaffClient()
+    const contract = await requireExistingRow(databases, C.contracts, contractId, "Contract") as unknown as Contract
+    if (contract.status !== "sent") throw new AppError("invalid", "Only a contract awaiting signature can have its notification resent.")
+    const emailed = await emailContractForSignature(databases, contract)
+    await logActivity("updated", contract.title, contractActivityTargetType, "Signature reminder sent", contractId)
+    revalidatePath("/contracts")
+    return { sent: true, emailed }
+  })
+}
+
+export async function getContractDetail(contractId: string) {
+  try {
+    await requireStaff()
+    assertInput(idSchema, contractId)
+    const { databases } = await createStaffClient()
+    const databaseId = await workspaceDatabaseId()
+    const contract = await requireExistingRow(databases, C.contracts, contractId, "Contract") as unknown as Contract
+    const [acceptance, client] = await Promise.all([
+      findContractAcceptance(databases, contractId),
+      databases.getRow({ databaseId, tableId: C.clients, rowId: contract.clientId, queries: [Query.select(["name"])] }).catch(() => null),
+    ])
+    const clientName = typeof client?.name === "string" && client.name ? client.name : "Unknown client"
+    return {
+      contract: {
+        $id: contract.$id,
+        $createdAt: contract.$createdAt,
+        templateId: contract.templateId ?? null,
+        clientId: contract.clientId,
+        title: contract.title,
+        body: contract.body,
+        status: contract.status,
+        amount: contract.amount ?? null,
+        sentAt: contract.sentAt ?? null,
+        createdBy: contract.createdBy ?? null,
+      },
+      clientName,
+      acceptance: acceptance ? pickContractAcceptance(acceptance) : null,
+    }
+  } catch (error) {
+    throw toActionError(error, "contract detail")
+  }
+}
+
+export async function deleteContract(contractId: string) {
+  return mutate("delete contract", async () => {
+    await requireFinanceWrite()
+    assertInput(idSchema, contractId)
+    const { databases } = await createStaffClient()
+    const contract = await requireExistingRow(databases, C.contracts, contractId, "Contract") as unknown as Contract
+    if (contract.status !== "draft") throw new AppError("invalid", "Only draft contracts can be deleted. Sent or signed contracts are kept as records.")
+    await deleteWithLog(databases, C.contracts, contractId, row => String(row.title), contractActivityTargetType, "Contract draft deleted", ["/contracts"])
+  })
+}
+
+export async function getPortalContracts() {
+  try {
+    const client = await requirePortalClient()
+    const { databases } = await createAdminClient()
+    const contracts = await listAllDocuments<Contract>(databases, C.contracts, [
+      Query.equal("clientId", client.$id), Query.notEqual("status", "draft"),
+      Query.orderDesc("$createdAt"), Query.orderDesc("$id"),
+    ])
+    const acceptedIds = contracts.filter(contract => contract.status === "accepted").map(contract => contract.$id)
+    const acceptances = acceptedIds.length === 0 ? [] : await listAllDocuments<ContractAcceptance>(databases, C.contractAcceptances, [
+      Query.equal("contractId", acceptedIds), Query.orderAsc("$createdAt"), Query.orderAsc("$id"),
+    ])
+    const acceptanceByContract = new Map<string, ContractAcceptance>()
+    for (const acceptance of acceptances) {
+      if (!acceptanceByContract.has(acceptance.contractId)) acceptanceByContract.set(acceptance.contractId, acceptance)
+    }
+    const pick = (contract: Contract) => ({
+      $id: contract.$id,
+      $createdAt: contract.$createdAt,
+      title: contract.title,
+      status: contract.status,
+      amount: contract.amount ?? null,
+      sentAt: contract.sentAt ?? null,
+    })
+    return {
+      awaiting: contracts.filter(contract => contract.status === "sent").map(pick),
+      signed: contracts.filter(contract => contract.status === "accepted").map(contract => {
+        const acceptance = acceptanceByContract.get(contract.$id)
+        return {
+          ...pick(contract),
+          acceptedAt: acceptance?.acceptedAt ?? null,
+          signerName: acceptance?.signerName ?? null,
+        }
+      }),
+    }
+  } catch (error) {
+    throw toActionError(error, "portal contracts")
+  }
+}
+
+export async function getPortalContractDetail(contractId: string) {
+  try {
+    await requireUser()
+    assertInput(idSchema, contractId)
+    const client = await requirePortalClient()
+    const { databases } = await createAdminClient()
+    const databaseId = await workspaceDatabaseId()
+    let contract: Contract
+    try {
+      contract = await databases.getRow({ databaseId, tableId: C.contracts, rowId: contractId }) as unknown as Contract
+    } catch (error) {
+      if (isNotFoundError(error)) throw new AppError("not_found")
+      throw error
+    }
+    if (contract.clientId !== client.$id || contract.status === "draft") throw new AppError("not_found")
+    const acceptance = contract.status === "accepted" ? await findContractAcceptance(databases as StaffDatabases, contractId) : null
+    return {
+      contract: {
+        $id: contract.$id,
+        $createdAt: contract.$createdAt,
+        title: contract.title,
+        body: contract.body,
+        amount: contract.amount ?? null,
+        status: contract.status,
+        sentAt: contract.sentAt ?? null,
+      },
+      acceptance: acceptance ? pickContractAcceptance(acceptance) : null,
+      canSign: client.role !== "viewer",
+    }
+  } catch (error) {
+    throw toActionError(error, "portal contract detail")
+  }
+}
+
+export async function acceptPortalContract(contractId: string, signer: ContractSignerInput) {
+  try {
+    const user = await requireUser()
+    assertInput(idSchema, contractId)
+    const parsed = assertInput(contractSignerSchema, signer)
+    const client = await requirePortalClientWrite()
+    const { databases, storage } = await createAdminClient()
+    const databaseId = await workspaceDatabaseId()
+    const requestHeaders = await headers()
+    const ipAddress = (requestHeaders.get("x-real-ip") || requestHeaders.get("x-forwarded-for")?.split(",")[0]?.trim() || null)?.slice(0, 45) ?? null
+    const userAgent = requestHeaders.get("user-agent")?.slice(0, 500) ?? null
+    const acceptedAt = new Date().toISOString()
+    let bodyHash = ""
+    const contract = await withTransaction(databases, async transactionId => {
+      let current: Contract
+      try {
+        current = await databases.getRow({ databaseId, tableId: C.contracts, rowId: contractId, transactionId }) as unknown as Contract
+      } catch (error) {
+        if (isNotFoundError(error)) throw new AppError("not_found")
+        throw error
+      }
+      if (current.clientId !== client.$id) throw new AppError("not_found")
+      if (current.status !== "sent") throw new AppError("invalid", "This contract is no longer open for signature.")
+      bodyHash = createHash("sha256").update(`${current.body}\n---\n${parsed.signerName}|${parsed.signerEmail}|${parsed.signatureText}|${acceptedAt}`).digest("hex")
+      await databases.createRow({ databaseId, tableId: C.contractAcceptances, rowId: ID.unique(), transactionId, data: {
+        contractId,
+        clientId: client.$id,
+        userId: user.$id,
+        signerName: parsed.signerName,
+        signerDesignation: parsed.signerDesignation || null,
+        signerCompany: parsed.signerCompany || null,
+        signerEmail: parsed.signerEmail,
+        signerPhone: parsed.signerPhone || null,
+        signatureText: parsed.signatureText,
+        ipAddress,
+        userAgent,
+        bodyHash,
+        acceptedAt,
+      } })
+      await databases.updateRow({ databaseId, tableId: C.contracts, rowId: contractId, data: { status: "accepted" }, transactionId })
+      return current
+    })
+    // Best-effort signed copy: the acceptance row + status flip above are
+    // the legal record; a storage failure must not fail the signature.
+    try {
+      const footer = [
+        `Signed by: ${parsed.signerName}`,
+        ...(parsed.signerDesignation ? [`Designation: ${parsed.signerDesignation}`] : []),
+        ...(parsed.signerCompany ? [`Company: ${parsed.signerCompany}`] : []),
+        `Email: ${parsed.signerEmail}`,
+        ...(parsed.signerPhone ? [`Phone: ${parsed.signerPhone}`] : []),
+        `Signature: ${parsed.signatureText}`,
+        `Signed at: ${acceptedAt}`,
+        `IP address: ${ipAddress ?? "unknown"}`,
+        `User agent: ${userAgent ?? "unknown"}`,
+        `Body hash (SHA-256): ${bodyHash}`,
+      ].join("\n")
+      const content = `${contract.body}\n\n---\n${footer}\n`
+      const buffer = Buffer.from(content, "utf8")
+      const safeTitle = contract.title.replace(/[\\/:*?"<>|]/g, "-").trim().slice(0, 170) || "contract"
+      const fileName = `${safeTitle} - signed copy.txt`
+      const bucketId = await workspaceBucket(appwriteConfig.buckets.documents)
+      const fileId = ID.unique()
+      const uploaded = await storage.createFile({ bucketId, fileId, file: InputFile.fromBuffer(buffer, fileName) })
+      const doc = await databases.createRow({ databaseId, tableId: C.documents, rowId: fileId, data: {
+        name: fileName.slice(0, 200),
+        fileId: uploaded.$id,
+        bucketId: appwriteConfig.buckets.documents,
+        mimeType: "text/plain",
+        size: uploaded.sizeOriginal ?? buffer.length,
+        uploadedBy: user.$id,
+        contentHash: bodyHash,
+      } })
+      await databases.createRow({ databaseId, tableId: C.documentLinks, rowId: ID.unique(), data: {
+        document: doc.$id,
+        entityType: "client",
+        entityId: client.$id,
+      } })
+    } catch (error) {
+      console.error("[contracts] signed copy generation failed", { contractId, error: error instanceof Error ? error.message : "unknown" })
+    }
+    await logActivity("updated", contract.title, contractActivityTargetType, `Contract signed by ${parsed.signerName}`, contractId)
+    revalidatePath("/portal/contracts")
+    revalidatePath("/contracts")
+    revalidatePath("/documents")
+    return { accepted: true, acceptedAt, bodyHash }
+  } catch (error) {
+    throw toActionError(error, "accept portal contract")
+  }
+}
+
+// ============================================================================
+// RECURRING BILLING (schedules consumed by lib/cron/reminders.ts)
+// ============================================================================
+
+import { recurringExpenseSchema, recurringExpenseUpdateSchema, recurringInvoiceSchema, recurringInvoiceUpdateSchema } from "@/lib/validations/recurring"
+import type { RecurringExpense, RecurringInvoice } from "./types"
+
+export async function getRecurringInvoices(): Promise<RecurringInvoice[]> {
+  try {
+    const { databases } = await createStaffClient()
+    return await listByRelation<RecurringInvoice>(databases, C.recurringInvoices, [], [Query.orderAsc("nextDate"), Query.orderAsc("$id")])
+  } catch (error) {
+    throw toActionError(error)
+  }
+}
+
+export async function createRecurringInvoice(data: {
+  clientId: string
+  projectId?: string
+  description?: string
+  amount: number
+  intervalMonths?: number
+  nextDate: string
+  active?: boolean
+  notes?: string
+}) {
+  return mutate("create recurring invoice", async () => {
+    await requireFinanceWrite()
+    const parsed = assertInput(recurringInvoiceSchema, data)
+    const { databases } = await createStaffClient()
+    await requireExistingRow(databases, C.clients, parsed.clientId, "Client")
+    if (parsed.projectId) {
+      const project = await requireExistingRow(databases, C.projects, parsed.projectId, "Project")
+      assertBelongsTo(project.client, parsed.clientId, "Project does not belong to this client.")
+    }
+    const doc = await databases.createRow({ databaseId: await workspaceDatabaseId(), tableId: C.recurringInvoices, rowId: ID.unique(), data: {
+      clientId: parsed.clientId,
+      projectId: parsed.projectId || null,
+      description: parsed.description || null,
+      amount: parsed.amount,
+      intervalMonths: parsed.intervalMonths,
+      nextDate: parsed.nextDate,
+      active: parsed.active,
+      notes: parsed.notes || null,
+    } })
+    await logActivity("created", rupeeLabel(parsed.amount), "invoice", "Recurring invoice schedule created", doc.$id, parsed.projectId || null)
+    revalidatePath("/invoices")
+    return plainAppwriteData(doc as unknown as RecurringInvoice)
+  })
+}
+
+export async function updateRecurringInvoice(id: string, data: Record<string, unknown>) {
+  return mutate("update recurring invoice", async () => {
+    await requireFinanceWrite()
+    assertInput(idSchema, id)
+    const update = assertUpdate(recurringInvoiceUpdateSchema, data)
+    for (const field of ["clientId", "amount", "intervalMonths", "nextDate", "active"]) {
+      if (update[field] === null) throw new AppError("invalid", `${field === "clientId" ? "Client" : field} is required.`)
+    }
+    const { databases } = await createStaffClient()
+    const current = await requireExistingRow(databases, C.recurringInvoices, id, "Recurring invoice") as unknown as RecurringInvoice
+    const effectiveClientId = typeof update.clientId === "string" && update.clientId ? update.clientId : current.clientId
+    if (typeof update.clientId === "string" && update.clientId) {
+      await requireExistingRow(databases, C.clients, update.clientId, "Client")
+    }
+    if (typeof update.projectId === "string" && update.projectId) {
+      const project = await requireExistingRow(databases, C.projects, update.projectId, "Project")
+      assertBelongsTo(project.client, effectiveClientId, "Project does not belong to this client.")
+    }
+    const payload = { ...update }
+    if (payload.projectId === "") payload.projectId = null
+    if (payload.description === "") payload.description = null
+    if (payload.notes === "") payload.notes = null
+    const doc = await databases.updateRow({ databaseId: await workspaceDatabaseId(), tableId: C.recurringInvoices, rowId: id, data: payload })
+    await logActivity("updated", rupeeLabel(Number(doc.amount ?? current.amount)), "invoice", "Recurring invoice schedule updated", id, typeof doc.projectId === "string" ? doc.projectId : null)
+    revalidatePath("/invoices")
+    return plainAppwriteData(doc as unknown as RecurringInvoice)
+  })
+}
+
+export async function deleteRecurringInvoice(id: string) {
+  return mutate("delete recurring invoice", async () => {
+    await requireFinanceWrite()
+    assertInput(idSchema, id)
+    const { databases } = await createStaffClient()
+    await deleteWithLog(databases, C.recurringInvoices, id, row => rupeeLabel(Number(row.amount)), "invoice", "Recurring invoice schedule deleted", ["/invoices"], row => typeof row.projectId === "string" ? row.projectId : null)
+  })
+}
+
+export async function getRecurringExpenses(): Promise<RecurringExpense[]> {
+  try {
+    const { databases } = await createStaffClient()
+    return await listByRelation<RecurringExpense>(databases, C.recurringExpenses, [], [Query.orderAsc("nextDate"), Query.orderAsc("$id")])
+  } catch (error) {
+    throw toActionError(error)
+  }
+}
+
+export async function createRecurringExpense(data: {
+  projectId: string
+  category: string
+  amount: number
+  description?: string
+  intervalMonths?: number
+  nextDate: string
+  active?: boolean
+}) {
+  return mutate("create recurring expense", async () => {
+    await requireFinanceWrite()
+    const parsed = assertInput(recurringExpenseSchema, data)
+    const { databases } = await createStaffClient()
+    await requireExistingRow(databases, C.projects, parsed.projectId, "Project")
+    const doc = await databases.createRow({ databaseId: await workspaceDatabaseId(), tableId: C.recurringExpenses, rowId: ID.unique(), data: {
+      projectId: parsed.projectId,
+      category: parsed.category,
+      amount: parsed.amount,
+      description: parsed.description || null,
+      intervalMonths: parsed.intervalMonths,
+      nextDate: parsed.nextDate,
+      active: parsed.active,
+    } })
+    await logActivity("created", rupeeLabel(parsed.amount), "expense", `Recurring expense schedule created (${parsed.category})`, doc.$id, parsed.projectId)
+    revalidatePath("/budgets")
+    revalidatePath("/projects")
+    return plainAppwriteData(doc as unknown as RecurringExpense)
+  })
+}
+
+export async function updateRecurringExpense(id: string, data: Record<string, unknown>) {
+  return mutate("update recurring expense", async () => {
+    await requireFinanceWrite()
+    assertInput(idSchema, id)
+    const update = assertUpdate(recurringExpenseUpdateSchema, data)
+    for (const field of ["projectId", "category", "amount", "intervalMonths", "nextDate", "active"]) {
+      if (update[field] === null) throw new AppError("invalid", `${field} is required.`)
+    }
+    const { databases } = await createStaffClient()
+    await requireExistingRow(databases, C.recurringExpenses, id, "Recurring expense")
+    if (typeof update.projectId === "string" && update.projectId) {
+      await requireExistingRow(databases, C.projects, update.projectId, "Project")
+    }
+    const payload = { ...update }
+    if (payload.description === "") payload.description = null
+    const doc = await databases.updateRow({ databaseId: await workspaceDatabaseId(), tableId: C.recurringExpenses, rowId: id, data: payload })
+    await logActivity("updated", rupeeLabel(Number(doc.amount ?? 0)), "expense", "Recurring expense schedule updated", id, typeof doc.projectId === "string" ? doc.projectId : null)
+    revalidatePath("/budgets")
+    revalidatePath("/projects")
+    return plainAppwriteData(doc as unknown as RecurringExpense)
+  })
+}
+
+export async function deleteRecurringExpense(id: string) {
+  return mutate("delete recurring expense", async () => {
+    await requireFinanceWrite()
+    assertInput(idSchema, id)
+    const { databases } = await createStaffClient()
+    await deleteWithLog(databases, C.recurringExpenses, id, row => rupeeLabel(Number(row.amount)), "expense", "Recurring expense schedule deleted", ["/budgets", "/projects"], row => typeof row.projectId === "string" ? row.projectId : null)
+  })
+}
+
+// ============================================================================
+// WORKSPACE PROFILE (SETTINGS) & CREDIT NOTES
+// ============================================================================
+
+/** Singleton row id for the workspace profile in C.workspaceProfile. */
+const WORKSPACE_PROFILE_ID = "default"
+
+function emptyWorkspaceProfile(): WorkspaceProfile {
+  return {
+    $id: WORKSPACE_PROFILE_ID,
+    $createdAt: "",
+    $updatedAt: "",
+    $permissions: [],
+    $sequence: 0,
+    legalName: null,
+    gstin: null,
+    state: null,
+    address: null,
+    email: null,
+    phone: null,
+    bankName: null,
+    accountName: null,
+    accountNumber: null,
+    ifsc: null,
+    pan: null,
+  } as unknown as WorkspaceProfile
+}
+
+/** Agency state for the GST split; a missing profile (pre-setup-db) reads as unknown. */
+async function loadWorkspaceProfileState(databases: StaffDatabases): Promise<string | null> {
+  try {
+    const row = await databases.getRow({ databaseId: await workspaceDatabaseId(), tableId: C.workspaceProfile, rowId: WORKSPACE_PROFILE_ID }) as unknown as WorkspaceProfile
+    return typeof row.state === "string" && row.state ? row.state : null
+  } catch {
+    return null
+  }
+}
+
+/** GST split for an invoice tax amount, from the profile state and the client's state. */
+async function invoiceTaxSplit(databases: StaffDatabases, clientId: string | null, taxAmount: number, transactionId?: string) {
+  const agencyState = await loadWorkspaceProfileState(databases)
+  let clientState: string | null = null
+  if (clientId) {
+    try {
+      const client = await databases.getRow({ databaseId: await workspaceDatabaseId(), tableId: C.clients, rowId: clientId, transactionId }) as unknown as Client
+      clientState = typeof client.state === "string" && client.state ? client.state : null
+    } catch {
+      clientState = null
+    }
+  }
+  return splitTax(taxAmount, agencyState, clientState)
+}
+
+/** Credit notes issued against one invoice, oldest first. */
+async function creditNotesForInvoice(databases: StaffDatabases, invoiceId: string, transactionId?: string): Promise<CreditNote[]> {
+  return listAllDocuments<CreditNote>(databases, C.creditNotes, [
+    Query.equal("invoiceId", invoiceId), Query.orderAsc("$createdAt"), Query.orderAsc("$id"),
+  ], transactionId)
+}
+
+/** Cents credited against an invoice: credits settle the balance like payments, without pretending money arrived. */
+async function creditCentsForInvoice(databases: StaffDatabases, invoiceId: string, transactionId?: string): Promise<number> {
+  const notes = await creditNotesForInvoice(databases, invoiceId, transactionId)
+  return notes.reduce((sum, note) => sum + toCents(Number(note.amount)), 0)
+}
+
+/** The singleton workspace profile, or all-null defaults before settings are ever saved. */
+export async function getWorkspaceProfile(): Promise<WorkspaceProfile> {
+  return mutate("get workspace profile", async () => {
+    await requireAdmin()
+    const { databases } = await createStaffClient()
+    try {
+      const row = await databases.getRow({ databaseId: await workspaceDatabaseId(), tableId: C.workspaceProfile, rowId: WORKSPACE_PROFILE_ID })
+      return plainAppwriteData(row as unknown as WorkspaceProfile)
+    } catch (error) {
+      if (isNotFoundError(error)) return emptyWorkspaceProfile()
+      throw error
+    }
+  })
+}
+
+/** Create-or-update the singleton workspace profile (GST identity + bank details). */
+export async function updateWorkspaceProfile(data: Record<string, unknown>) {
+  return mutate("update workspace profile", async () => {
+    await requireAdmin()
+    const update = assertUpdate(workspaceProfileSchema, data)
+    const { databases } = await createStaffClient()
+    const databaseId = await workspaceDatabaseId()
+    const defaults = {
+      legalName: null,
+      gstin: null,
+      state: null,
+      address: null,
+      email: null,
+      phone: null,
+      bankName: null,
+      accountName: null,
+      accountNumber: null,
+      ifsc: null,
+      pan: null,
+    }
+    const save = async () => {
+      try {
+        await databases.getRow({ databaseId, tableId: C.workspaceProfile, rowId: WORKSPACE_PROFILE_ID })
+        return await databases.updateRow({ databaseId, tableId: C.workspaceProfile, rowId: WORKSPACE_PROFILE_ID, data: update })
+      } catch (error) {
+        if (!isNotFoundError(error)) throw error
+        try {
+          return await databases.createRow({ databaseId, tableId: C.workspaceProfile, rowId: WORKSPACE_PROFILE_ID, data: { ...defaults, ...update } })
+        } catch (createError) {
+          // A concurrent first save won the race for the singleton row.
+          if ((createError as { code?: unknown }).code !== 409) throw createError
+          return await databases.updateRow({ databaseId, tableId: C.workspaceProfile, rowId: WORKSPACE_PROFILE_ID, data: update })
+        }
+      }
+    }
+    const doc = await save()
+    revalidatePath("/settings")
+    revalidatePath("/invoices")
+    return plainAppwriteData(doc as unknown as WorkspaceProfile)
+  })
+}
+
+/** Credit notes issued against one invoice. */
+export async function getCreditNotes(invoiceId: string): Promise<CreditNote[]> {
+  try {
+    assertInput(idSchema, invoiceId)
+    const { databases } = await createStaffClient()
+    return await creditNotesForInvoice(databases, invoiceId)
+  } catch (error) {
+    throw toActionError(error, "credit notes")
+  }
+}
+
+/**
+ * Issue a credit note: reduces the amount receivable on the invoice like a
+ * settled payment, capped at what is still owed after payments and earlier
+ * credits. Fully covered invoices flip straight to paid inside the same
+ * transaction that stages the invoice against competing payment writes.
+ */
+export async function createCreditNote(invoiceId: string, amount: number, reason?: string, notes?: string) {
+  return mutate("create credit note", async () => {
+    const user = await requireFinanceWrite()
+    const parsed = assertInput(creditNoteSchema, { invoiceId, amount, reason, notes })
+    const { databases } = await createStaffClient()
+    const databaseId = await workspaceDatabaseId()
+    const invoice = await requireExistingRow(databases, C.invoices, parsed.invoiceId, "Invoice") as unknown as Invoice
+    if (invoice.status === "cancelled") throw new AppError("invalid", "A cancelled invoice cannot receive a credit note.")
+    const doc = await withTransaction(databases, async transactionId => {
+      const staged = await stageInvoiceForPayment(databases, parsed.invoiceId, transactionId)
+      if (staged.status === "cancelled") throw new AppError("invalid", "A cancelled invoice cannot receive a credit note.")
+      const [payments, existingCredits] = await Promise.all([
+        listAllDocuments<InvoicePayment>(databases, C.invoicePayments, [Query.equal("invoice", parsed.invoiceId), Query.orderAsc("$id")], transactionId),
+        creditNotesForInvoice(databases, parsed.invoiceId, transactionId),
+      ])
+      const existingCreditCents = existingCredits.reduce((sum, credit) => sum + toCents(Number(credit.amount)), 0)
+      const remaining = remainingCents(staged.total, payments) - existingCreditCents
+      const amountCents = toCents(parsed.amount)
+      if (amountCents > remaining) throw new AppError("invalid", "Credit note exceeds the remaining invoice balance.")
+      const created = await databases.createRow({
+        databaseId, tableId: C.creditNotes, rowId: ID.unique(),
+        data: {
+          invoiceId: parsed.invoiceId,
+          amount: parsed.amount,
+          reason: parsed.reason || null,
+          notes: parsed.notes || null,
+          createdBy: user.$id,
+        },
+        permissions: undefined, transactionId,
+      })
+      const covered = settledCents(payments) + existingCreditCents + amountCents
+      if (covered >= toCents(staged.total)) {
+        await databases.updateRow({ databaseId, tableId: C.invoices, rowId: parsed.invoiceId, data: { status: "paid" }, permissions: undefined, transactionId })
+      } else {
+        await syncInvoicePaymentStatus(databases, staged, transactionId)
+      }
+      return created
+    })
+    await logActivity("created", invoice.invoiceNumber, "invoice", `Credit note ${rupeeLabel(parsed.amount)} issued`, parsed.invoiceId)
+    revalidatePath("/invoices")
+    revalidatePath("/dashboard")
+    revalidatePath("/portal/invoices")
+    return plainAppwriteData(doc as unknown as CreditNote)
+  })
+}
+
+/** Reverse a credit note and re-derive the invoice status from its payments. */
+export async function deleteCreditNote(id: string) {
+  return mutate("delete credit note", async () => {
+    await requireFinanceWrite()
+    assertInput(idSchema, id)
+    const { databases } = await createStaffClient()
+    const databaseId = await workspaceDatabaseId()
+    const credit = await databases.getRow({ databaseId, tableId: C.creditNotes, rowId: id }) as unknown as CreditNote
+    const invoice = await getRowOrNull<Invoice>(databases, C.invoices, credit.invoiceId)
+    if (invoice) {
+      await withTransaction(databases, async transactionId => {
+        const staged = await stageInvoiceForPayment(databases, credit.invoiceId, transactionId)
+        await databases.deleteRow({ databaseId, tableId: C.creditNotes, rowId: id, transactionId })
+        await syncInvoicePaymentStatus(databases, staged, transactionId)
+      })
+    } else {
+      await databases.deleteRow({ databaseId, tableId: C.creditNotes, rowId: id })
+    }
+    await logActivity("deleted", rupeeLabel(Number(credit.amount)), "invoice", "Credit note removed", credit.invoiceId)
+    revalidatePath("/invoices")
+    revalidatePath("/dashboard")
+    revalidatePath("/portal/invoices")
   })
 }

@@ -11,6 +11,10 @@ export const clientSchema = z.object({
   phone: z.string().trim().max(20).optional(),
   website: z.httpUrl("Invalid URL").optional().or(z.literal("")),
   address: z.string().trim().max(500).optional(),
+  state: z.string().trim().max(50).optional(),
+  gstin: z.string().trim().transform(value => value.toUpperCase()).pipe(
+    z.string().max(15).regex(/^[0-9A-Z]{0,15}$/, "GSTIN must be up to 15 letters or digits"),
+  ).optional(),
   status: z.enum(["active", "inactive", "lead"]).default("active"),
 })
 

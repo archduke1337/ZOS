@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { calculateDocumentTotals, lineAmount, roundMoney } from "../lib/finance/documents"
+import { calculateDocumentTotals, lineAmount, roundMoney, splitTax } from "../lib/finance/documents"
 import { AppError } from "../lib/errors"
 
 test("document totals are calculated and rounded to cents", () => {
@@ -31,4 +31,29 @@ test("document totals reject negative, nonfinite, and invalid quantities", () =>
   }
   assert.throws(() => calculateDocumentTotals([{ quantity: 1, unitPrice: -1 }]), AppError)
   assert.throws(() => calculateDocumentTotals([{ quantity: 1, unitPrice: Number.NaN }]), AppError)
+})
+
+test("splitTax splits intra-state tax evenly into CGST and SGST", () => {
+  assert.deepEqual(splitTax(18, "Maharashtra", "Maharashtra"), { cgstAmount: 9, sgstAmount: 9, igstAmount: 0 })
+  assert.deepEqual(splitTax(18, "  maharashtra ", "MAHARASHTRA"), { cgstAmount: 9, sgstAmount: 9, igstAmount: 0 })
+})
+
+test("splitTax halves always sum back to the tax amount (odd cents land in SGST)", () => {
+  const split = splitTax(0.05, "Goa", "goa")
+  assert.deepEqual(split, { cgstAmount: 0.03, sgstAmount: 0.02, igstAmount: 0 })
+  assert.equal(roundMoney(split.cgstAmount + split.sgstAmount), 0.05)
+  assert.deepEqual(splitTax(0, "Goa", "Goa"), { cgstAmount: 0, sgstAmount: 0, igstAmount: 0 })
+})
+
+test("splitTax charges IGST across states or when either state is unknown", () => {
+  assert.deepEqual(splitTax(18, "Maharashtra", "Karnataka"), { cgstAmount: 0, sgstAmount: 0, igstAmount: 18 })
+  assert.deepEqual(splitTax(18, "Maharashtra", null), { cgstAmount: 0, sgstAmount: 0, igstAmount: 18 })
+  assert.deepEqual(splitTax(18, null, "Goa"), { cgstAmount: 0, sgstAmount: 0, igstAmount: 18 })
+  assert.deepEqual(splitTax(18), { cgstAmount: 0, sgstAmount: 0, igstAmount: 18 })
+  assert.deepEqual(splitTax(18, "", "  "), { cgstAmount: 0, sgstAmount: 0, igstAmount: 18 })
+})
+
+test("splitTax rejects negative and nonfinite tax amounts", () => {
+  assert.throws(() => splitTax(-1, "Goa", "Goa"), AppError)
+  assert.throws(() => splitTax(Number.NaN, "Goa", "Goa"), AppError)
 })

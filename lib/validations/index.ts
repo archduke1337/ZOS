@@ -57,6 +57,9 @@ export {
 // Document & Document Link
 export { documentLinkSchema } from "./document"
 
+// Workspace profile & credit notes
+export { workspaceProfileSchema, creditNoteSchema, type WorkspaceProfileInput, type CreditNoteInput } from "./settings"
+
 // Templates (invoice / quotation / contract)
 export { templateSchema, templateUpdateSchema, templateKindSchema, type TemplateInput, type TemplateUpdateInput } from "./template"
 

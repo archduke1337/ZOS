@@ -6,7 +6,7 @@ import { appwriteConfig } from "@/lib/appwrite/config"
 import { workspaceDatabaseId } from "@/lib/workspaces/current"
 import { listAllDocuments } from "@/lib/appwrite/list"
 import { TxAbort, withTransaction } from "@/lib/appwrite/transaction"
-import { remainingCents, statusAfterPaymentChange } from "@/lib/finance/invoice-state"
+import { remainingCents, statusAfterPaymentChange, toCents } from "@/lib/finance/invoice-state"
 import { utcTodayKey } from "@/lib/dates"
 import { isNotFoundError } from "@/lib/errors"
 import { mapGatewayMethod, type ParsedGatewayPayment } from "./webhook"
@@ -14,7 +14,7 @@ import { sendEmail } from "@/lib/email/send"
 import { buildPaymentReceiptEmail } from "@/lib/email/invoice-mail"
 import { escapeHtml } from "@/lib/email/templates"
 import { relationId } from "@/lib/appwrite/activity-project"
-import type { Invoice, InvoicePayment } from "@/lib/appwrite/types"
+import type { CreditNote, Invoice, InvoicePayment } from "@/lib/appwrite/types"
 
 const C = appwriteConfig.collections
 
@@ -44,12 +44,28 @@ export async function stageInvoiceForPayment(databases: Awaited<ReturnType<typeo
   return invoice as unknown as Invoice
 }
 
+/** Sum of credit-note amounts (cents) for an invoice; credits settle like payments. */
+export async function creditCentsForInvoice(
+  databases: Awaited<ReturnType<typeof createAdminClient>>["databases"],
+  invoiceId: string,
+  transactionId?: string,
+): Promise<number> {
+  const credits = await listAllDocuments<CreditNote>(
+    databases, C.creditNotes, [Query.equal("invoiceId", invoiceId), Query.orderAsc("$id")], transactionId,
+  )
+  return credits.reduce((sum, credit) => {
+    const amount = Number(credit.amount ?? 0)
+    return sum + (Number.isFinite(amount) ? toCents(amount) : 0)
+  }, 0)
+}
+
 /** Re-derive and persist the invoice status from its recorded payments. Returns the new status. */
 export async function syncInvoicePaymentStatus(databases: Awaited<ReturnType<typeof createAdminClient>>["databases"], invoice: Invoice, transactionId: string): Promise<string> {
   const payments = await listAllDocuments<InvoicePayment>(
     databases, C.invoicePayments, [Query.equal("invoice", invoice.$id), Query.orderAsc("$id")], transactionId,
   )
-  const status = statusAfterPaymentChange(invoice, payments, utcTodayKey())
+  const creditsCents = await creditCentsForInvoice(databases, invoice.$id, transactionId)
+  const status = statusAfterPaymentChange(invoice, payments, utcTodayKey(), creditsCents)
   if (status !== invoice.status) {
     await databases.updateRow({ databaseId: await workspaceDatabaseId(), tableId: C.invoices, rowId: invoice.$id, data: { status }, permissions: undefined, transactionId })
   }
@@ -234,7 +250,8 @@ export async function recordGatewayPayment(parsed: ParsedGatewayPayment): Promis
         throw new TxAbort<RecordGatewayResult>({ recorded: false, reason: "duplicate" })
       }
 
-      const remaining = remainingCents(invoice.total, existing)
+      const creditsCents = await creditCentsForInvoice(databases, invoice.$id, transactionId)
+      const remaining = remainingCents(invoice.total, existing) - creditsCents
       if (remaining <= 0) throw new TxAbort<RecordGatewayResult>({ recorded: false, reason: "already_paid" })
 
       // The gateway collected the full link amount; if staff also recorded

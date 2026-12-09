@@ -130,6 +130,8 @@ export interface Client extends Models.Row {
   phone: string | null;
   website: string | null;
   address: string | null;
+  state: string | null;
+  gstin: string | null;
   status: ClientStatus;
   createdBy: string | null;
   // Reverse relationships
@@ -303,6 +305,9 @@ export interface Invoice extends Models.Row {
   subtotal: number;
   taxRate: number | null;
   taxAmount: number | null;
+  cgstAmount: number | null;
+  sgstAmount: number | null;
+  igstAmount: number | null;
   discount: number | null;
   total: number;
   issueDate: string;
@@ -369,6 +374,35 @@ export interface GatewayEvent extends Models.Row {
   reason: string | null;
 }
 
+export type ContractStatus = "draft" | "sent" | "accepted" | "declined";
+
+export interface Contract extends Models.Row {
+  templateId: string | null;
+  clientId: string;
+  title: string;
+  body: string;
+  status: ContractStatus;
+  amount: number | null;
+  sentAt: string | null;
+  createdBy: string | null;
+}
+
+export interface ContractAcceptance extends Models.Row {
+  contractId: string;
+  clientId: string;
+  userId: string;
+  signerName: string;
+  signerDesignation: string | null;
+  signerCompany: string | null;
+  signerEmail: string;
+  signerPhone: string | null;
+  signatureText: string;
+  ipAddress: string | null;
+  userAgent: string | null;
+  bodyHash: string;
+  acceptedAt: string;
+}
+
 export interface TermsAcceptance extends Models.Row {
   clientId: string;
   userId: string;
@@ -377,6 +411,49 @@ export interface TermsAcceptance extends Models.Row {
   ipAddress: string | null;
   userAgent: string | null;
   acceptedAt: string;
+}
+
+export interface WorkspaceProfile extends Models.Row {
+  legalName: string | null;
+  gstin: string | null;
+  state: string | null;
+  address: string | null;
+  email: string | null;
+  phone: string | null;
+  bankName: string | null;
+  accountName: string | null;
+  accountNumber: string | null;
+  ifsc: string | null;
+  pan: string | null;
+}
+
+export interface CreditNote extends Models.Row {
+  invoiceId: string;
+  amount: number;
+  reason: string | null;
+  notes: string | null;
+  createdBy: string | null;
+}
+
+export interface RecurringInvoice extends Models.Row {
+  clientId: string;
+  projectId: string | null;
+  description: string | null;
+  amount: number;
+  intervalMonths: number;
+  nextDate: string;
+  active: boolean;
+  notes: string | null;
+}
+
+export interface RecurringExpense extends Models.Row {
+  projectId: string;
+  category: string;
+  amount: number;
+  description: string | null;
+  intervalMonths: number;
+  nextDate: string;
+  active: boolean;
 }
 
 // ============================================================================
