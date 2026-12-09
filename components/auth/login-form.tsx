@@ -4,7 +4,7 @@ import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import Link from "next/link"
 import { useState } from "react"
-import { signIn, verifyMfaChallenge } from "@/lib/appwrite/auth-actions"
+import { requestMagicLink, signIn, verifyMfaChallenge } from "@/lib/appwrite/auth-actions"
 import { Button } from "@/components/ui/button"
 import { loginSchema, type LoginInput } from "@/lib/validations/auth"
 import { authHref, postAuthDestination } from "@/lib/auth/destination"
@@ -21,6 +21,7 @@ export function LoginForm({ createOrganization, invitation, signInIssues, redire
   const {
     register,
     handleSubmit,
+    getValues,
     formState: { errors, isSubmitting },
   } = useForm<LoginInput>({
     resolver: zodResolver(loginSchema),
@@ -34,6 +35,15 @@ export function LoginForm({ createOrganization, invitation, signInIssues, redire
     if (result.mfaRequired) setMfaFactor(result.pendingFactor ?? "totp")
   })
   const { error: mfaError, submit: submitMfa } = useAuthSubmit(verifyMfaChallenge, "Verification failed", goToDestination)
+  const [magicMode, setMagicMode] = useState(false)
+  const [magicSent, setMagicSent] = useState(false)
+  const { error: magicError, submit: submitMagicLink } = useAuthSubmit(requestMagicLink, "Could not send the sign-in link", () => setMagicSent(true))
+
+  async function sendMagicLink() {
+    await submitMagicLink(formData => {
+      formData.append("email", getValues("email") ?? "")
+    })
+  }
 
   async function onSubmit(data: LoginInput) {
     await submit(formData => {
@@ -124,7 +134,39 @@ export function LoginForm({ createOrganization, invitation, signInIssues, redire
               Forgot password?
             </Link>
           </p>
-          <AuthSubmitButton pending={isSubmitting} disabled={!signInAvailable} label="Sign in" pendingLabel="Signing in..." />
+          {magicMode ? (
+            <div className="space-y-2">
+              <AuthErrorBanner error={magicError} />
+              {magicSent ? (
+                <p role="status" className="rounded-md border border-primary/30 bg-primary/10 p-3 text-sm">
+                  If this email has a client portal account, a sign-in link is on its way. It expires in 1 hour.
+                </p>
+              ) : (
+                <>
+                  <Button type="button" variant="outline" className="min-h-11 w-full" onClick={() => void sendMagicLink()} disabled={!signInAvailable}>
+                    Email me a sign-in link
+                  </Button>
+                  <p className="text-center text-xs text-muted-foreground">
+                    Client portal accounts only. Enter your email above first.
+                  </p>
+                </>
+              )}
+              <p className="text-center text-sm">
+                <button type="button" className="text-muted-foreground hover:text-foreground hover:underline" onClick={() => { setMagicMode(false); setMagicSent(false) }}>
+                  Use password instead
+                </button>
+              </p>
+            </div>
+          ) : (
+            <>
+              <AuthSubmitButton pending={isSubmitting} disabled={!signInAvailable} label="Sign in" pendingLabel="Signing in..." />
+              <p className="text-center text-sm">
+                <button type="button" className="text-muted-foreground hover:text-foreground hover:underline" onClick={() => setMagicMode(true)}>
+                  Email me a sign-in link instead
+                </button>
+              </p>
+            </>
+          )}
         </form>
         )}
         <p className="mt-4 text-center text-sm text-muted-foreground">

@@ -1,7 +1,7 @@
 "use server"
 
 import { logActionEvent } from "@/lib/action-events"
-import { AuthenticationFactor, AuthenticatorType, ID } from "node-appwrite"
+import { AuthenticationFactor, AuthenticatorType, ID, Query } from "node-appwrite"
 import {
   createAdminClient,
   createClientWithSession,
@@ -22,7 +22,8 @@ import { rateLimitClientKey, rateLimitExceeded } from "@/lib/auth/rate-limit"
 import { currentSlot, workspaceDatabaseId } from "@/lib/workspaces/current"
 import { findInvitation } from "@/lib/workspaces/invite-store"
 import { getSignupMode, verifySignupAllowed } from "@/lib/auth/signup-policy"
-import { getSessionRoleName } from "@/lib/auth/guards"
+import { getSessionRoleName, workspaceDestination } from "@/lib/auth/guards"
+import { appwriteConfig } from "@/lib/appwrite/config"
 import { TERMS_VERSION } from "@/lib/legal/content"
 import { firstIssue, loginSchema, nameSchema, signupSchema, emailSchema, passwordSchema } from "@/lib/validations"
 
@@ -406,6 +407,90 @@ export async function confirmPasswordReset(formData: FormData): Promise<AuthResu
     console.error("[auth] password reset failed", error)
     return { success: false, error: "We could not reset your password. Please try again." }
   }
+}
+
+/**
+ * Email a one-time sign-in link (magic URL) to an EXISTING account.
+ *
+ * Eligibility + enumeration: only accounts that already exist get a token;
+ * unknown addresses silently succeed without sending anything, mirroring
+ * password reset. Appwrite sends the mail itself (project mail provider)
+ * and redirects to /auth/magic with tokenId+secret. The token completes
+ * through the same MFA gate as password sign-in.
+ */
+export async function requestMagicLink(formData: FormData): Promise<AuthResult> {
+  const parsed = emailSchema.safeParse(formData.get("email"))
+  if (!parsed.success) return { success: false, error: firstIssue(parsed.error) }
+  const email = parsed.data
+
+  const requestHeaders = await headers()
+  if (
+    rateLimitExceeded(`magic:${email}`, 3, 60 * 60_000)
+    || rateLimitExceeded(`magic-ip:${rateLimitClientKey(requestHeaders)}`, 10, 60 * 60_000)
+  ) {
+    return { success: true }
+  }
+
+  try {
+    const { users, databases } = await createAdminClient()
+    const found = await users.list({ queries: [Query.equal("email", email), Query.limit(1)] })
+    const account = found.users[0]
+    if (!account) return { success: true }
+    // Magic links are a portal convenience; staff keep password+MFA as the
+    // primary path. Require an existing portal link so this endpoint can't
+    // be used to mint sessions for arbitrary accounts.
+    const links = await databases.listRows({
+      databaseId: await workspaceDatabaseId(), tableId: appwriteConfig.collections.clientUsers,
+      queries: [Query.equal("userId", account.$id), Query.limit(1)],
+    })
+    if (links.rows.length === 0) return { success: true }
+
+    const { account: publicAccount } = await createPublicClient()
+    await publicAccount.createMagicURLToken({
+      userId: ID.unique(),
+      email,
+      url: `${await siteOrigin()}/auth/magic`,
+    })
+    return { success: true }
+  } catch (error) {
+    console.error("[auth] magic link request failed", error)
+    return { success: false, error: "We could not send the sign-in link right now. Please try again." }
+  }
+}
+
+/** Complete a magic-link sign-in (tokenId+secret from the emailed link). */
+export async function completeMagicLogin(tokenId: string, secret: string): Promise<AuthResult> {
+  if (
+    typeof tokenId !== "string" || !tokenId || tokenId.length > 64
+    || typeof secret !== "string" || !secret || secret.length > 512
+  ) {
+    return { success: false, error: "That sign-in link is incomplete. Request a new one." }
+  }
+  try {
+    await deleteSessionCookie()
+    await deletePendingMfaCookie()
+    const { account } = await createPublicClient()
+    const session = await account.createSession({ tokenId, secret })
+
+    const mfaOutcome = await beginMfaChallengeIfRequired(session.secret)
+    if (mfaOutcome === "unavailable") {
+      return { success: false, error: "Unable to sign in right now. Please try again." }
+    }
+    if (mfaOutcome) {
+      return { success: false, mfaRequired: true, pendingFactor: mfaOutcome }
+    }
+
+    await setSessionCookie(session.secret)
+    return { success: true }
+  } catch (error) {
+    console.error("[auth] magic link sign-in failed", error)
+    return { success: false, error: "That sign-in link has expired or was already used. Request a new one." }
+  }
+}
+
+/** Where this session belongs (staff dashboard, portal, forced password change). */
+export async function getPostLoginDestination(): Promise<string> {
+  return workspaceDestination()
 }
 
 /** Complete the email-verification link Appwrite sends after sign-up. */
