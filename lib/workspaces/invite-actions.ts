@@ -137,7 +137,7 @@ export async function revokeWorkspaceInvite(id: string) {
   revalidatePath("/team")
 }
 
-export async function acceptWorkspaceInvite(token: string) {
+export async function acceptWorkspaceInvite(token: string): Promise<{ error?: string }> {
   const user = await requireUser()
   const { databases } = await createAdminClient()
   try {
