@@ -946,8 +946,21 @@ export async function deleteTask(id: string) {
     await requireStaff()
     assertInput(idSchema, id)
     const { databases } = await createStaffClient()
-    const task = await databases.getRow({ databaseId: await workspaceDatabaseId(), tableId: C.tasks, rowId: id })
-    await databases.deleteRow({ databaseId: await workspaceDatabaseId(), tableId: C.tasks, rowId: id })
+    const databaseId = await workspaceDatabaseId()
+    const task = await databases.getRow({ databaseId, tableId: C.tasks, rowId: id })
+    await withTransaction(databases, async transactionId => {
+      // Dependency links die with the task (either direction); comments and
+      // time logs are kept, as the delete confirmation tells the user.
+      for (const field of ["taskId", "dependsOnTaskId"] as const) {
+        const dependencies = await listAllDocuments<TaskDependency>(databases, C.taskDependencies, [
+          Query.equal(field, id), Query.orderAsc("$id"),
+        ], transactionId)
+        for (const dependency of dependencies) {
+          await databases.deleteRow({ databaseId, tableId: C.taskDependencies, rowId: dependency.$id, transactionId })
+        }
+      }
+      await databases.deleteRow({ databaseId, tableId: C.tasks, rowId: id, transactionId })
+    })
     await logActivity("deleted", task.name, "task", "Task removed", id, task.projectId)
     revalidatePath("/tasks")
     revalidatePath("/projects")
