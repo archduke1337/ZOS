@@ -12,6 +12,12 @@ export const metadata: Metadata = {
   referrer: "no-referrer",
   title: "ZOS · Agency management",
   description: "Manage client projects, team delivery and billing with ZOS by Zocav Studios.",
+  openGraph: {
+    title: "ZOS · Agency management",
+    description: "Manage client projects, team delivery and billing with ZOS by Zocav Studios.",
+    siteName: "ZOS",
+    type: "website",
+  },
 }
 
 export const viewport: Viewport = {
