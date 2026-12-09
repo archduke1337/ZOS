@@ -11,15 +11,9 @@ import { Input } from "@/components/ui/input"
 import { Badge } from "@/components/ui/badge"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Label } from "@/components/ui/label"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { createWorkspaceInvite, listWorkspaceInvites, revokeWorkspaceInvite } from "@/lib/workspaces/invite-actions"
+import { ClientFormFields, readClientForm } from "./client-form-fields"
 import { useAuth } from "@/components/auth/auth-provider"
 import { isAdminRole } from "@/lib/auth/capabilities"
 import {
@@ -143,16 +137,7 @@ export function ClientsPage() {
     const form = e.currentTarget
     const formData = new FormData(form)
 
-    const data = {
-      name: formData.get("name") as string,
-      email: (formData.get("email") as string) || undefined,
-      phone: (formData.get("phone") as string) || undefined,
-      industry: (formData.get("industry") as string) || undefined,
-      description: (formData.get("description") as string) || undefined,
-      website: (formData.get("website") as string) || undefined,
-      address: (formData.get("address") as string) || undefined,
-      status: (formData.get("status") as string) || "active",
-    }
+    const data = readClientForm(formData)
 
     const result = clientSchema.safeParse(data)
     if (!result.success) {
@@ -204,18 +189,7 @@ export function ClientsPage() {
 
     const form = e.currentTarget
     const formData = new FormData(form)
-    const value = (key: string) => ((formData.get(key) as string) || "").trim()
-
-    const data = {
-      name: formData.get("name") as string,
-      email: (formData.get("email") as string) || undefined,
-      phone: (formData.get("phone") as string) || undefined,
-      industry: (formData.get("industry") as string) || undefined,
-      description: (formData.get("description") as string) || undefined,
-      website: (formData.get("website") as string) || undefined,
-      address: (formData.get("address") as string) || undefined,
-      status: (formData.get("status") as string) || "active",
-    }
+    const data = readClientForm(formData)
 
     const result = clientSchema.safeParse(data)
     if (!result.success) {
@@ -232,12 +206,12 @@ export function ClientsPage() {
         await updateClient(editingClient.$id, {
           name: data.name,
           // Empty optional fields must be cleared, not skipped.
-          email: value("email") || null,
-          phone: value("phone") || null,
-          industry: value("industry") || null,
-          description: value("description") || null,
-          website: value("website") || null,
-          address: value("address") || null,
+          email: data.email ?? null,
+          phone: data.phone ?? null,
+          industry: data.industry ?? null,
+          description: data.description ?? null,
+          website: data.website ?? null,
+          address: data.address ?? null,
           status: data.status,
         })
         await mutate(); refreshStats()
@@ -291,53 +265,7 @@ export function ClientsPage() {
                 <DialogDescription>Add a new client to your agency</DialogDescription>
               </DialogHeader>
               <div className="grid gap-4 py-4">
-                <div className="grid gap-2">
-                  <Label htmlFor="name">Client Name</Label>
-                  <Input id="name" name="name" placeholder="Enter client name" required />
-                </div>
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="grid gap-2">
-                    <Label htmlFor="industry">Industry</Label>
-                    <Input id="industry" name="industry" placeholder="e.g., Technology" />
-                  </div>
-                  <div className="grid gap-2">
-                    <Label htmlFor="status">Status</Label>
-                    <Select name="status" defaultValue="active">
-                      <SelectTrigger>
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="active">Active</SelectItem>
-                        <SelectItem value="lead">Lead</SelectItem>
-                        <SelectItem value="inactive">Inactive</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                </div>
-                <div className="grid gap-2">
-                  <Label htmlFor="description">Description</Label>
-                  <Input id="description" name="description" placeholder="Brief description" />
-                </div>
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="grid gap-2">
-                    <Label htmlFor="email">Email</Label>
-                    <Input id="email" name="email" type="email" placeholder="contact@company.com" />
-                  </div>
-                  <div className="grid gap-2">
-                    <Label htmlFor="phone">Phone</Label>
-                    <Input id="phone" name="phone" type="tel" placeholder="+1 555-0100" />
-                  </div>
-                </div>
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="grid gap-2">
-                    <Label htmlFor="website">Website</Label>
-                    <Input id="website" name="website" type="url" placeholder="https://example.com" />
-                  </div>
-                  <div className="grid gap-2">
-                    <Label htmlFor="address">Address</Label>
-                    <Input id="address" name="address" placeholder="City, Country" />
-                  </div>
-                </div>
+                <ClientFormFields idPrefix="add" />
               </div>
               <DialogFooter>
                 <Button type="submit" className="bg-primary hover:bg-primary/90" disabled={isPending}>
@@ -720,53 +648,7 @@ export function ClientsPage() {
                 <DialogDescription>Update client information</DialogDescription>
               </DialogHeader>
               <div className="grid gap-4 py-4">
-                <div className="grid gap-2">
-                  <Label htmlFor="edit-name">Client Name</Label>
-                  <Input id="edit-name" name="name" defaultValue={editingClient.name} required />
-                </div>
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="grid gap-2">
-                    <Label htmlFor="edit-industry">Industry</Label>
-                    <Input id="edit-industry" name="industry" defaultValue={editingClient.industry || ""} />
-                  </div>
-                  <div className="grid gap-2">
-                    <Label htmlFor="edit-status">Status</Label>
-                    <Select name="status" defaultValue={editingClient.status}>
-                      <SelectTrigger>
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="active">Active</SelectItem>
-                        <SelectItem value="lead">Lead</SelectItem>
-                        <SelectItem value="inactive">Inactive</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                </div>
-                <div className="grid gap-2">
-                  <Label htmlFor="edit-description">Description</Label>
-                  <Input id="edit-description" name="description" defaultValue={editingClient.description || ""} />
-                </div>
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="grid gap-2">
-                    <Label htmlFor="edit-email">Email</Label>
-                    <Input id="edit-email" name="email" type="email" defaultValue={editingClient.email || ""} />
-                  </div>
-                  <div className="grid gap-2">
-                    <Label htmlFor="edit-phone">Phone</Label>
-                    <Input id="edit-phone" name="phone" type="tel" defaultValue={editingClient.phone || ""} />
-                  </div>
-                </div>
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="grid gap-2">
-                    <Label htmlFor="edit-website">Website</Label>
-                    <Input id="edit-website" name="website" type="url" defaultValue={editingClient.website || ""} />
-                  </div>
-                  <div className="grid gap-2">
-                    <Label htmlFor="edit-address">Address</Label>
-                    <Input id="edit-address" name="address" defaultValue={editingClient.address || ""} />
-                  </div>
-                </div>
+                <ClientFormFields idPrefix="edit" client={editingClient} />
               </div>
               <DialogFooter>
                 <Button type="button" variant="outline" onClick={() => setEditDialogOpen(false)} disabled={isPending}>

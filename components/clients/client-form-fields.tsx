@@ -1,0 +1,82 @@
+"use client"
+
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import type { Client } from "@/lib/appwrite/types"
+
+/**
+ * Client fields shared by the add and edit dialogs (uncontrolled inputs;
+ * handlers read them back with `readClientForm`). `idPrefix` keeps label
+ * associations unique when both dialogs exist in the tree.
+ */
+export function ClientFormFields({ idPrefix, client }: { idPrefix: string; client?: Client | null }) {
+  const id = (name: string) => `${idPrefix}-${name}`
+  return (
+    <>
+      <div className="grid gap-2">
+        <Label htmlFor={id("name")}>Client Name</Label>
+        <Input id={id("name")} name="name" placeholder="Enter client name" required defaultValue={client?.name || ""} />
+      </div>
+      <div className="grid grid-cols-2 gap-4">
+        <div className="grid gap-2">
+          <Label htmlFor={id("industry")}>Industry</Label>
+          <Input id={id("industry")} name="industry" placeholder="e.g., Technology" defaultValue={client?.industry || ""} />
+        </div>
+        <div className="grid gap-2">
+          <Label htmlFor={id("status")}>Status</Label>
+          <Select name="status" defaultValue={client?.status || "active"}>
+            <SelectTrigger id={id("status")}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="active">Active</SelectItem>
+              <SelectItem value="lead">Lead</SelectItem>
+              <SelectItem value="inactive">Inactive</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+      </div>
+      <div className="grid gap-2">
+        <Label htmlFor={id("description")}>Description</Label>
+        <Input id={id("description")} name="description" placeholder="Brief description" defaultValue={client?.description || ""} />
+      </div>
+      <div className="grid grid-cols-2 gap-4">
+        <div className="grid gap-2">
+          <Label htmlFor={id("email")}>Email</Label>
+          <Input id={id("email")} name="email" type="email" placeholder="contact@company.com" defaultValue={client?.email || ""} />
+        </div>
+        <div className="grid gap-2">
+          <Label htmlFor={id("phone")}>Phone</Label>
+          <Input id={id("phone")} name="phone" type="tel" placeholder="+1 555-0100" defaultValue={client?.phone || ""} />
+        </div>
+      </div>
+      <div className="grid grid-cols-2 gap-4">
+        <div className="grid gap-2">
+          <Label htmlFor={id("website")}>Website</Label>
+          <Input id={id("website")} name="website" type="url" placeholder="https://example.com" defaultValue={client?.website || ""} />
+        </div>
+        <div className="grid gap-2">
+          <Label htmlFor={id("address")}>Address</Label>
+          <Input id={id("address")} name="address" placeholder="City, Country" defaultValue={client?.address || ""} />
+        </div>
+      </div>
+    </>
+  )
+}
+
+/** Trimmed create/update payload from the shared fields (optionals undefined). */
+export function readClientForm(formData: FormData) {
+  const value = (key: string) => ((formData.get(key) as string) || "").trim()
+  const optional = (key: string) => value(key) || undefined
+  return {
+    name: value("name"),
+    email: optional("email"),
+    phone: optional("phone"),
+    industry: optional("industry"),
+    description: optional("description"),
+    website: optional("website"),
+    address: optional("address"),
+    status: value("status") || "active",
+  }
+}
