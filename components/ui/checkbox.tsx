@@ -19,6 +19,11 @@ function Checkbox({ className, children, ...props }: CheckboxProps) {
   return (
     <HeroCheckbox
       data-slot="checkbox"
+      // RAC Table provides a slot context ({selection}) to everything inside
+      // rows/cells; without an explicit opt-out, CheckboxField's slot lookup
+      // throws ("A slot prop is required") and the whole page crashes into
+      // the error boundary. Callers can still override with their own slot.
+      slot={null}
       className={cn(className)}
       {...props}
     >
