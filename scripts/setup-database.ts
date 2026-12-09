@@ -19,6 +19,7 @@ import {
   Query,
   IndexStatus,
   Users,
+  Storage,
   RelationshipType,
   RelationMutate,
 } from "node-appwrite";
@@ -157,6 +158,7 @@ function validateEnv() {
 
 let databases: TablesDB;
 let users: Users;
+let storage: Storage;
 
 function initClient() {
   const client = new Client()
@@ -165,6 +167,27 @@ function initClient() {
     .setKey(API_KEY!);
   databases = new TablesDB(client);
   users = new Users(client);
+  storage = new Storage(client);
+}
+
+function bucketDefs() {
+  return [
+    {
+      id: resources?.buckets.avatars || process.env.NEXT_PUBLIC_AMS_AVATARS_BUCKET_ID || "avatars",
+      name: "Avatars",
+      maxFileSize: 5 * 1024 * 1024,
+    },
+    {
+      id: resources?.buckets.documents || process.env.NEXT_PUBLIC_AMS_DOCUMENTS_BUCKET_ID || "documents",
+      name: "Documents",
+      maxFileSize: 50 * 1024 * 1024,
+    },
+    {
+      id: resources?.buckets.receipts || process.env.NEXT_PUBLIC_AMS_RECEIPTS_BUCKET_ID || "receipts",
+      name: "Receipts",
+      maxFileSize: 10 * 1024 * 1024,
+    },
+  ];
 }
 
 // ============================================================================
@@ -187,31 +210,41 @@ async function ensureDatabase() {
   }
 }
 
-async function cleanDatabase() {
-  log("\n🗑  Cleaning existing collections...");
+/**
+ * RESET mode: delete the target database wholesale (every table, row and
+ * index, registry tables included) plus the storage buckets, files and all.
+ * The normal flow below then recreates everything empty from schema.ts.
+ */
+async function resetEverything() {
+  log("\n🗑  RESET: deleting database and storage buckets — all data in them will be lost...");
   try {
-    const result = await databases.listTables({
-      databaseId: DATABASE_ID!,
-    });
-    for (const col of result.tables) {
-      if (col.$id === organizationsTable || col.$id === slotsTable) continue;
-      try {
-        await databases.deleteTable({
-          databaseId: DATABASE_ID!,
-          tableId: col.$id,
-        });
-        logSuccess(`Deleted collection: ${col.name}`);
-      } catch (e) {
-        if (errorCode(e) === 401 || errorCode(e) === 403) throw e;
-        failSetup(`Failed to delete ${col.name}: ${errorMessage(e)}`);
+    await databases.delete({ databaseId: DATABASE_ID! });
+    logSuccess(`Deleted database: ${DATABASE_ID}`);
+  } catch (e) {
+    if (errorCode(e) === 404) {
+      logSkip(`Database ${DATABASE_ID} does not exist`);
+    } else if (errorCode(e) === 401 || errorCode(e) === 403) {
+      throw e;
+    } else {
+      failSetup(`Failed to delete database ${DATABASE_ID}: ${errorMessage(e)}`);
+    }
+  }
+  for (const bucket of bucketDefs()) {
+    try {
+      await storage.deleteBucket({ bucketId: bucket.id });
+      logSuccess(`Deleted bucket: ${bucket.name}`);
+    } catch (e) {
+      if (errorCode(e) === 404) {
+        logSkip(`Bucket ${bucket.name} does not exist`);
+      } else if (errorCode(e) === 401 || errorCode(e) === 403) {
+        throw e;
+      } else {
+        failSetup(`Failed to delete bucket ${bucket.name}: ${errorMessage(e)}`);
       }
     }
-    // Wait for deletions to propagate
-    await sleep(2000);
-  } catch (e) {
-    if (errorCode(e) === 401 || errorCode(e) === 403) throw e;
-    failSetup(`Failed to list collections: ${errorMessage(e)}`);
   }
+  // Wait for deletions to propagate before recreating with the same ids.
+  await sleep(2000);
 }
 
 // ============================================================================
@@ -570,30 +603,7 @@ async function bootstrapAdmin() {
 async function ensureBuckets() {
   log("\n🪣 Ensuring storage buckets...");
 
-  const { Storage } = await import("node-appwrite");
-  const client = new Client()
-    .setEndpoint(ENDPOINT!)
-    .setProject(PROJECT_ID!)
-    .setKey(API_KEY!);
-  const storage = new Storage(client);
-
-  const buckets = [
-    {
-      id: resources?.buckets.avatars || process.env.NEXT_PUBLIC_AMS_AVATARS_BUCKET_ID || "avatars",
-      name: "Avatars",
-      maxFileSize: 5 * 1024 * 1024,
-    },
-    {
-      id: resources?.buckets.documents || process.env.NEXT_PUBLIC_AMS_DOCUMENTS_BUCKET_ID || "documents",
-      name: "Documents",
-      maxFileSize: 50 * 1024 * 1024,
-    },
-    {
-      id: resources?.buckets.receipts || process.env.NEXT_PUBLIC_AMS_RECEIPTS_BUCKET_ID || "receipts",
-      name: "Receipts",
-      maxFileSize: 10 * 1024 * 1024,
-    },
-  ];
+  const buckets = bucketDefs();
 
   for (const bucket of buckets) {
     try {
@@ -635,15 +645,15 @@ async function main() {
   log(`Relationships: ${RELATIONSHIPS.length}`);
   log(`Indexes: ${INDEXES.length}`);
 
-  if (slot && (!legacyDatabase || !process.env.ZOS_WORKSPACE_DOMAIN || IS_RESET)) throw new Error("Slot setup requires a registry database, workspace domain and non-reset mode.");
+  if (slot && (!legacyDatabase || !process.env.ZOS_WORKSPACE_DOMAIN)) throw new Error("Slot setup requires a registry database and workspace domain.");
   if (process.env.ZOS_WORKSPACE_DOMAIN && (legacyDatabase?.startsWith("zos_") || ["AVATARS", "RECEIPTS", "DOCUMENTS"].some(key => process.env[`NEXT_PUBLIC_AMS_${key}_BUCKET_ID`]?.startsWith("zos_")))) throw new Error("The zos_ prefix is reserved for organization resources.");
   validateEnv();
   initClient();
-  await ensureDatabase();
 
   if (IS_RESET) {
-    await cleanDatabase();
+    await resetEverything();
   }
+  await ensureDatabase();
 
   await createCollections();
   await createAttributes();

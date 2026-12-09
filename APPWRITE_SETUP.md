@@ -16,6 +16,10 @@ The schema in `lib/appwrite/schema.ts` and the resource IDs in `lib/appwrite/con
 
 Keep both keys in server or provisioning environments. If a dedicated provisioning key is absent, setup uses the runtime key and needs its provisioning scopes. When Appwrite reports a missing scope, check the reported scope against the key used by that operation.
 
+## Resetting from scratch
+
+`npm run setup-db:reset` deletes the target database wholesale (every table, row and index — registry tables included on the apex database) and the three storage buckets with their files, then recreates everything empty from `lib/appwrite/schema.ts` and re-seeds the default roles. This is destructive and irreversible: all workspace data in that database is lost. With `--slot <id>` it resets only that workspace's database (`zos_<slot>`) and its buckets, leaving the registry database untouched. After a reset, recreate the first administrator (`npm run create-owner`) before signing in as staff. Routine schema syncs should use plain `npm run setup-db`, which never deletes data.
+
 ## Organization registration
 
 Set `ZOS_WORKSPACE_DOMAIN` to the canonical application host, such as `zos.zocav.tech`. Route that host and its wildcard subdomains to the same deployment with HTTPS. Configure the ingress to preserve the requested Host. Appwrite sessions remain host-only, so users sign in on each workspace they use.
