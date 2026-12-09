@@ -47,6 +47,10 @@ export async function requireWorkspacePage() {
     return await workspaceResources()
   } catch (error) {
     if (error instanceof AppError && error.code === "not_found") notFound()
-    throw error
+    // A DB/config failure here must not become a server-render error (#441):
+    // auth and marketing pages degrade to the apex defaults and let the
+    // client-side actions surface the real failure as toasts.
+    console.error("[workspace] unable to resolve workspace for page render", error)
+    return { databaseId: appwriteConfig.databaseId, buckets: appwriteConfig.buckets, name: "ZOS" }
   }
 }

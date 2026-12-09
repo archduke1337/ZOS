@@ -15,7 +15,8 @@ export default async function InvitationPage({ searchParams }: { searchParams: P
   if (!validInviteToken(token)) notFound()
   const { name } = await requireWorkspacePage()
   const user = await getLoggedInUser()
-  const state = invitationState(await findInvitationByToken(token), user?.email ?? null)
+  const invite = await findInvitationByToken(token).catch(() => null)
+  const state = invitationState(invite, user?.email ?? null)
   return (
     <AccountPage><section className="w-full max-w-lg space-y-6">
       <PageHeading title={`Join ${name}`} />
