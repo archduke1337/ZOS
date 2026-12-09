@@ -205,7 +205,7 @@ export function ExpensesPage() {
         >
           <div className="space-y-4">
               {/* Project + Task */}
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div className="space-y-2">
                   <Label htmlFor="exp-project">Project *</Label>
                   <Select value={form.projectId} onValueChange={(v) => setForm({ ...form, projectId: v, taskId: "" })}>
@@ -232,7 +232,7 @@ export function ExpensesPage() {
               </div>
 
               {/* Category + Amount */}
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div className="space-y-2">
                   <Label htmlFor="exp-category">Category *</Label>
                   <Select value={form.category} onValueChange={(v) => setForm({ ...form, category: v })}>
@@ -419,7 +419,7 @@ export function ExpensesPage() {
                   <p className="text-sm text-muted-foreground">Amount</p>
                   <p className="text-3xl font-bold text-primary">{formatCurrency(viewingExpense.amount)}</p>
                 </div>
-                <div className="grid grid-cols-2 gap-4 text-sm">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 text-sm">
                   <div>
                     <span className="text-muted-foreground">Project</span>
                     <p className="font-medium flex items-center gap-1 mt-1">

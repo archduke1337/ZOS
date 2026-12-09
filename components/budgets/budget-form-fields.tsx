@@ -22,7 +22,7 @@ export function BudgetFormFields({ idPrefix, values, onChange }: {
   const id = (name: string) => `${idPrefix}-${name}`
   return (
     <>
-      <div className="grid grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div className="grid gap-2">
           <Label htmlFor={id("total-amount")}>Total Amount *</Label>
           <Input type="number" id={id("total-amount")} required min={0.01} step={0.01} value={values.totalAmount} onChange={e => onChange({ totalAmount: e.target.value })} />

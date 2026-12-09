@@ -33,7 +33,7 @@ export function MilestoneFormFields({ idPrefix, values, onChange, showStatus = f
         <Label htmlFor={id("description")}>Description</Label>
         <Textarea id={id("description")} value={values.description} onChange={e => onChange({ description: e.target.value })} />
       </div>
-      <div className={showStatus ? "grid grid-cols-3 gap-4" : "grid grid-cols-2 gap-4"}>
+      <div className={showStatus ? "grid grid-cols-1 gap-4 sm:grid-cols-3" : "grid grid-cols-1 gap-4 sm:grid-cols-2"}>
         <div className="grid gap-2">
           <Label htmlFor={id("dueDate")}>Due Date</Label>
           <Input id={id("dueDate")} type="date" value={values.dueDate} onChange={e => onChange({ dueDate: e.target.value })} />

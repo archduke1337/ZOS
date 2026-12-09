@@ -36,7 +36,7 @@ export function CaseStudyFormFields({ idPrefix, values, onChange, projects, show
         <Label htmlFor={id("description")}>Description</Label>
         <Textarea id={id("description")} rows={4} value={values.description} onChange={e => onChange({ description: e.target.value })} />
       </div>
-      <div className="grid grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div className="grid gap-2">
           <Label htmlFor={id("projectId")}>Project</Label>
           <Select value={values.projectId} onValueChange={v => onChange({ projectId: v })}>
@@ -52,7 +52,7 @@ export function CaseStudyFormFields({ idPrefix, values, onChange, projects, show
         </div>
       </div>
       {showStatus ? (
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div className="grid gap-2">
             <Label htmlFor={id("liveUrl")}>Live URL</Label>
             <Input id={id("liveUrl")} type="url" value={values.liveUrl} onChange={e => onChange({ liveUrl: e.target.value })} />

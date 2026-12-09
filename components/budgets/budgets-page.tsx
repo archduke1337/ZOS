@@ -319,7 +319,7 @@ export function BudgetsPage() {
                       trigger={<DialogTrigger asChild><Button size="sm"><Plus className="h-4 w-4 mr-1" />Add</Button></DialogTrigger>}
                     >
                       <div className="space-y-4">
-                        <div className="grid grid-cols-2 gap-4">
+                        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                           <div><Label htmlFor="inst-amount">Amount *</Label><Input id="inst-amount" type="number" required min={0.01} step={0.01} max={Math.max(0, installmentRemaining)} value={installmentForm.amount} onChange={e => setInstallmentForm(f => ({ ...f, amount: e.target.value }))} />{installmentAmount > Math.max(0, installmentRemaining) && <p role="alert" className="text-sm text-destructive">Exceeds the remaining budget.</p>}</div>
                           <div><Label htmlFor="inst-due-date">Due Date *</Label><Input id="inst-due-date" type="date" required value={installmentForm.dueDate} onChange={e => setInstallmentForm(f => ({ ...f, dueDate: e.target.value }))} /></div>
                         </div>

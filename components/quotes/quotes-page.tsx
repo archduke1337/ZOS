@@ -248,7 +248,7 @@ export function QuotesPage() {
           trigger={<DialogTrigger asChild><Button className="bg-primary hover:bg-primary/90 text-primary-foreground" onClick={() => setQuotationNumber(generateQuotationNumber())}><Plus className="h-4 w-4 mr-2" />Create Quotation</Button></DialogTrigger>}
         >
             <div className="grid gap-5 py-4">
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <ClientProjectFields
                   idPrefix="quote"
                   clientId={selectedClientId}
@@ -261,7 +261,7 @@ export function QuotesPage() {
               </div>
 
               {/* Quotation Number & Valid Until */}
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div className="grid gap-2">
                   <Label htmlFor="quote-number">Quotation Number</Label>
                   <Input id="quote-number" value={quotationNumber} onChange={(e) => setQuotationNumber(e.target.value)} />
@@ -277,7 +277,7 @@ export function QuotesPage() {
               <DraftLineItemsEditor items={lineItems} onChange={setLineItems} />
 
               {/* Tax & Discount */}
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <TaxDiscountFields idPrefix="quote" taxRate={taxRate} discount={discount} onTaxRate={setTaxRate} onDiscount={setDiscount} />
               </div>
               {discountExceedsTotal && <p role="alert" className="text-sm text-destructive">Discount cannot exceed the subtotal plus tax.</p>}
@@ -511,7 +511,7 @@ export function QuotesPage() {
                   </Badge>
                 </div>
 
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <div>
                     <Label className="text-sm text-muted-foreground">Client</Label>
                     <p className="mt-1 font-medium">{getClientName(viewingQuotation.client)}</p>

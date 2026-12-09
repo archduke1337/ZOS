@@ -350,7 +350,7 @@ export function InvoicesPage() {
           trigger={<DialogTrigger asChild><Button><Plus className="h-4 w-4 mr-2" /> New Invoice</Button></DialogTrigger>}
         >
           <div className="space-y-4">
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <ClientProjectFields
                 idPrefix="inv"
                 clientId={form.clientId}
@@ -363,7 +363,7 @@ export function InvoicesPage() {
             </div>
 
               {/* Invoice Number + Dates */}
-              <div className="grid grid-cols-3 gap-4">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                 <div className="space-y-2">
                   <Label htmlFor="inv-number">Invoice # *</Label>
                   <Input id="inv-number" value={form.invoiceNumber} required onChange={(e) => patchForm({ invoiceNumber: e.target.value })} />
@@ -386,7 +386,7 @@ export function InvoicesPage() {
               />
 
               {/* Tax, Discount, Total */}
-              <div className="grid grid-cols-3 gap-4">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                 <TaxDiscountFields
                   idPrefix="inv"
                   taxRate={form.taxRate}
@@ -403,7 +403,7 @@ export function InvoicesPage() {
               {discountExceedsTotal && <p role="alert" className="text-sm text-destructive">Discount cannot exceed the subtotal plus tax.</p>}
 
               {/* Notes */}
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div className="space-y-2">
                   <Label htmlFor="inv-notes">Notes (client-visible)</Label>
                   <Textarea
@@ -691,7 +691,7 @@ export function InvoicesPage() {
         onSubmit={handleRecordPayment}
       >
         <div className="space-y-4">
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div className="space-y-2">
                 <Label htmlFor="payment-amount">Amount (₹) *</Label>
                 <Input

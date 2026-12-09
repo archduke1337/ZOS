@@ -43,8 +43,8 @@ export function DraftLineItemsEditor({ items, onChange, emptyText = "No line ite
         <p className="text-sm text-muted-foreground text-center py-4">{emptyText}</p>
       )}
       {items.map((item, idx) => (
-        <div key={idx} className="flex items-start gap-2">
-          <div className="flex-1">
+        <div key={idx} className="flex flex-wrap items-center gap-2">
+          <div className="min-w-[10rem] flex-1 basis-full sm:basis-auto">
             <Input
               placeholder="Description"
               aria-label={`Line ${idx + 1} description`}
@@ -74,7 +74,7 @@ export function DraftLineItemsEditor({ items, onChange, emptyText = "No line ite
               onChange={(e) => updateItem(idx, "unitPrice", Number(e.target.value))}
             />
           </div>
-          <div className="w-24 flex items-center justify-end text-sm font-medium pt-2">
+          <div className="ml-auto flex w-24 items-center justify-end text-sm font-medium sm:ml-0">
             {formatCurrency(item.quantity * item.unitPrice)}
           </div>
           <Button type="button" variant="ghost" size="icon" aria-label={`Remove line item ${idx + 1}`} onClick={() => removeItem(idx)} className="mt-0.5">

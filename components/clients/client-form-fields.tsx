@@ -18,7 +18,7 @@ export function ClientFormFields({ idPrefix, client }: { idPrefix: string; clien
         <Label htmlFor={id("name")}>Client Name</Label>
         <Input id={id("name")} name="name" placeholder="Enter client name" required defaultValue={client?.name || ""} />
       </div>
-      <div className="grid grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div className="grid gap-2">
           <Label htmlFor={id("industry")}>Industry</Label>
           <Input id={id("industry")} name="industry" placeholder="e.g., Technology" defaultValue={client?.industry || ""} />
@@ -41,7 +41,7 @@ export function ClientFormFields({ idPrefix, client }: { idPrefix: string; clien
         <Label htmlFor={id("description")}>Description</Label>
         <Input id={id("description")} name="description" placeholder="Brief description" defaultValue={client?.description || ""} />
       </div>
-      <div className="grid grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div className="grid gap-2">
           <Label htmlFor={id("email")}>Email</Label>
           <Input id={id("email")} name="email" type="email" placeholder="contact@company.com" defaultValue={client?.email || ""} />
@@ -51,7 +51,7 @@ export function ClientFormFields({ idPrefix, client }: { idPrefix: string; clien
           <Input id={id("phone")} name="phone" type="tel" placeholder="+1 555-0100" defaultValue={client?.phone || ""} />
         </div>
       </div>
-      <div className="grid grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div className="grid gap-2">
           <Label htmlFor={id("website")}>Website</Label>
           <Input id={id("website")} name="website" type="url" placeholder="https://example.com" defaultValue={client?.website || ""} />

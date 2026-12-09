@@ -93,7 +93,7 @@ export function TaskFormFields({ idPrefix, values, onChange, projects, staff }: 
         </Select>
       </div>
 
-      <div className="grid grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div className="space-y-2">
           <Label htmlFor={id("priority")}>Priority</Label>
           <PrioritySelect id={id("priority")} value={values.priority} onValueChange={(v) => onChange({ priority: v })} />
@@ -113,7 +113,7 @@ export function TaskFormFields({ idPrefix, values, onChange, projects, staff }: 
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div className="space-y-2">
           <Label htmlFor={id("startDate")}>Start Date</Label>
           <Input

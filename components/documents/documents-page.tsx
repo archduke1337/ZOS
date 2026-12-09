@@ -160,7 +160,7 @@ export function DocumentsPage() {
       </div>
 
       {/* Stats */}
-      <div className="grid grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <StatCard icon={FileText} label="Documents" value={stats.total} iconClassName="h-5 w-5 text-neutral-500" />
         <StatCard icon={HardDrive} label="Total Size" value={formatFileSize(stats.totalSize)} />
       </div>
