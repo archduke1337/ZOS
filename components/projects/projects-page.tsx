@@ -13,15 +13,6 @@ import { Input } from "@/components/ui/input"
 import { Badge } from "@/components/ui/badge"
 import { Label } from "@/components/ui/label"
 import {
-  NONE_SELECT_VALUE,
-  NoneSelectItem,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
-import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -58,6 +49,7 @@ import {
   Pencil,
 } from "lucide-react"
 import { confirmDelete } from "@/lib/ui/confirm"
+import { ProjectFormFields, emptyProjectForm, type ProjectFormData } from "@/components/projects/project-form-fields"
 import { actionErrorMessage } from "@/lib/ui/action-error"
 import { clientNameFor } from "@/lib/ui/status"
 
@@ -92,14 +84,8 @@ export function ProjectsPage() {
   const [viewModalOpen, setViewModalOpen] = useState(false)
   const [editingProject, setEditingProject] = useState<Project | null>(null)
   const [editModalOpen, setEditModalOpen] = useState(false)
-  const [editFormState, setEditFormState] = useState({
-    name: "",
-    description: "",
-    clientId: "",
-    priority: "medium" as string,
-    startDate: "",
-    expectedEndDate: "",
-  })
+  const [editFormState, setEditFormState] = useState<ProjectFormData>(emptyProjectForm)
+  const [createFormState, setCreateFormState] = useState<ProjectFormData>(emptyProjectForm)
 
   const filteredProjects = projects.filter((project) => {
     const clientId = relationId(project.client)
@@ -149,16 +135,14 @@ export function ProjectsPage() {
 
   const handleAddProject = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
-    const form = e.currentTarget
-    const formData = new FormData(form)
 
     const data = {
-      name: formData.get("name") as string,
-      description: (formData.get("description") as string) || undefined,
-      clientId: (formData.get("clientId") as string) || undefined,
-      priority: (formData.get("priority") as string) || "medium",
-      startDate: (formData.get("startDate") as string) || undefined,
-      expectedEndDate: (formData.get("expectedEndDate") as string) || undefined,
+      name: createFormState.name,
+      description: createFormState.description || undefined,
+      clientId: createFormState.clientId || undefined,
+      priority: createFormState.priority || "medium",
+      startDate: createFormState.startDate || undefined,
+      expectedEndDate: createFormState.expectedEndDate || undefined,
     }
 
     const result = projectSchema.safeParse(data)
@@ -176,7 +160,7 @@ export function ProjectsPage() {
         await createProject(data)
         await mutateProjects()
         setAddDialogOpen(false)
-        form.reset()
+        setCreateFormState(emptyProjectForm)
         toast({ title: "Project created" })
       } catch (error) {
         toast({
@@ -283,63 +267,7 @@ export function ProjectsPage() {
                 <DialogDescription>Add a new project with full details</DialogDescription>
               </DialogHeader>
               <div className="grid gap-4 py-4">
-                <div className="grid gap-2">
-                  <Label htmlFor="name">Project Name *</Label>
-                  <Input id="name" name="name" placeholder="Enter project name" required />
-                </div>
-
-                <div className="grid gap-2">
-                  <Label htmlFor="description">Description</Label>
-                  <textarea
-                    id="description"
-                    name="description"
-                    placeholder="Project description"
-                    className="w-full px-3 py-2 border rounded-md text-sm resize-none bg-transparent"
-                    rows={2}
-                  />
-                </div>
-
-                <div className="grid gap-2">
-                  <Label>Client</Label>
-                  <Select name="clientId">
-                    <SelectTrigger>
-                      <SelectValue placeholder="Select client" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {clients.map((client) => (
-                        <SelectItem key={client.$id} value={client.$id}>
-                          {client.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="grid gap-2">
-                    <Label>Priority</Label>
-                    <Select name="priority" defaultValue="medium">
-                      <SelectTrigger>
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="low">Low</SelectItem>
-                        <SelectItem value="medium">Medium</SelectItem>
-                        <SelectItem value="high">High</SelectItem>
-                        <SelectItem value="urgent">Urgent</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div className="grid gap-2">
-                    <Label htmlFor="startDate">Start Date</Label>
-                    <Input id="startDate" name="startDate" type="date" />
-                  </div>
-                </div>
-
-                <div className="grid gap-2">
-                  <Label htmlFor="expectedEndDate">Expected End Date</Label>
-                  <Input id="expectedEndDate" name="expectedEndDate" type="date" />
-                </div>
+                <ProjectFormFields idPrefix="" values={createFormState} onChange={(patch) => setCreateFormState({ ...createFormState, ...patch })} clients={clients} />
               </div>
               <DialogFooter>
                 <Button type="submit" className="bg-primary hover:bg-primary/90" disabled={isPending}>
@@ -721,86 +649,7 @@ export function ProjectsPage() {
             <DialogDescription>Update project details</DialogDescription>
           </DialogHeader>
           <div className="grid gap-4 py-4">
-            <div className="grid gap-2">
-              <Label htmlFor="edit-name">Project Name *</Label>
-              <Input
-                id="edit-name"
-                value={editFormState.name}
-                onChange={(e) => setEditFormState({ ...editFormState, name: e.target.value })}
-              />
-            </div>
-
-            <div className="grid gap-2">
-              <Label htmlFor="edit-description">Description</Label>
-              <textarea
-                id="edit-description"
-                value={editFormState.description}
-                onChange={(e) => setEditFormState({ ...editFormState, description: e.target.value })}
-                className="w-full px-3 py-2 border rounded-md text-sm resize-none bg-transparent"
-                rows={2}
-              />
-            </div>
-
-            <div className="grid gap-2">
-              <Label>Client</Label>
-              <Select
-                value={editFormState.clientId || "none"}
-                onValueChange={(value) =>
-                  setEditFormState({ ...editFormState, clientId: value === NONE_SELECT_VALUE ? "" : value })
-                }
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="No client" />
-                </SelectTrigger>
-                <SelectContent>
-                  <NoneSelectItem>No Client</NoneSelectItem>
-                  {clients.map((client) => (
-                    <SelectItem key={client.$id} value={client.$id}>
-                      {client.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="grid grid-cols-2 gap-4">
-              <div className="grid gap-2">
-                <Label>Priority</Label>
-                <Select
-                  value={editFormState.priority}
-                  onValueChange={(v) => setEditFormState({ ...editFormState, priority: v })}
-                >
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="low">Low</SelectItem>
-                    <SelectItem value="medium">Medium</SelectItem>
-                    <SelectItem value="high">High</SelectItem>
-                    <SelectItem value="urgent">Urgent</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="grid gap-2">
-                <Label htmlFor="edit-startDate">Start Date</Label>
-                <Input
-                  id="edit-startDate"
-                  type="date"
-                  value={editFormState.startDate}
-                  onChange={(e) => setEditFormState({ ...editFormState, startDate: e.target.value })}
-                />
-              </div>
-            </div>
-
-            <div className="grid gap-2">
-              <Label htmlFor="edit-endDate">Expected End Date</Label>
-              <Input
-                id="edit-endDate"
-                type="date"
-                value={editFormState.expectedEndDate}
-                onChange={(e) => setEditFormState({ ...editFormState, expectedEndDate: e.target.value })}
-              />
-            </div>
+            <ProjectFormFields idPrefix="edit-" values={editFormState} onChange={(patch) => setEditFormState({ ...editFormState, ...patch })} clients={clients} />
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setEditModalOpen(false)}>Cancel</Button>
