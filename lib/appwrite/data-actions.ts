@@ -1623,7 +1623,7 @@ async function deleteQuotationItemImpl(id: string) {
       const quotation = await databases.getRow({ databaseId: await workspaceDatabaseId(), tableId: C.quotations, rowId: quotationId, transactionId })
       assertQuotationEditable(String(quotation.status))
     },
-    afterDelete: (quotationId, transactionId) => recalculateQuotationTotals(databases, quotationId, transactionId),
+    afterDelete: async (quotationId, transactionId) => { await recalculateQuotationTotals(databases, quotationId, transactionId) },
   })
   revalidatePath("/quotes")
 }
@@ -1853,7 +1853,7 @@ async function deleteInvoiceItemImpl(id: string) {
   assertInput(idSchema, id)
   const { databases } = await createStaffClient()
   await removeDocumentItem(databases, C.invoiceItems, id, "invoice", {
-    afterDelete: (invoiceId, transactionId) => recalculateInvoiceTotals(databases, invoiceId, transactionId),
+    afterDelete: async (invoiceId, transactionId) => { await recalculateInvoiceTotals(databases, invoiceId, transactionId) },
   })
   revalidatePath("/invoices")
 }
