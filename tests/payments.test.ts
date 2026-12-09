@@ -11,6 +11,9 @@ test("razorpay payload uses paise, a bounded reference, and the remaining balanc
   assert.equal(payload.amount, 125025)
   assert.equal(payload.currency, "INR")
   assert.equal("upi_link" in payload, false)
+  // Every method is explicitly requested per-link so a dashboard payment
+  // configuration cannot hide UPI/wallets on links we issue.
+  assert.deepEqual(payload.options, { checkout: { method: { card: true, netbanking: true, upi: true, wallet: true } } })
   assert.equal(payload.accept_partial, false)
   assert.equal(payload.reference_id.length <= 40, true)
   assert.equal(payload.callback_url, "https://agency.example.com/invoices")
