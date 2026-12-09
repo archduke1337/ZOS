@@ -264,6 +264,7 @@ export interface Quotation extends Models.Row {
   total: number;
   validUntil: string | null;
   notes: string | null;
+  internalNotes: string | null;
   createdBy: string | null;
   // Relationship FK
   client: string | null; // ID of related Client
@@ -339,12 +340,31 @@ export interface PaymentLink extends Models.Row {
   url: string | null;
 }
 
+export type TemplateKind = "invoice" | "quotation" | "contract";
+
+export interface DocumentTemplate extends Models.Row {
+  kind: TemplateKind;
+  name: string;
+  description: string | null;
+  body: string;
+}
+
 export interface GatewayEvent extends Models.Row {
   eventType: string;
   invoiceId: string | null;
   providerPaymentId: string | null;
   amountCents: number | null;
   reason: string | null;
+}
+
+export interface TermsAcceptance extends Models.Row {
+  clientId: string;
+  userId: string;
+  userEmail: string;
+  termsVersion: string;
+  ipAddress: string | null;
+  userAgent: string | null;
+  acceptedAt: string;
 }
 
 // ============================================================================

@@ -342,6 +342,8 @@ const quotations: CollDef = {
     { key: "total", type: "float", required: true, min: 0 },
     { key: "validUntil", type: "datetime", required: false },
     { key: "notes", type: "string", size: 10000, required: false },
+    // 2000 not 10000: cumulative column size per table is capped (see projects).
+    { key: "internalNotes", type: "string", size: 2000, required: false },
     { key: "createdBy", type: "string", size: 36, required: false },
     // 'client' is a relationship → clients
   ],
@@ -466,6 +468,24 @@ const gatewayEvents: CollDef = {
     { key: "providerPaymentId", type: "string", size: 100, required: false },
     { key: "amountCents", type: "integer", required: false, min: 0 },
     { key: "reason", type: "string", size: 200, required: false },
+  ],
+};
+
+/**
+ * Record of a client user accepting the portal terms for a given version.
+ * One row per acceptance; `clientId` is a plain string FK.
+ */
+const termsAcceptances: CollDef = {
+  id: "terms_acceptances",
+  name: "Terms Acceptances",
+  attributes: [
+    { key: "clientId", type: "string", size: 36, required: true },
+    { key: "userId", type: "string", size: 36, required: true },
+    { key: "userEmail", type: "email", required: true },
+    { key: "termsVersion", type: "string", size: 20, required: true },
+    { key: "ipAddress", type: "string", size: 45, required: false },
+    { key: "userAgent", type: "string", size: 500, required: false },
+    { key: "acceptedAt", type: "datetime", required: true },
   ],
 };
 
@@ -606,6 +626,29 @@ const activities: CollDef = {
   ],
 };
 
+/**
+ * Reusable document body templates (invoice notes, quotation cover/scope
+ * text, contract clauses) with `{{variable}}` placeholders filled in when a
+ * template is picked in the invoice/quotation builders. Admin-edited drafts:
+ * seeded defaults from lib/templates/seeds.ts are ordinary rows once created.
+ */
+const templates: CollDef = {
+  id: "templates",
+  name: "Templates",
+  attributes: [
+    {
+      key: "kind",
+      type: "enum",
+      elements: ["invoice", "quotation", "contract"],
+      required: true,
+      defaultValue: "invoice",
+    },
+    { key: "name", type: "string", size: 200, required: true },
+    { key: "description", type: "string", size: 500, required: false },
+    { key: "body", type: "string", size: 10000, required: true },
+  ],
+};
+
 // ============================================================================
 // EXPORTS
 // ============================================================================
@@ -632,6 +675,8 @@ export const COLLECTIONS: CollDef[] = [
   documents,
   paymentLinks,
   gatewayEvents,
+  termsAcceptances,
+  templates,
   // Dependent on above
   userRoles,
   clientUsers,
@@ -855,10 +900,16 @@ export const INDEXES: IdxDef[] = [
   { collection: "invoice_payments", key: "idx_unique_idempotencyKey", type: "unique", attributes: ["idempotencyKey"] },
   { collection: "invoice_payments", key: "idx_unique_gatewayReference", type: "unique", attributes: ["gatewayReference"] },
 
+  // Templates
+  { collection: "templates", key: "idx_kind", type: "key", attributes: ["kind"] },
+
   // Payment Links & Gateway Events
   { collection: "payment_links", key: "idx_invoiceId", type: "key", attributes: ["invoiceId"] },
   { collection: "payment_links", key: "idx_referenceId", type: "unique", attributes: ["referenceId"] },
   { collection: "gateway_events", key: "idx_invoiceId", type: "key", attributes: ["invoiceId"] },
+
+  // Terms Acceptances
+  { collection: "terms_acceptances", key: "idx_clientId", type: "key", attributes: ["clientId"] },
 
   // Document Links
   { collection: "document_links", key: "idx_entity", type: "key", attributes: ["entityType", "entityId"] },

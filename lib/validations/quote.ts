@@ -22,5 +22,6 @@ export const quotationSchema = z.object({
   discount: discountSchema.default(0),
   validUntil: optionalDateTimeSchema,
   notes: z.string().trim().max(10000).optional(),
+  internalNotes: z.string().trim().max(2000).optional(),
 })
 

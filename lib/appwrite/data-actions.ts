@@ -33,6 +33,9 @@ import { documentUploadError } from "@/lib/documents/upload"
 import { workspaceBucket, workspaceDatabaseId } from "@/lib/workspaces/current"
 import { appwriteConfig } from "./config"
 import { revalidatePath } from "next/cache"
+import { headers } from "next/headers"
+import { sendEmail } from "@/lib/email/send"
+import { TERMS_VERSION } from "@/lib/legal/content"
 import type {
   Client,
   ClientUser,
@@ -55,6 +58,9 @@ import type {
   InvoicePayment,
   PaymentLink,
   GatewayEvent,
+  TermsAcceptance,
+  DocumentTemplate,
+  TemplateKind,
   Activity,
   Service,
   Deliverable,
@@ -100,6 +106,7 @@ import {
   timeLogSchema,
   updateInvoiceSchema,
 } from "@/lib/validations"
+import { templateKindSchema, templateSchema, templateUpdateSchema, type TemplateInput } from "@/lib/validations/template"
 import { relationId, resolveActivityProjectId } from "./activity-project"
 
 // ============================================================================
@@ -665,6 +672,43 @@ export async function getClientStats(): Promise<{ total: number; active: number;
   }
 }
 
+
+/**
+ * Duplicate guard for the clients form: returns the existing client's name
+ * when the email or phone already belongs to a client (creating a second
+ * record splits portal access and revenue), else null. Advice only — the
+ * form confirms with the user before proceeding.
+ */
+export async function checkClientDuplicate(data: { email?: string; phone?: string }): Promise<{ name: string } | null> {
+  try {
+    await requireStaff()
+    const email = typeof data?.email === "string" ? data.email.trim().toLowerCase() : ""
+    const phoneDigits = typeof data?.phone === "string" ? data.phone.replace(/\D/g, "").slice(-10) : ""
+    if (!email && phoneDigits.length < 10) return null
+    const { databases } = await createStaffClient()
+    const databaseId = await workspaceDatabaseId()
+    if (email) {
+      const byEmail = await databases.listRows({
+        databaseId, tableId: C.clients,
+        queries: [Query.equal("email", email), Query.limit(1)],
+      })
+      const found = byEmail.rows[0] as unknown as { name?: unknown } | undefined
+      if (found) return { name: typeof found.name === "string" ? found.name : "An existing client" }
+    }
+    if (phoneDigits.length >= 10) {
+      const byPhone = await databases.listRows({
+        databaseId, tableId: C.clients,
+        queries: [Query.search("phone", phoneDigits), Query.limit(5)],
+      }).catch(() => ({ rows: [] as never[] }))
+      const found = (byPhone.rows as unknown as { name?: unknown; phone?: unknown }[]).find(row =>
+        typeof row.phone === "string" && row.phone.replace(/\D/g, "").slice(-10) === phoneDigits)
+      if (found) return { name: typeof found.name === "string" ? found.name : "An existing client" }
+    }
+    return null
+  } catch (error) {
+    throw toActionError(error, "check client duplicate")
+  }
+}
 
 export async function createClient(data: {
   name: string
@@ -1597,6 +1641,7 @@ async function createQuotationImpl(data: {
   discount?: number
   validUntil?: string
   notes?: string
+  internalNotes?: string
 }) {
   const user = await requireFinanceWrite()
   const parsed = assertInput(quotationSchema, data)
@@ -1626,6 +1671,7 @@ async function createQuotationImpl(data: {
       total: totals.total,
       validUntil: parsed.validUntil || null,
       notes: parsed.notes || null,
+      internalNotes: parsed.internalNotes || null,
       createdBy: user.$id,
     }, permissions: undefined, transactionId })
 
@@ -1892,6 +1938,75 @@ async function createInvoiceImpl(data: {
   revalidatePath("/invoices")
   revalidatePath("/dashboard")
   return plainAppwriteData(doc as unknown as Invoice)
+}
+
+/** Field-picked quotation data used to prefill a new invoice draft. */
+export async function getQuotationDraftSource(quotationId: string) {
+  try {
+    await requireStaff()
+    assertInput(idSchema, quotationId)
+    const { databases } = await createStaffClient()
+    const databaseId = await workspaceDatabaseId()
+    const quotation = plainAppwriteData((await databases.getRow({ databaseId, tableId: C.quotations, rowId: quotationId })) as unknown as Quotation)
+    const items = await listByRelation<QuotationItem>(databases, C.quotationItems, [Query.equal("quotation", quotationId)], [Query.orderAsc("sortOrder"), Query.orderAsc("$id")])
+    return {
+      clientId: relationId(quotation.client),
+      projectId: typeof quotation.projectId === "string" && quotation.projectId ? quotation.projectId : null,
+      quotationNumber: quotation.quotationNumber,
+      taxRate: quotation.taxRate ?? 0,
+      discount: quotation.discount ?? 0,
+      notes: quotation.notes ?? null,
+      items: items.map(item => ({
+        description: item.description,
+        quantity: item.quantity,
+        unitPrice: item.unitPrice,
+      })),
+    }
+  } catch (error) {
+    throw toActionError(error)
+  }
+}
+
+/** Field-picked installment data used to prefill a new invoice draft. */
+export async function getInstallmentDraftSource(installmentId: string) {
+  try {
+    await requireStaff()
+    assertInput(idSchema, installmentId)
+    const { databases } = await createStaffClient()
+    const databaseId = await workspaceDatabaseId()
+    const installment = plainAppwriteData((await databases.getRow({ databaseId, tableId: C.budgetInstallments, rowId: installmentId })) as unknown as BudgetInstallment)
+
+    const alreadyInvoiced = await databases.listRows({
+      databaseId, tableId: C.invoices,
+      queries: [Query.equal("installmentId", installmentId), Query.limit(1)],
+    })
+    if (alreadyInvoiced.rows.length > 0) {
+      throw new AppError("invalid", "This installment has already been invoiced.")
+    }
+
+    const budgetId = relationId(installment.budget)
+    if (!budgetId) throw new AppError("invalid", "This installment is not linked to a budget.")
+    const budget = plainAppwriteData((await databases.getRow({ databaseId, tableId: C.budgets, rowId: budgetId })) as unknown as Budget)
+
+    const projectId = relationId(budget.project)
+    if (!projectId) throw new AppError("invalid", "This installment's budget is not linked to a project.")
+    const project = plainAppwriteData((await databases.getRow({ databaseId, tableId: C.projects, rowId: projectId })) as unknown as Project)
+
+    const clientId = relationId(project.client)
+    if (!clientId) throw new AppError("invalid", "This installment's project is not linked to a client.")
+
+    const projectName = typeof project.name === "string" && project.name ? project.name : null
+    return {
+      clientId,
+      projectId,
+      installmentId,
+      amount: installment.amount,
+      dueDate: installment.dueDate,
+      itemDescription: projectName ? `Installment toward ${projectName}` : "Installment payment",
+    }
+  } catch (error) {
+    throw toActionError(error)
+  }
 }
 
 export async function updateInvoice(id: string, data: Record<string, unknown>) {
@@ -3042,6 +3157,70 @@ export async function createPortalPaymentLink(invoiceId: string, provider: Gatew
   }
 }
 
+/** Existing acceptance row for the current terms version, if any. */
+async function findMyTermsAcceptance(clientId: string, userId: string): Promise<TermsAcceptance | null> {
+  const { databases } = await createAdminClient()
+  const rows = await databases.listRows({ databaseId: await workspaceDatabaseId(), tableId: C.termsAcceptances, queries: [
+    Query.equal("clientId", clientId),
+    Query.equal("userId", userId),
+    Query.equal("termsVersion", TERMS_VERSION),
+    Query.limit(1),
+  ] })
+  return rows.rows.length ? (rows.rows[0] as unknown as TermsAcceptance) : null
+}
+
+/** Whether the signed-in portal user has accepted the current terms version. */
+export async function getMyPortalTermsStatus() {
+  try {
+    const user = await requireUser()
+    const client = await getMyClient()
+    if (!client) return { accepted: true }
+    const existing = await findMyTermsAcceptance(client.$id, user.$id)
+    return { accepted: existing !== null, version: TERMS_VERSION }
+  } catch (error) {
+    throw toActionError(error, "portal terms status")
+  }
+}
+
+/** Record the signed-in portal user's acceptance of the current terms version. */
+export async function acceptMyTerms() {
+  try {
+    const user = await requireUser()
+    const client = await getMyClient()
+    if (!client) throw new AppError("forbidden", "This account is not linked to a client.")
+    if (await findMyTermsAcceptance(client.$id, user.$id)) return { success: true }
+    const acceptedAt = new Date().toISOString()
+    const requestHeaders = await headers()
+    const ipAddress = (requestHeaders.get("x-real-ip") || requestHeaders.get("x-forwarded-for")?.split(",")[0]?.trim() || null)?.slice(0, 45) ?? null
+    const userAgent = requestHeaders.get("user-agent")?.slice(0, 500) ?? null
+    const { databases } = await createAdminClient()
+    await databases.createRow({ databaseId: await workspaceDatabaseId(), tableId: C.termsAcceptances, rowId: ID.unique(), data: {
+      clientId: client.$id,
+      userId: user.$id,
+      userEmail: user.email,
+      termsVersion: TERMS_VERSION,
+      ipAddress,
+      userAgent,
+      acceptedAt,
+    } })
+    try {
+      const acceptedDate = new Date(acceptedAt).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" })
+      const text = `You accepted ZOS Terms v${TERMS_VERSION} on ${acceptedDate}.`
+      await sendEmail({
+        to: user.email,
+        subject: text,
+        text,
+        html: `<p style="font-family:system-ui,-apple-system,Segoe UI,sans-serif;line-height:1.6">${text}</p>`,
+      })
+    } catch (error) {
+      console.error("[portal] terms acceptance email could not be sent", error)
+    }
+    return { success: true }
+  } catch (error) {
+    throw toActionError(error, "accept portal terms")
+  }
+}
+
 /** A client accepting or declining an issued quotation. */
 export async function respondToQuotation(quotationId: string, decision: "accepted" | "rejected") {
   try {
@@ -3085,4 +3264,64 @@ export async function getPortalQuotations(): Promise<Pick<Quotation, "$id" | "qu
   } catch (error) {
     throw toActionError(error)
   }
+}
+
+// ============================================================================
+// TEMPLATES
+// ============================================================================
+
+// activities.targetType has no "template" value yet; logActivity swallows the
+// rejected write, so template activity logging starts working as soon as the
+// enum gains it (schema.ts activities + types.ts ActivityTargetType).
+const templateActivityTargetType = "template" as ActivityTargetType
+
+export async function getTemplates(kind?: TemplateKind): Promise<DocumentTemplate[]> {
+  try {
+    await requireStaff()
+    if (kind !== undefined) assertInput(templateKindSchema, kind)
+    const { databases } = await createStaffClient()
+    const constraints = kind ? [Query.equal("kind", kind)] : []
+    return await listByRelation<DocumentTemplate>(databases, C.templates, constraints, [Query.orderAsc("kind"), Query.orderAsc("name")])
+  } catch (error) {
+    throw toActionError(error)
+  }
+}
+
+export async function createTemplate(data: TemplateInput) {
+  return mutate("create template", async () => {
+    await requireAdmin()
+    const parsed = assertInput(templateSchema, data)
+    const { databases } = await createStaffClient()
+    const doc = await databases.createRow({ databaseId: await workspaceDatabaseId(), tableId: C.templates, rowId: ID.unique(), data: {
+      kind: parsed.kind,
+      name: parsed.name,
+      description: parsed.description || null,
+      body: parsed.body,
+    } })
+    await logActivity("created", parsed.name, templateActivityTargetType, "Template created", doc.$id)
+    revalidatePath("/templates")
+    return plainAppwriteData(doc as unknown as DocumentTemplate)
+  })
+}
+
+export async function updateTemplate(id: string, data: Record<string, unknown>) {
+  return mutate("update template", async () => {
+    await requireAdmin()
+    assertInput(idSchema, id)
+    const update = assertUpdate(templateUpdateSchema, data)
+    const { databases } = await createStaffClient()
+    const doc = await databases.updateRow({ databaseId: await workspaceDatabaseId(), tableId: C.templates, rowId: id, data: update })
+    await logActivity("updated", String(doc.name), templateActivityTargetType, "Template updated", id)
+    revalidatePath("/templates")
+    return plainAppwriteData(doc as unknown as DocumentTemplate)
+  })
+}
+
+export async function deleteTemplate(id: string) {
+  return mutate("delete template", async () => {
+    await requireAdmin()
+    assertInput(idSchema, id)
+    const { databases } = await createStaffClient()
+    await deleteWithLog(databases, C.templates, id, row => String(row.name), templateActivityTargetType, "Template deleted", ["/templates"])
+  })
 }
