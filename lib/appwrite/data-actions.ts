@@ -3,6 +3,8 @@
 import { z } from "zod"
 import { canChangeStaffAccess } from "@/lib/auth/access-policy"
 import { plainAppwriteData } from "./plain-data"
+import { listAllDocuments } from "./list"
+import { withTransaction } from "./transaction"
 import { ID, Query } from "node-appwrite"
 import { createAdminClient, getLoggedInUser, siteOrigin } from "./server"
 import { publicPaymentProviders, readPaymentsConfig } from "@/lib/payments/config"
@@ -118,32 +120,7 @@ function buildQueries(params?: ListParams): string[] {
   return q
 }
 
-const COLLECTION_PAGE_SIZE = 100
-
 type StaffDatabases = Awaited<ReturnType<typeof createStaffClient>>["databases"]
-
-async function listAllDocuments<T>(
-  databases: StaffDatabases,
-  collectionId: string,
-  queries: string[] = [],
-  transactionId?: string,
-): Promise<T[]> {
-  const documents: T[] = []
-  let cursor: string | undefined
-  const databaseId = await workspaceDatabaseId()
-  do {
-    const page = await databases.listRows({
-      databaseId,
-      tableId: collectionId,
-      queries: [...queries, Query.limit(COLLECTION_PAGE_SIZE), ...(cursor ? [Query.cursorAfter(cursor)] : [])],
-      transactionId,
-      total: false,
-    })
-    documents.push(...(page.rows as unknown as T[]))
-    cursor = page.rows.length === COLLECTION_PAGE_SIZE ? page.rows.at(-1)?.$id : undefined
-  } while (cursor)
-  return plainAppwriteData(documents)
-}
 
 /**
  * The shared shape behind every params-aware list getter: no params reads all
@@ -186,21 +163,6 @@ async function mutate<T>(context: string, operation: () => Promise<T>): Promise<
     return await operation()
   } catch (error) {
     throw toActionError(error, context)
-  }
-}
-
-async function withTransaction<T>(databases: StaffDatabases, operation: (id: string) => Promise<T>): Promise<T> {
-  let transactionId: string | undefined
-  try {
-    transactionId = (await databases.createTransaction()).$id
-    const result = await operation(transactionId)
-    await databases.updateTransaction({ transactionId, commit: true })
-    return result
-  } catch (error) {
-    if (transactionId) {
-      await databases.updateTransaction({ transactionId, rollback: true }).catch(() => undefined)
-    }
-    throw toActionError(error)
   }
 }
 

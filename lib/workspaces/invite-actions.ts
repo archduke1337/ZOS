@@ -10,6 +10,7 @@ import { sendEmail } from "@/lib/email/resend"
 import { inviteEmail } from "@/lib/email/templates"
 import { requireAdmin, requireUser } from "@/lib/auth/guards"
 import { emailSchema, idSchema } from "@/lib/validations"
+import { TxAbort, withTransaction } from "@/lib/appwrite/transaction"
 import { toActionError } from "@/lib/errors"
 import { workspaceDatabaseId } from "./current"
 import { findInvitation, inviteTable } from "./invite-store"
@@ -139,7 +140,6 @@ export async function revokeWorkspaceInvite(id: string) {
 export async function acceptWorkspaceInvite(token: string) {
   const user = await requireUser()
   const { databases } = await createAdminClient()
-  let transactionId: string | undefined
   try {
     const invite = await findInvitation(token, user.email)
     if (!invite) return { error: "This invitation is unavailable for your account. Check the email you signed in with or ask for a new invitation." }
@@ -148,24 +148,23 @@ export async function acceptWorkspaceInvite(token: string) {
     const target = await databases.getRow({ databaseId, tableId: isStaff ? C.roles : C.clients, rowId: invite.targetId })
     if (isStaff && target.name !== "member") return { error: "Ask an administrator for a new invitation." }
     const queries = [Query.equal("userId", user.$id), Query.limit(1)]
-    transactionId = (await databases.createTransaction()).$id
-    const [staff, portal] = await Promise.all([
-      databases.listRows({ databaseId, tableId: C.userRoles, queries, transactionId }),
-      databases.listRows({ databaseId, tableId: C.clientUsers, queries, transactionId }),
-    ])
-    if (staff.rows.length || portal.rows.length) {
-      await databases.updateTransaction({ transactionId, rollback: true })
-      return { error: "This account already has workspace access. Ask your administrator to change it." }
-    }
-    await databases.createRow({
-      databaseId, tableId: isStaff ? C.userRoles : C.clientUsers, rowId: user.$id, transactionId,
-      data: isStaff ? { userId: user.$id, role: invite.targetId } : { userId: user.$id, role: "contact", client: invite.targetId },
+    return await withTransaction(databases, async transactionId => {
+      const [staff, portal] = await Promise.all([
+        databases.listRows({ databaseId, tableId: C.userRoles, queries, transactionId }),
+        databases.listRows({ databaseId, tableId: C.clientUsers, queries, transactionId }),
+      ])
+      if (staff.rows.length || portal.rows.length) {
+        throw new TxAbort({ error: "This account already has workspace access. Ask your administrator to change it." })
+      }
+      await databases.createRow({
+        databaseId, tableId: isStaff ? C.userRoles : C.clientUsers, rowId: user.$id, transactionId,
+        data: isStaff ? { userId: user.$id, role: invite.targetId } : { userId: user.$id, role: "contact", client: invite.targetId },
+      })
+      await databases.deleteRow({ databaseId, tableId: inviteTable, rowId: invite.$id, transactionId })
+      return {}
     })
-    await databases.deleteRow({ databaseId, tableId: inviteTable, rowId: invite.$id, transactionId })
-    await databases.updateTransaction({ transactionId, commit: true })
-    return {}
-  } catch {
-    if (transactionId) await databases.updateTransaction({ transactionId, rollback: true }).catch(() => undefined)
+  } catch (error) {
+    if (error instanceof TxAbort) return error.reason as { error: string }
     return { error: "Access could not be saved. Sign in again to check your access or ask for a new invitation." }
   }
 }
