@@ -13,9 +13,8 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Badge } from "@/components/ui/badge"
 import { Textarea } from "@/components/ui/textarea"
-import {
-  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger,
-} from "@/components/ui/dialog"
+import { DialogTrigger } from "@/components/ui/dialog"
+import { FormDialog } from "@/components/ui/form-dialog"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { RowActionsMenu } from "@/components/ui/row-actions-menu"
@@ -112,16 +111,18 @@ export function TimeLogsPage() {
         <div>
           <PageHeading title="Time logs" description="Time recorded against project tasks." />
         </div>
-        <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-          <DialogTrigger asChild>
-            <Button><Plus className="h-4 w-4 mr-2" />Log Time</Button>
-          </DialogTrigger>
-          <DialogContent>
-            <DialogHeader>
-              <DialogTitle>Log Time</DialogTitle>
-              <DialogDescription>Record time spent on a task.</DialogDescription>
-            </DialogHeader>
-            <div className="space-y-4">
+        <FormDialog
+          open={createOpen}
+          onOpenChange={setCreateOpen}
+          title="Log Time"
+          description="Record time spent on a task."
+          pending={isPending}
+          submitLabel="Log Time"
+          pendingLabel="Logging..."
+          onSubmitClick={handleCreate}
+          trigger={<DialogTrigger asChild><Button><Plus className="h-4 w-4 mr-2" />Log Time</Button></DialogTrigger>}
+        >
+          <div className="space-y-4">
               <div>
                 <Label>Project Filter</Label>
                 <Select value={filterProject} onValueChange={v => { setFilterProject(v); setForm(f => ({ ...f, taskId: "" })) }}>
@@ -145,14 +146,9 @@ export function TimeLogsPage() {
                 <div><Label>Hours *</Label><Input type="number" step="0.25" min="0.25" value={form.hours} onChange={e => setForm(f => ({ ...f, hours: e.target.value }))} /></div>
                 <div><Label>Date</Label><Input type="date" value={form.logDate} onChange={e => setForm(f => ({ ...f, logDate: e.target.value }))} /></div>
               </div>
-              <div><Label>Description</Label><Textarea value={form.description} onChange={e => setForm(f => ({ ...f, description: e.target.value }))} placeholder="What did you work on?" /></div>
-            </div>
-            <DialogFooter>
-              <Button variant="outline" onClick={() => setCreateOpen(false)}>Cancel</Button>
-              <Button onClick={handleCreate} disabled={isPending}>{isPending ? "Logging..." : "Log Time"}</Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
+            <div><Label>Description</Label><Textarea value={form.description} onChange={e => setForm(f => ({ ...f, description: e.target.value }))} placeholder="What did you work on?" /></div>
+          </div>
+        </FormDialog>
       </div>
 
       {/* Task Selector */}
