@@ -9,6 +9,13 @@ export function hashInvite(token: string) {
   return createHash("sha256").update(token).digest("hex")
 }
 
+/** Staff invites go only to company mailboxes (this workspace: @zocav.tech). */
+export function isAllowedStaffEmail(email: unknown, domain: string): boolean {
+  const normalized = domain.trim().toLowerCase().replace(/^@/, "")
+  if (!normalized) return true
+  return typeof email === "string" && email.trim().toLowerCase().endsWith(`@${normalized}`)
+}
+
 export function invitationMatches(invite: { email?: unknown; expiresAt?: unknown }, email: string, now = Date.now()) {
   return invite.email === email.trim().toLowerCase()
     && typeof invite.expiresAt === "string"

@@ -14,7 +14,7 @@ import { TxAbort, withTransaction } from "@/lib/appwrite/transaction"
 import { toActionError } from "@/lib/errors"
 import { workspaceDatabaseId } from "./current"
 import { findInvitation, inviteTable } from "./invite-store"
-import { hashInvite } from "./invite-token"
+import { hashInvite, isAllowedStaffEmail } from "./invite-token"
 
 const C = appwriteConfig.collections
 const input = z.object({
@@ -22,6 +22,10 @@ const input = z.object({
   kind: z.enum(["staff", "client"]),
   targetId: idSchema,
 })
+
+function staffEmailDomain(): string {
+  return (process.env.ZOS_STAFF_EMAIL_DOMAIN ?? "zocav.tech").trim().toLowerCase().replace(/^@/, "")
+}
 
 /**
  * Build the link and try to send it.
@@ -64,6 +68,9 @@ export async function resendWorkspaceInvite(id: string) {
     const databaseId = await workspaceDatabaseId()
     const invite = await databases.getRow({ databaseId, tableId: inviteTable, rowId: parsedId.data })
     const kind = invite.kind === "staff" ? "staff" : "client"
+    if (kind === "staff" && !isAllowedStaffEmail(String(invite.email), staffEmailDomain())) {
+      return { error: `Staff invitations can only be sent to @${staffEmailDomain()} addresses.` }
+    }
     const target = await databases.getRow({
       databaseId, tableId: kind === "staff" ? C.roles : C.clients, rowId: String(invite.targetId),
     })
@@ -87,6 +94,9 @@ export async function createWorkspaceInvite(data: unknown) {
   const parsed = input.safeParse(data)
   if (!parsed.success) return { error: "Enter an email address and choose the access to grant." }
   const { email, kind, targetId } = parsed.data
+  if (kind === "staff" && !isAllowedStaffEmail(email, staffEmailDomain())) {
+    return { error: `Staff invitations can only be sent to @${staffEmailDomain()} addresses.` }
+  }
   try {
     const { databases } = await createAdminClient()
     const databaseId = await workspaceDatabaseId()
