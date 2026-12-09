@@ -31,7 +31,7 @@ export function PortalInvoices() {
   const { client: portalClient } = usePortalClient()
   const viewOnly = portalClient?.role === "viewer"
   const [search, setSearch] = useState("")
-  const [isPending, startTransition] = useTransition()
+  const [isPending] = useTransition()
   const [selectedInvoiceId, setSelectedInvoiceId] = useState<string | null>(null)
   const { detail, isLoading: detailLoading, isError: detailIsError, mutate: mutateDetail } = usePortalInvoiceDetail(selectedInvoiceId)
 

@@ -2,7 +2,7 @@
 
 import { FinanceReadOnlyNotice } from "@/components/finance/finance-readonly-notice"
 import { actionErrorMessage, toastActionError } from "@/lib/ui/action-error"
-import { formatDate } from "@/lib/dates"
+import { formatDate, localToday } from "@/lib/dates"
 import { relationId } from "@/lib/appwrite/activity-project"
 import { PageHeading } from "@/components/ui/page-heading"
 
@@ -88,17 +88,19 @@ interface InvoiceFormState {
   items: LineItem[]
 }
 
-const emptyForm: InvoiceFormState = {
-  clientId: "",
-  projectId: "",
-  invoiceNumber: generateInvoiceNumber(),
-  issueDate: new Date().toISOString().split("T")[0],
-  dueDate: "",
-  taxRate: 18,
-  discount: 0,
-  notes: "",
-  internalNotes: "",
-  items: [{ description: "", quantity: 1, unitPrice: 0 }],
+function emptyInvoiceForm(): InvoiceFormState {
+  return {
+    clientId: "",
+    projectId: "",
+    invoiceNumber: generateInvoiceNumber(),
+    issueDate: localToday(),
+    dueDate: "",
+    taxRate: 18,
+    discount: 0,
+    notes: "",
+    internalNotes: "",
+    items: [{ description: "", quantity: 1, unitPrice: 0 }],
+  }
 }
 
 export function InvoicesPage() {
@@ -123,10 +125,10 @@ export function InvoicesPage() {
   const [paymentDialogInvoice, setPaymentDialogInvoice] = useState<Invoice | null>(null)
   const [isPending, startTransition] = useTransition()
 
-  const [form, setForm] = useState<InvoiceFormState>({ ...emptyForm })
+  const [form, setForm] = useState<InvoiceFormState>(emptyInvoiceForm)
   const [paymentForm, setPaymentForm] = useState({
     amount: 0,
-    paymentDate: new Date().toISOString().split("T")[0],
+    paymentDate: localToday(),
     paymentMethod: "bank_transfer",
     reference: "",
     notes: "",
@@ -179,7 +181,7 @@ export function InvoicesPage() {
         })
         toast({ title: "Invoice created", description: `Invoice ${form.invoiceNumber} created successfully` })
         setAddInvoiceOpen(false)
-        setForm({ ...emptyForm, invoiceNumber: generateInvoiceNumber() })
+        setForm(emptyInvoiceForm())
         mutate(); refreshStats()
       } catch (err: unknown) {
         toastActionError(toast, err, "Failed to create invoice")
@@ -231,7 +233,7 @@ export function InvoicesPage() {
         })
         toast({ title: "Payment recorded", description: `${formatCurrency(paymentForm.amount)} recorded for ${paymentDialogInvoice.invoiceNumber}` })
         setPaymentDialogInvoice(null)
-        setPaymentForm({ amount: 0, paymentDate: new Date().toISOString().split("T")[0], paymentMethod: "bank_transfer", reference: "", notes: "" })
+        setPaymentForm({ amount: 0, paymentDate: localToday(), paymentMethod: "bank_transfer", reference: "", notes: "" })
         mutate(); refreshStats()
         refreshPayments()
       } catch (error) {
@@ -270,7 +272,7 @@ export function InvoicesPage() {
         </div>
         <Dialog open={addInvoiceOpen} onOpenChange={(open) => {
           setAddInvoiceOpen(open)
-          if (!open) setForm({ ...emptyForm, invoiceNumber: generateInvoiceNumber() })
+          if (!open) setForm(emptyInvoiceForm())
         }}>
           <DialogTrigger asChild>
             <Button><Plus className="h-4 w-4 mr-2" /> New Invoice</Button>
@@ -638,7 +640,7 @@ export function InvoicesPage() {
       <Dialog open={!!paymentDialogInvoice} onOpenChange={(open) => {
         if (!open) {
           setPaymentDialogInvoice(null)
-          setPaymentForm({ amount: 0, paymentDate: new Date().toISOString().split("T")[0], paymentMethod: "bank_transfer", reference: "", notes: "" })
+          setPaymentForm({ amount: 0, paymentDate: localToday(), paymentMethod: "bank_transfer", reference: "", notes: "" })
         }
       }}>
         <DialogContent>

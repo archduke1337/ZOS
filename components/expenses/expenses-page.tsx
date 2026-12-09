@@ -1,7 +1,7 @@
 "use client"
 
 import { actionErrorMessage, toastActionError } from "@/lib/ui/action-error"
-import { formatDate } from "@/lib/dates"
+import { formatDate, localToday } from "@/lib/dates"
 import { PageHeading } from "@/components/ui/page-heading"
 
 import { useState, useTransition, useMemo } from "react"
@@ -60,13 +60,15 @@ interface ExpenseFormState {
   expenseDate: string
 }
 
-const emptyForm: ExpenseFormState = {
-  projectId: "",
-  taskId: "",
-  category: "",
-  amount: "",
-  description: "",
-  expenseDate: new Date().toISOString().split("T")[0],
+function emptyExpenseForm(): ExpenseFormState {
+  return {
+    projectId: "",
+    taskId: "",
+    category: "",
+    amount: "",
+    description: "",
+    expenseDate: localToday(),
+  }
 }
 
 // ── Component ─────────────────────────────────────────────────────────────
@@ -81,7 +83,7 @@ export function ExpensesPage() {
   const [selectedCategory, setSelectedCategory] = useState<string>("all")
   const [addExpenseOpen, setAddExpenseOpen] = useState(false)
   const [viewingExpense, setViewingExpense] = useState<Expense | null>(null)
-  const [form, setForm] = useState<ExpenseFormState>({ ...emptyForm })
+  const [form, setForm] = useState<ExpenseFormState>(emptyExpenseForm())
   const [isPending, startTransition] = useTransition()
 
   // ── Computed ───────────────────────────────────────────────────────────
@@ -138,7 +140,7 @@ export function ExpensesPage() {
         })
         toast({ title: "Expense added", description: `${formatCurrency(Number(form.amount))} expense recorded` })
         setAddExpenseOpen(false)
-        setForm({ ...emptyForm })
+        setForm(emptyExpenseForm())
         mutate()
       } catch (err: unknown) {
         toastActionError(toast, err, "Failed to add expense")
@@ -188,7 +190,7 @@ export function ExpensesPage() {
           open={addExpenseOpen}
           onOpenChange={(open) => {
             setAddExpenseOpen(open)
-            if (!open) setForm({ ...emptyForm })
+            if (!open) setForm(emptyExpenseForm())
           }}
           title="Add Expense"
           description="Record a new project expense"

@@ -4,7 +4,7 @@ import { StatCard } from "@/components/ui/stat-card"
 import { EmptyState } from "@/components/ui/empty-state"
 
 import { actionErrorMessage } from "@/lib/ui/action-error"
-import { formatDate } from "@/lib/dates"
+import { formatDate, isOverdueDate, localDateKey } from "@/lib/dates"
 import { PageHeading } from "@/components/ui/page-heading"
 
 import { useState, useTransition, useMemo } from "react"
@@ -44,7 +44,7 @@ export function MilestonesPage() {
     const total = milestones.length
     const completed = milestones.filter(m => m.status === "completed").length
     const inProgress = milestones.filter(m => m.status === "in_progress").length
-    const overdue = milestones.filter(m => m.dueDate && new Date(m.dueDate) < new Date() && m.status !== "completed").length
+    const overdue = milestones.filter(m => isOverdueDate(m.dueDate) && m.status !== "completed").length
     return { total, completed, inProgress, overdue }
   }, [milestones])
 
@@ -53,7 +53,7 @@ export function MilestonesPage() {
     setForm({
       name: m.name,
       description: m.description || "",
-      dueDate: m.dueDate ? m.dueDate.split("T")[0] : "",
+      dueDate: localDateKey(m.dueDate),
       sortOrder: String(m.sortOrder),
       status: m.status,
     })

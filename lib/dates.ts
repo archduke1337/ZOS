@@ -69,3 +69,19 @@ export function formatDateTime(
   const date = parseDateValue(value)
   return date ? date.toLocaleString(locale, options) : "—"
 }
+
+/** Long display date, e.g. "5 December 2026" (view-dialog detail rows). */
+export function formatLongDate(value: string | Date | null | undefined): string {
+  return formatDate(value, "en-IN", { year: "numeric", month: "long", day: "numeric" })
+}
+
+/** UTC `YYYY-MM-DD` for `now` — server-side day keys (overdue comparisons). */
+export function utcTodayKey(now = new Date()): string {
+  return now.toISOString().slice(0, 10)
+}
+
+/** Instant-based overdue check for due dates (invoice day logic lives in `isPastDue`). */
+export function isOverdueDate(value: string | Date | null | undefined, now = new Date()): boolean {
+  const date = parseDateValue(value)
+  return date ? date.getTime() < now.getTime() : false
+}

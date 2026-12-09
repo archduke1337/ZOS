@@ -4,7 +4,7 @@ import { useDragMove } from "@/components/delivery/use-drag-move"
 
 import { actionErrorMessage, toastActionError } from "@/lib/ui/action-error"
 import { initials } from "@/lib/ui/names"
-import { formatDate, formatDateTime } from "@/lib/dates"
+import { formatDate, formatDateTime, isOverdueDate, localDateKey } from "@/lib/dates"
 import { BoardChangeDialog } from "@/components/delivery/board-change-dialog"
 import { TaskFormFields } from "@/components/tasks/task-form-fields"
 import { PageHeading } from "@/components/ui/page-heading"
@@ -219,10 +219,6 @@ export function TasksPage() {
     return projects.find((p) => p.$id === projectId)?.name || "Unknown"
   }
 
-  const isOverdue = (dueDate: string | null) => {
-    if (!dueDate) return false
-    return new Date(dueDate) < new Date()
-  }
 
   const addDependency = () => {
     if (!viewingTask || !dependsOnId) return
@@ -293,8 +289,8 @@ export function TasksPage() {
       name: task.name,
       description: task.description || "",
       assigneeId: task.assigneeId || "",
-      dueDate: task.dueDate ? new Date(task.dueDate).toISOString().split("T")[0] : "",
-      startDate: task.startDate ? new Date(task.startDate).toISOString().split("T")[0] : "",
+      dueDate: localDateKey(task.dueDate),
+      startDate: localDateKey(task.startDate),
       priority: task.priority,
       estimatedHours: task.estimatedHours ? String(task.estimatedHours) : "",
     })
@@ -474,7 +470,7 @@ export function TasksPage() {
                       onDragEnd={clearDragged}
                       className={`cursor-grab active:cursor-grabbing transition-all hover:shadow-md border-border ${
                         draggedTask?.$id === task.$id ? "opacity-50 scale-95" : ""
-                      } ${isOverdue(task.dueDate) && task.status !== "done" && task.status !== "cancelled" ? "border-destructive/50 bg-destructive/5" : ""}`}
+                      } ${isOverdueDate(task.dueDate) && task.status !== "done" && task.status !== "cancelled" ? "border-destructive/50 bg-destructive/5" : ""}`}
                     >
                       <CardContent className="p-3 space-y-2">
                         <div className="flex items-start justify-between gap-2">
@@ -535,14 +531,14 @@ export function TasksPage() {
                         {task.dueDate && (
                           <div
                             className={`flex items-center gap-1 text-xs ${
-                              isOverdue(task.dueDate) && task.status !== "done" && task.status !== "cancelled"
+                              isOverdueDate(task.dueDate) && task.status !== "done" && task.status !== "cancelled"
                                 ? "text-destructive"
                                 : "text-muted-foreground"
                             }`}
                           >
                             <Calendar className="h-3 w-3" />
                             <span>{formatDate(task.dueDate)}</span>
-                            {isOverdue(task.dueDate) && task.status !== "done" && task.status !== "cancelled" && (
+                            {isOverdueDate(task.dueDate) && task.status !== "done" && task.status !== "cancelled" && (
                               <AlertCircle className="h-3 w-3" />
                             )}
                           </div>
@@ -628,7 +624,7 @@ export function TasksPage() {
                       <Label className="text-sm text-muted-foreground">Due Date</Label>
                       <p
                         className={`mt-1 font-medium flex items-center gap-2 ${
-                          isOverdue(viewingTask.dueDate) && viewingTask.status !== "done" ? "text-destructive" : ""
+                          isOverdueDate(viewingTask.dueDate) && viewingTask.status !== "done" ? "text-destructive" : ""
                         }`}
                       >
                         <Calendar className="h-4 w-4" />

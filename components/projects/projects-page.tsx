@@ -2,7 +2,7 @@
 
 import { useDragMove } from "@/components/delivery/use-drag-move"
 
-import { formatDate } from "@/lib/dates"
+import { formatDate, isOverdueDate, localDateKey } from "@/lib/dates"
 import { BoardChangeDialog } from "@/components/delivery/board-change-dialog"
 import { relationId } from "@/lib/appwrite/activity-project"
 import { PageHeading } from "@/components/ui/page-heading"
@@ -113,7 +113,6 @@ export function ProjectsPage() {
 
   const getProjectTasks = (projectId: string) => tasks.filter((t) => t.projectId === projectId)
   const getClientName = (clientId: string | null) => clientNameFor(clients, clientId)
-  const isOverdue = (date: string | null) => date ? new Date(date) < new Date() : false
 
   const handleAddProject = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
@@ -185,8 +184,8 @@ export function ProjectsPage() {
       internalNotes: project.internalNotes || "",
       clientId: relationId(project.client) ?? "",
       priority: project.priority || "medium",
-      startDate: project.startDate ? new Date(project.startDate).toISOString().split("T")[0] : "",
-      expectedEndDate: project.expectedEndDate ? new Date(project.expectedEndDate).toISOString().split("T")[0] : "",
+      startDate: localDateKey(project.startDate),
+      expectedEndDate: localDateKey(project.expectedEndDate),
     })
     setEditModalOpen(true)
   }
@@ -387,7 +386,7 @@ export function ProjectsPage() {
                         onDragEnd={clearDragged}
                         className={`cursor-grab active:cursor-grabbing transition-all hover:shadow-md border-border ${
                           draggedProject === project.$id ? "opacity-50 scale-95" : ""
-                        } ${isOverdue(project.expectedEndDate) && project.status !== "completed" && project.status !== "cancelled" ? "border-destructive/50" : ""}`}
+                        } ${isOverdueDate(project.expectedEndDate) && project.status !== "completed" && project.status !== "cancelled" ? "border-destructive/50" : ""}`}
                       >
                         <CardContent className="p-4">
                           <div className="flex items-start justify-between mb-2">
@@ -442,8 +441,8 @@ export function ProjectsPage() {
                           {/* End Date */}
                           {project.expectedEndDate && (
                             <div className="flex items-center gap-2 text-xs text-muted-foreground mb-3">
-                              <Calendar className={`h-3 w-3 ${isOverdue(project.expectedEndDate) && project.status !== "completed" ? "text-destructive" : ""}`} />
-                              <span className={isOverdue(project.expectedEndDate) && project.status !== "completed" ? "text-destructive" : ""}>
+                              <Calendar className={`h-3 w-3 ${isOverdueDate(project.expectedEndDate) && project.status !== "completed" ? "text-destructive" : ""}`} />
+                              <span className={isOverdueDate(project.expectedEndDate) && project.status !== "completed" ? "text-destructive" : ""}>
                                 {formatDate(project.expectedEndDate)}
                               </span>
                             </div>
@@ -598,7 +597,7 @@ export function ProjectsPage() {
                   {viewingProject.expectedEndDate && (
                     <div>
                       <Label className="text-sm text-muted-foreground">Expected End Date</Label>
-                      <p className={`mt-1 font-medium flex items-center gap-1 ${isOverdue(viewingProject.expectedEndDate) && viewingProject.status !== "completed" ? "text-destructive" : ""}`}>
+                      <p className={`mt-1 font-medium flex items-center gap-1 ${isOverdueDate(viewingProject.expectedEndDate) && viewingProject.status !== "completed" ? "text-destructive" : ""}`}>
                         <Calendar className="h-4 w-4" />
                         {formatDate(viewingProject.expectedEndDate, "en-IN", {
                           year: "numeric",

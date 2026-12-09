@@ -23,7 +23,7 @@ import { useTimeLogs, useProjects, useTasks } from "@/hooks/use-data"
 import { logTime, deleteTimeLog } from "@/lib/appwrite/data-actions"
 
 import { useToast } from "@/hooks/use-toast"
-import { localDateKey, localToday } from "@/lib/dates"
+import { localDateKey, localToday, parseDateValue } from "@/lib/dates"
 import { Plus, Clock, Timer, TrendingUp, Calendar } from "lucide-react"
 import { confirmDelete } from "@/lib/ui/confirm"
 
@@ -80,7 +80,7 @@ export function TimeLogsPage() {
           taskId: form.taskId,
           hours: Number(form.hours),
           description: form.description || undefined,
-          logDate: form.logDate ? new Date(`${form.logDate}T12:00:00`).toISOString() : undefined,
+          logDate: parseDateValue(form.logDate)?.toISOString(),
         })
         toast({ title: "Time logged", description: `${form.hours}h recorded` })
         setCreateOpen(false)
