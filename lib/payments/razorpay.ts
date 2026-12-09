@@ -28,20 +28,33 @@ export function buildRazorpayPayload(request: PaymentLinkRequest, callbackUrl: s
   if (request.customerEmail?.trim()) customer.email = request.customerEmail.trim()
   if (request.customerPhone?.trim()) customer.contact = normalizePhone(request.customerPhone)
 
+  const notifyCustomer = Boolean(request.notifyCustomer && (customer.contact || customer.email))
   return {
     amount: toCents(request.amount),
     currency: "INR",
     accept_partial: false,
-    // Links expire in 48h so a stale WhatsApp-forwarded link cannot collect
-    // money long after the invoice was settled another way.
-    expires_by: Math.floor(Date.now() / 1000) + 48 * 60 * 60,
+    // Links expire in 48h so a stale forwarded link cannot collect money
+    // long after the invoice was settled another way. The API field is
+    // `expire_by` (verified live: unknown fields are silently ignored).
+    expire_by: Math.floor(Date.now() / 1000) + 48 * 60 * 60,
     reference_id: razorpayReferenceId(request.invoiceId),
     description: `Payment for invoice ${request.invoiceNumber}`,
     ...(Object.keys(customer).length > 0 ? { customer } : {}),
-    // Razorpay auto-notifies by SMS/email only (no WhatsApp medium in the API);
-    // WhatsApp delivery stays a manual staff share of the returned link.
-    ...(request.notifyCustomer && (customer.contact || customer.email)
-      ? { notify: { sms: Boolean(customer.contact), email: Boolean(customer.email) } }
+    // Razorpay notifies the payer on the channels the account has enabled:
+    // SMS + email always available, WhatsApp only when the merchant has
+    // enabled it (the API silently echoes whatsapp:false otherwise — safe
+    // to always request it when a phone number exists).
+    ...(notifyCustomer
+      ? {
+          notify: {
+            sms: Boolean(customer.contact),
+            email: Boolean(customer.email),
+            whatsapp: Boolean(customer.contact),
+          },
+          // Razorpay nudges unpaid payers on its reminder schedule
+          // (dashboard settings govern cadence; per-link opt-out exists).
+          reminder_enable: true,
+        }
       : {}),
     notes: {
       invoice_number: request.invoiceNumber.slice(0, 256),
@@ -83,6 +96,36 @@ export async function createRazorpayPaymentLink(
     throw new AppError("unavailable", "The payment provider returned an unexpected response.")
   }
   return { provider: "razorpay", url: data.short_url, referenceId: typeof data.id === "string" ? data.id : "" }
+}
+
+export type PaymentLinkNotificationMedium = "sms" | "email"
+
+/**
+ * Ask Razorpay to (re)send the link notification on one medium.
+ * POST /v1/payment_links/:id/notify_by/:medium — sms/email only per docs.
+ */
+export async function notifyRazorpayPaymentLink(
+  referenceId: string,
+  medium: PaymentLinkNotificationMedium,
+  config: PaymentsConfig,
+): Promise<boolean> {
+  const { keyId, keySecret } = config.razorpay
+  if (!config.razorpay.configured || !keyId || !keySecret || !/^plink_[A-Za-z0-9]+$/.test(referenceId)) return false
+  try {
+    const response = await fetch(`https://api.razorpay.com/v1/payment_links/${encodeURIComponent(referenceId)}/notify_by/${medium}`, {
+      method: "POST",
+      headers: { Authorization: `Basic ${Buffer.from(`${keyId}:${keySecret}`).toString("base64")}` },
+      signal: AbortSignal.timeout(10_000),
+    })
+    if (!response.ok) {
+      console.error("[payments] razorpay notify failed", { status: response.status, medium, referenceId })
+      return false
+    }
+    return true
+  } catch (error) {
+    console.error("[payments] razorpay notify errored", { medium, referenceId, error: error instanceof Error ? error.message : "unknown" })
+    return false
+  }
 }
 
 /**

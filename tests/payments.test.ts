@@ -30,7 +30,11 @@ test("razorpay payload uses paise, a bounded reference, and the remaining balanc
     "https://example.com/invoices",
   )
   assert.deepEqual(notified.customer, { name: "Acme", email: "a@example.com", contact: "+919876543210" })
-  assert.deepEqual(notified.notify, { sms: true, email: true })
+  assert.deepEqual(notified.notify, { sms: true, email: true, whatsapp: true })
+  assert.equal(notified.reminder_enable, true)
+  // The API field is expire_by (not expires_by); verified live against Razorpay.
+  assert.equal(typeof notified.expire_by, "number")
+  assert.equal("expires_by" in notified, false)
 })
 
 test("gateway config is off until both credentials exist, and never leaks secrets", () => {

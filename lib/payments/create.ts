@@ -2,7 +2,7 @@ import "server-only"
 
 import { AppError } from "@/lib/errors"
 import { readPaymentsConfig } from "./config"
-import { cancelRazorpayPaymentLink, createRazorpayPaymentLink } from "./razorpay"
+import { cancelRazorpayPaymentLink, createRazorpayPaymentLink, notifyRazorpayPaymentLink, type PaymentLinkNotificationMedium } from "./razorpay"
 import type { CreatedPaymentLink, PaymentLinkRequest } from "./types"
 
 /**
@@ -32,4 +32,11 @@ export async function cancelPaymentLink(referenceId: string): Promise<boolean> {
   const config = readPaymentsConfig()
   if (!config.razorpay.configured) return false
   return cancelRazorpayPaymentLink(referenceId, config)
+}
+
+/** Ask Razorpay to (re)send the link notification via sms/email. */
+export async function notifyPaymentLink(referenceId: string, medium: PaymentLinkNotificationMedium): Promise<boolean> {
+  const config = readPaymentsConfig()
+  if (!config.razorpay.configured) return false
+  return notifyRazorpayPaymentLink(referenceId, medium, config)
 }

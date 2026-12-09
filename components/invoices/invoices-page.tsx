@@ -28,7 +28,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { TableSkeleton } from "@/components/dashboard/loading-skeleton"
 import { useInvoiceItems, useInvoicesInfinite, useInvoiceStats, useClients, useProjects, useWorkspacePayments, usePaymentProviders } from "@/hooks/use-data"
 import { PaymentOptions } from "@/components/payments/payment-options"
-import { createInvoice, createStaffPaymentLink, updateInvoice, deleteInvoice, recordPayment, getInvoice } from "@/lib/appwrite/data-actions"
+import { createInvoice, createStaffPaymentLink, resendStaffPaymentLinkNotification, updateInvoice, deleteInvoice, recordPayment, getInvoice } from "@/lib/appwrite/data-actions"
 import { useToast } from "@/hooks/use-toast"
 import { formatCurrency } from "@/lib/finance/money"
 import { remainingCents } from "@/lib/finance/invoice-state"
@@ -294,6 +294,17 @@ export function InvoicesPage() {
     } catch (error) {
       toast({ title: "Invoice saved — payment link not created", description: actionErrorMessage(error, "Issue it from the invoice view when ready."), variant: "destructive" })
     }
+  }
+
+  function handleResendLinkNotification(invoiceId: string, invoiceNumber: string, medium: "sms" | "email") {
+    startTransition(async () => {
+      try {
+        await resendStaffPaymentLinkNotification(invoiceId, medium)
+        toast({ title: medium === "sms" ? "SMS resent" : "Email resent", description: `Razorpay resent the payment link for ${invoiceNumber}.` })
+      } catch (error) {
+        toastActionError(toast, error, "Could not resend the notification")
+      }
+    })
   }
 
   function handleStatusChange(invoice: Invoice, status: string) {
@@ -732,11 +743,22 @@ export function InvoicesPage() {
                   createdHint={(() => {
                     const client = clients.find(c => c.$id === relationId(viewInvoice.client))
                     return client?.phone || client?.email
-                      ? "Razorpay has been asked to notify the client by SMS/email. You can also share the link on WhatsApp below."
+                      ? "Razorpay has been asked to notify the client by SMS/email (WhatsApp if enabled on the Razorpay account), with payment reminders. You can also share the link manually below."
                       : "The client has no phone or email on record, so Razorpay could not notify them — share this link manually."
                   })()}
                   onCreateLink={provider => createStaffPaymentLink(viewInvoice.$id, provider)}
                 />
+              )}
+              {["sent", "partially_paid", "overdue"].includes(viewInvoice.status) && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs text-muted-foreground">Client has not paid yet?</span>
+                  <Button type="button" size="sm" variant="outline" disabled={isPending} onClick={() => handleResendLinkNotification(viewInvoice.$id, viewInvoice.invoiceNumber, "sms")}>
+                    Resend SMS
+                  </Button>
+                  <Button type="button" size="sm" variant="outline" disabled={isPending} onClick={() => handleResendLinkNotification(viewInvoice.$id, viewInvoice.invoiceNumber, "email")}>
+                    Resend email
+                  </Button>
+                </div>
               )}
 
               <div className="flex gap-2 pt-2">

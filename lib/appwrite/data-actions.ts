@@ -8,7 +8,7 @@ import { withTransaction } from "./transaction"
 import { ID, Query } from "node-appwrite"
 import { createAdminClient, getLoggedInUser, siteOrigin } from "./server"
 import { publicPaymentProviders, readPaymentsConfig } from "@/lib/payments/config"
-import { cancelPaymentLink, createPaymentLink } from "@/lib/payments/create"
+import { cancelPaymentLink, createPaymentLink, notifyPaymentLink } from "@/lib/payments/create"
 import { stageInvoiceForPayment, syncInvoicePaymentStatus } from "@/lib/payments/record"
 import type { GatewayProviderId } from "@/lib/payments/types"
 import { summarizeCollections } from "@/lib/finance/collections"
@@ -2155,6 +2155,34 @@ export async function createStaffPaymentLink(invoiceId: string, provider: Gatewa
     await persistPaymentLink(databases, invoiceId, amount, "staff", link)
     await logActivity("created", invoice.invoiceNumber, "invoice", "Payment link created", invoiceId)
     return link
+  })
+}
+
+const paymentLinkMediumSchema = z.enum(["sms", "email"])
+
+/** Ask Razorpay to resend the live link notification for an invoice. */
+export async function resendStaffPaymentLinkNotification(invoiceId: string, medium: "sms" | "email") {
+  return mutate("resend payment link notification", async () => {
+    await requireFinanceWrite()
+    assertInput(idSchema, invoiceId)
+    assertInput(paymentLinkMediumSchema, medium)
+    const { databases } = await createStaffClient()
+    const links = await batchActivePaymentLinks(databases, [invoiceId])
+    if (!links.has(invoiceId)) {
+      throw new AppError("invalid", "No active payment link for this invoice. Issue one first.")
+    }
+    const rows = await listAllDocuments<PaymentLink>(databases, C.paymentLinks, [
+      Query.equal("invoiceId", invoiceId), Query.equal("status", "active"),
+      Query.orderDesc("$createdAt"), Query.orderDesc("$id"),
+    ])
+    const active = rows.find(row => row.url && (!row.expiresAt || new Date(row.expiresAt).getTime() > Date.now()))
+    if (!active) throw new AppError("invalid", "No active payment link for this invoice. Issue one first.")
+    const sent = await notifyPaymentLink(active.referenceId, medium)
+    if (!sent) {
+      throw new AppError("unavailable", `Razorpay could not send the ${medium === "sms" ? "SMS" : "email"} right now. Try again in a moment.`)
+    }
+    await logActivity("updated", active.referenceId, "invoice", `Payment link ${medium} resent`, invoiceId)
+    return { sent: true, medium }
   })
 }
 

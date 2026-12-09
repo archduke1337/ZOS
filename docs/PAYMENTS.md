@@ -11,9 +11,20 @@ staff can always record payments received by any means manually.
 - `lib/payments/razorpay.ts` — payment-link payload + creation call
   (`POST https://api.razorpay.com/v1/payment_links/`, amount in paise,
   reference derived from the invoice id). Staff-created links pass the
-  client's contact with `notify` set, so Razorpay SMS/emails the link
-  automatically (its API has no WhatsApp medium — the staff UI offers a
-  copy + WhatsApp-share button for the same link instead).
+  client's contact with `notify` set (`sms`/`email`/`whatsapp` — WhatsApp is
+  silently no-op until enabled on the merchant account; verified live the API
+  echoes `whatsapp:false` when it is not) and `reminder_enable: true`, so
+  Razorpay messages the link and nudges the payer on its reminder schedule.
+  The staff UI also offers copy + manual WhatsApp share, and resend buttons
+  (`notify_by/sms|email`). Expiry field is `expire_by` (48h; without it
+  Razorpay defaults to 6 months — caught by a live probe).
+  Payment initiation needs only amount + optional customer contact: Razorpay
+  cannot debit the payer — the client always authenticates themselves on the
+  hosted payment page (UPI intent into GPay/PhonePe/etc., card, netbanking —
+  whatever methods are enabled in Dashboard → Settings → Payment Methods).
+  There is no push/collect API that charges a phone number directly.
+  A UPI-only variant (`upi_link: true`, live mode only) exists but is not
+  used: standard links let the payer choose UPI or card.
 - `lib/payments/config.ts` — server-only env reading; the browser only ever
   receives provider names and configured/not-configured flags
 - Server actions in `lib/appwrite/data-actions.ts`:
