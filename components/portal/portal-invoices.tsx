@@ -18,6 +18,7 @@ import { Button } from "@/components/ui/button"
 import { humanizeStatus, invoiceStatusConfig } from "@/lib/ui/status"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
 import { Printer } from "lucide-react"
+import QRCode from "react-qr-code"
 
 /** Client-facing payment state: an unpaid issued invoice reads as pending, not internal "sent". */
 export function portalPaymentLabel(status: string, dueDate?: string): string {
@@ -216,6 +217,12 @@ export function PortalInvoices() {
                         Pay invoice · {formatCurrency(detail.balance, detailCurrency)}
                       </a>
                     </Button>
+                    <div className="flex flex-col items-center gap-2 rounded-lg border p-3">
+                      <QRCode value={detail.paymentLink.url} size={152} aria-label={`QR code to pay invoice ${detail.invoice.invoiceNumber}`} />
+                      <p className="text-center text-xs text-muted-foreground">
+                        Scan with your phone camera or any UPI app to open the secure payment page for {formatCurrency(detail.balance, detailCurrency)}.
+                      </p>
+                    </div>
                     <p className="text-xs text-muted-foreground">
                       Secure payment via Razorpay. This link was issued by your agency
                       {detail.paymentLink.expiresAt ? ` and expires ${formatDate(detail.paymentLink.expiresAt)}` : ""}.
