@@ -15,8 +15,10 @@ import { Label } from "@/components/ui/label"
 import { Badge } from "@/components/ui/badge"
 import { Textarea } from "@/components/ui/textarea"
 import {
-  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger,
+  Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger,
 } from "@/components/ui/dialog"
+import { FormDialog } from "@/components/ui/form-dialog"
+import { CaseStudyFormFields, emptyCaseStudyForm, type CaseStudyFormData } from "./case-study-form-fields"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { RowActionsMenu } from "@/components/ui/row-actions-menu"
 import { TableSkeleton } from "@/components/dashboard/loading-skeleton"
@@ -31,17 +33,6 @@ import { caseStudyStatusConfig, getStatusMeta } from "@/lib/ui/status"
 
 const statusConfig = caseStudyStatusConfig
 
-interface CaseStudyForm {
-  title: string
-  description: string
-  projectId: string
-  industry: string
-  liveUrl: string
-  status: string
-}
-
-const emptyForm: CaseStudyForm = { title: "", description: "", projectId: "", industry: "", liveUrl: "", status: "draft" }
-
 export function CaseStudiesPage() {
   const { caseStudies, isLoading, mutate } = useCaseStudies()
   const { projects } = useProjects()
@@ -50,7 +41,7 @@ export function CaseStudiesPage() {
   const [createOpen, setCreateOpen] = useState(false)
   const [editingStudy, setEditingStudy] = useState<CaseStudy | null>(null)
   const [viewingStudy, setViewingStudy] = useState<CaseStudy | null>(null)
-  const [form, setForm] = useState<CaseStudyForm>({ ...emptyForm })
+  const [form, setForm] = useState<CaseStudyFormData>({ ...emptyCaseStudyForm })
   const [isPending, startTransition] = useTransition()
   const [filterStatus, setFilterStatus] = useState<string>("all")
 
@@ -99,7 +90,7 @@ export function CaseStudiesPage() {
         })
         toast({ title: "Case study created", description: form.title })
         setCreateOpen(false)
-        setForm({ ...emptyForm })
+        setForm({ ...emptyCaseStudyForm })
         mutate()
       } catch (error) {
         toast({ title: "Error", description: actionErrorMessage(error, "Failed to create case study"), variant: "destructive" })
@@ -121,7 +112,7 @@ export function CaseStudiesPage() {
         })
         toast({ title: "Case study updated" })
         setEditingStudy(null)
-        setForm({ ...emptyForm })
+        setForm({ ...emptyCaseStudyForm })
         mutate()
       } catch (error) {
         toast({ title: "Error", description: actionErrorMessage(error, "Failed to update case study"), variant: "destructive" })
@@ -148,38 +139,22 @@ export function CaseStudiesPage() {
         <div>
           <PageHeading title="Case studies" description="Project outcomes and portfolio records." />
         </div>
-        <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-          <DialogTrigger asChild>
-            <Button><Plus className="h-4 w-4 mr-2" />New Case Study</Button>
-          </DialogTrigger>
-          <DialogContent className="max-w-lg">
-            <DialogHeader>
-              <DialogTitle>New Case Study</DialogTitle>
-              <DialogDescription>Create a new portfolio case study.</DialogDescription>
-            </DialogHeader>
-            <div className="space-y-4">
-              <div><Label>Title *</Label><Input value={form.title} onChange={e => setForm(f => ({ ...f, title: e.target.value }))} /></div>
-              <div><Label>Description</Label><Textarea rows={4} value={form.description} onChange={e => setForm(f => ({ ...f, description: e.target.value }))} /></div>
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <Label>Project</Label>
-                  <Select value={form.projectId} onValueChange={v => setForm(f => ({ ...f, projectId: v }))}>
-                    <SelectTrigger><SelectValue placeholder="Link to project" /></SelectTrigger>
-                    <SelectContent>
-                      {projects.map(p => <SelectItem key={p.$id} value={p.$id}>{p.name}</SelectItem>)}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div><Label>Industry</Label><Input value={form.industry} onChange={e => setForm(f => ({ ...f, industry: e.target.value }))} placeholder="e.g. SaaS, Healthcare" /></div>
-              </div>
-              <div><Label>Live URL</Label><Input type="url" value={form.liveUrl} onChange={e => setForm(f => ({ ...f, liveUrl: e.target.value }))} placeholder="https://..." /></div>
-            </div>
-            <DialogFooter>
-              <Button variant="outline" onClick={() => setCreateOpen(false)}>Cancel</Button>
-              <Button onClick={handleCreate} disabled={isPending}>{isPending ? "Creating..." : "Create"}</Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
+        <FormDialog
+          open={createOpen}
+          onOpenChange={setCreateOpen}
+          title="New Case Study"
+          description="Create a new portfolio case study."
+          pending={isPending}
+          submitLabel="Create"
+          pendingLabel="Creating..."
+          onSubmitClick={handleCreate}
+          contentClassName="max-w-lg"
+          trigger={<DialogTrigger asChild><Button><Plus className="h-4 w-4 mr-2" />New Case Study</Button></DialogTrigger>}
+        >
+          <div className="space-y-4">
+            <CaseStudyFormFields idPrefix="create" values={form} onChange={patch => setForm(f => ({ ...f, ...patch }))} projects={projects} />
+          </div>
+        </FormDialog>
       </div>
 
       {/* Stats */}
@@ -263,47 +238,21 @@ export function CaseStudiesPage() {
       </Dialog>
 
       {/* Edit Dialog */}
-      <Dialog open={!!editingStudy} onOpenChange={open => { if (!open) { setEditingStudy(null); setForm({ ...emptyForm }) } }}>
-        <DialogContent className="max-w-lg">
-          <DialogHeader>
-            <DialogTitle>Edit Case Study</DialogTitle>
-            <DialogDescription>Update case study details.</DialogDescription>
-          </DialogHeader>
-          <div className="space-y-4">
-            <div><Label>Title *</Label><Input value={form.title} onChange={e => setForm(f => ({ ...f, title: e.target.value }))} /></div>
-            <div><Label>Description</Label><Textarea rows={4} value={form.description} onChange={e => setForm(f => ({ ...f, description: e.target.value }))} /></div>
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <Label>Project</Label>
-                <Select value={form.projectId} onValueChange={v => setForm(f => ({ ...f, projectId: v }))}>
-                  <SelectTrigger><SelectValue placeholder="Link to project" /></SelectTrigger>
-                  <SelectContent>
-                    {projects.map(p => <SelectItem key={p.$id} value={p.$id}>{p.name}</SelectItem>)}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div><Label>Industry</Label><Input value={form.industry} onChange={e => setForm(f => ({ ...f, industry: e.target.value }))} /></div>
-            </div>
-            <div className="grid grid-cols-2 gap-4">
-              <div><Label>Live URL</Label><Input type="url" value={form.liveUrl} onChange={e => setForm(f => ({ ...f, liveUrl: e.target.value }))} /></div>
-              <div>
-                <Label>Status</Label>
-                <Select value={form.status} onValueChange={v => setForm(f => ({ ...f, status: v }))}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="draft">Draft</SelectItem>
-                    <SelectItem value="published">Published</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => { setEditingStudy(null); setForm({ ...emptyForm }) }}>Cancel</Button>
-            <Button onClick={handleUpdate} disabled={isPending}>{isPending ? "Saving..." : "Save"}</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <FormDialog
+        open={!!editingStudy}
+        onOpenChange={open => { if (!open) { setEditingStudy(null); setForm({ ...emptyCaseStudyForm }) } }}
+        title="Edit Case Study"
+        description="Update case study details."
+        pending={isPending}
+        submitLabel="Save"
+        pendingLabel="Saving..."
+        onSubmitClick={handleUpdate}
+        contentClassName="max-w-lg"
+      >
+        <div className="space-y-4">
+          <CaseStudyFormFields idPrefix="edit" values={form} onChange={patch => setForm(f => ({ ...f, ...patch }))} projects={projects} showStatus />
+        </div>
+      </FormDialog>
     </div>
   )
 }
