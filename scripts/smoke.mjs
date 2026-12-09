@@ -3,7 +3,7 @@
  * or any deployed URL:
  *
  *   npm run smoke                # http://localhost:3000
- *   BASE_URL=https://zos.example.com npm run smoke
+ *   BASE_URL=https://zos.zocav.tech npm run smoke
  *
  * Verifies the public routes render and the security headers (notably the
  * CSP connect-src pin) are actually being served. Authenticated flows need a

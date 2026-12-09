@@ -41,7 +41,7 @@ are ignored.
 1. Add `RAZORPAY_KEY_ID` / `RAZORPAY_KEY_SECRET` (test keys first) to the
    deployment environment.
 2. In the Razorpay dashboard, create a webhook pointing at
-   `https://<your-domain>/api/webhooks/razorpay` with event `payment_link.paid`
+   `https://zos.zocav.tech/api/webhooks/razorpay` with event `payment_link.paid`
    and set its secret as `RAZORPAY_WEBHOOK_SECRET`. For workspace-subdomain
    deployments the invoice's database is resolved from the request host, so
    use the workspace host as the webhook URL.
