@@ -389,7 +389,7 @@ export async function getActivities(params?: ListParams): Promise<Activity[]> {
 export async function getRoles(): Promise<Role[]> {
   try {
     const { databases } = await createStaffClient()
-    const res = await databases.listRows({ databaseId: await workspaceDatabaseId(), tableId: C.roles, queries: [Query.orderAsc("name")] })
+    const res = await databases.listRows({ databaseId: await workspaceDatabaseId(), tableId: C.roles, queries: [Query.orderAsc("name"), Query.limit(100)] })
     return plainAppwriteData(res.rows as unknown as Role[])
   } catch (error) {
     throw toActionError(error)
@@ -711,6 +711,19 @@ export async function deleteClient(id: string) {
     await requireAdmin()
     assertInput(idSchema, id)
     const { databases } = await createStaffClient()
+    const databaseId = await workspaceDatabaseId()
+    // Financial documents keep their client relation (setNull on delete), so
+    // deleting a billed client would orphan invoices/quotes from the portal
+    // and from client revenue. Refuse while any exist.
+    for (const tableId of [C.invoices, C.quotations]) {
+      const financials = await databases.listRows({
+        databaseId, tableId,
+        queries: [Query.equal("client", id), Query.limit(1)],
+      })
+      if (financials.rows.length > 0) {
+        throw new AppError("invalid", "This client has invoices or quotations. Remove or reassign them before deleting the client.")
+      }
+    }
     await deleteWithLog(databases, C.clients, id, row => String(row.name), "client", "Client removed", ["/clients", "/dashboard"])
   })
 }
@@ -837,6 +850,19 @@ export async function deleteProject(id: string) {
     await requireAdmin()
     assertInput(idSchema, id)
     const { databases } = await createStaffClient()
+    const databaseId = await workspaceDatabaseId()
+    // Project deletion cascades budgets/installments/milestones but leaves
+    // invoices/quotations pointing at a dead projectId. Refuse while any
+    // billing documents reference it.
+    for (const tableId of [C.invoices, C.quotations]) {
+      const financials = await databases.listRows({
+        databaseId, tableId,
+        queries: [Query.equal("projectId", id), Query.limit(1)],
+      })
+      if (financials.rows.length > 0) {
+        throw new AppError("invalid", "This project has invoices or quotations. Remove or reassign them before deleting the project.")
+      }
+    }
     await deleteWithLog(databases, C.projects, id, row => String(row.name), "project", "Project removed", ["/projects", "/dashboard"], () => id)
   })
 }
@@ -1167,6 +1193,9 @@ export async function getTimeLogsForRange(startDate: string, endDate: string): P
     assertInput(dateTimeSchema, startDate)
     assertInput(dateTimeSchema, endDate)
     if (new Date(startDate).getTime() > new Date(endDate).getTime()) throw new AppError("invalid", "Start date must be on or before end date.")
+    if (new Date(endDate).getTime() - new Date(startDate).getTime() > 366 * 24 * 60 * 60 * 1000) {
+      throw new AppError("invalid", "Time log ranges are limited to one year. Narrow the range and try again.")
+    }
     const { databases } = await createStaffClient()
     return await listAllDocuments<TimeLog>(databases, C.timeLogs, [
       Query.between("logDate", startDate, endDate),
@@ -2287,18 +2316,24 @@ export async function deleteDocument(id: string) {
     const shared = await databases.listRows({ databaseId, tableId, queries: [
       Query.equal("fileId", fileId), Query.equal("bucketId", logicalBucket), Query.limit(2),
     ] })
-    if (!shared.rows.some(row => row.$id !== id)) {
-      try {
-        await storage.deleteFile({ bucketId: await workspaceBucket(logicalBucket), fileId })
-      } catch (error) {
-        if (!isNotFoundError(error)) throw error
-      }
-    }
+    const isShared = shared.rows.some(row => row.$id !== id)
+    // Row first, file second: a crash after the row delete leaves an orphan
+    // blob (cheap, retry-safe), whereas file-first leaves a dangling row
+    // pointing at a missing file.
     try {
       await databases.deleteRow({ databaseId, tableId, rowId: id })
     } catch (error) {
       if (isNotFoundError(error)) return
       throw error
+    }
+    if (!isShared) {
+      try {
+        await storage.deleteFile({ bucketId: await workspaceBucket(logicalBucket), fileId })
+      } catch (error) {
+        if (!isNotFoundError(error)) {
+          console.error("[documents] orphaned file after row delete", { id, fileId, error: error instanceof Error ? error.message : "unknown" })
+        }
+      }
     }
     await logActivity("deleted", document.name, "document", "Document removed", id)
     revalidatePath("/documents")
