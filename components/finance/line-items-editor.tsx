@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { formatCurrency } from "@/lib/finance/money"
 import { actionErrorMessage, reloadOnceForStaleDeployment } from "@/lib/ui/action-error"
+import { confirmAction } from "@/lib/ui/confirm"
 import { Plus, Trash2 } from "lucide-react"
 
 export type LineItem = { $id: string; description: string; quantity: number; unitPrice: number; amount?: number }
@@ -143,6 +144,8 @@ export function LineItemsEditor({ kind, documentId, items, loading = false, onCh
   }
 
   function remove(id: string) {
+    const item = items.find(row => row.$id === id)
+    if (!confirmAction(`Remove "${item?.description ?? "this line"}" from this ${noun}? Totals recalculate immediately.`)) return
     startTransition(async () => {
       try {
         if (kind === "invoice") {

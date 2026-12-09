@@ -10,12 +10,14 @@ const TableSectionContext = React.createContext<"header" | "body" | null>(null)
 function Table({
   className,
   children,
+  "aria-label": ariaLabel,
   ...props
 }: React.ComponentProps<typeof HeroTable.Content>) {
   return (
     <HeroTable data-slot="table" className={cn("w-full", className)}>
       <HeroTable.ScrollContainer>
-        <HeroTable.Content {...props}>{children}</HeroTable.Content>
+        {/* RAC grids require an accessible name; callers may pass their own. */}
+        <HeroTable.Content aria-label={ariaLabel ?? "Data table"} {...props}>{children}</HeroTable.Content>
       </HeroTable.ScrollContainer>
     </HeroTable>
   )

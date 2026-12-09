@@ -10,8 +10,9 @@ type TemplateKindValue = typeof TEMPLATE_KINDS[number]
 
 /**
  * Template picker for the invoice/quote builders: choosing a template
- * renders it with the current form values (falling back to sample values)
- * and hands the text to the form's notes field.
+ * renders it with the current form values and hands the text to the
+ * form's notes field. Loading, empty and error states render explicitly
+ * so a failed fetch never looks like "no templates exist".
  */
 export function TemplatePicker({ kind, values, onInsert, label = "Use a template" }: {
   kind: TemplateKindValue
@@ -19,9 +20,33 @@ export function TemplatePicker({ kind, values, onInsert, label = "Use a template
   onInsert: (text: string) => void
   label?: string
 }) {
-  const { data: templates } = useSWR<TemplateRow[]>(["templates", kind], () => getTemplates(kind), { revalidateOnFocus: false })
+  const { data: templates, error, isLoading } = useSWR<TemplateRow[]>(["templates", kind], () => getTemplates(kind), { revalidateOnFocus: false })
   const [pickedId, setPickedId] = useState("")
-  if (!templates || templates.length === 0) return null
+  const isError = Boolean(error)
+  if (isError) {
+    return (
+      <div className="space-y-2">
+        <span className="text-sm font-medium">{label}</span>
+        <p role="alert" className="text-xs text-destructive">Templates could not be loaded. You can still type the text manually.</p>
+      </div>
+    )
+  }
+  if (isLoading || !templates) {
+    return (
+      <div className="space-y-2">
+        <span className="text-sm font-medium">{label}</span>
+        <p className="text-xs text-muted-foreground">Loading templates…</p>
+      </div>
+    )
+  }
+  if (templates.length === 0) {
+    return (
+      <div className="space-y-2">
+        <span className="text-sm font-medium">{label}</span>
+        <p className="text-xs text-muted-foreground">No {kind} templates yet — create one under Templates.</p>
+      </div>
+    )
+  }
 
   return (
     <div className="space-y-2">
