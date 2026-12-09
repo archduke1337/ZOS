@@ -6,7 +6,7 @@ import { DocumentTotalsSummary } from "@/components/finance/document-totals-summ
 import { formatDate } from "@/lib/dates"
 import { PageHeading } from "@/components/ui/page-heading"
 
-import { usePortalInvoices, usePaymentProviders, usePortalClient } from "@/hooks/use-data"
+import { usePortalInvoices, usePaymentProviders, usePortalClient, usePortalInvoiceDetail } from "@/hooks/use-data"
 import { PaymentOptions } from "@/components/payments/payment-options"
 import { PortalLayout } from "./portal-layout"
 import { Card } from "@/components/ui/card"
@@ -15,7 +15,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Input } from "@/components/ui/input"
 import { useState, useTransition } from "react"
-import { createPortalPaymentLink, getPortalInvoiceDetail } from "@/lib/appwrite/data-actions"
+import { createPortalPaymentLink } from "@/lib/appwrite/data-actions"
 import { formatCurrency } from "@/lib/finance/money"
 import { Button } from "@/components/ui/button"
 import { invoiceStatusConfig, type StatusVariant } from "@/lib/ui/status"
@@ -32,18 +32,11 @@ export function PortalInvoices() {
   const viewOnly = portalClient?.role === "viewer"
   const [search, setSearch] = useState("")
   const [isPending, startTransition] = useTransition()
-  const [detail, setDetail] = useState<Awaited<ReturnType<typeof getPortalInvoiceDetail>> | null>(null)
-  const [detailError, setDetailError] = useState("")
+  const [selectedInvoiceId, setSelectedInvoiceId] = useState<string | null>(null)
+  const { detail, isLoading: detailLoading, isError: detailIsError, mutate: mutateDetail } = usePortalInvoiceDetail(selectedInvoiceId)
 
   function openInvoice(invoiceId: string) {
-    setDetailError("")
-    startTransition(async () => {
-      try {
-        setDetail(await getPortalInvoiceDetail(invoiceId))
-      } catch {
-        setDetailError("That invoice could not be loaded. Try again.")
-      }
-    })
+    setSelectedInvoiceId(invoiceId)
   }
 
   const filtered = invoices.filter((inv) =>
@@ -107,7 +100,7 @@ export function PortalInvoices() {
         )}
       </div>
 
-      <Dialog open={!!detail} onOpenChange={open => { if (!open) setDetail(null) }}>
+      <Dialog open={!!selectedInvoiceId} onOpenChange={open => { if (!open) setSelectedInvoiceId(null) }}>
         <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>{detail?.invoice.invoiceNumber ?? "Invoice"}</DialogTitle>
@@ -143,7 +136,13 @@ export function PortalInvoices() {
               )}
             </div>
           )}
-          {detailError && <p role="alert" className="text-sm text-destructive">{detailError}</p>}
+          {detailLoading && <p className="text-sm text-muted-foreground">Loading…</p>}
+          {detailIsError && (
+            <div className="space-y-2">
+              <p role="alert" className="text-sm text-destructive">That invoice could not be loaded.</p>
+              <Button size="sm" variant="outline" onClick={() => { void mutateDetail() }}>Try again</Button>
+            </div>
+          )}
         </DialogContent>
       </Dialog>
     </PortalLayout>

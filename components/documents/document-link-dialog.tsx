@@ -5,8 +5,9 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { useProjects, useClients } from "@/hooks/use-data"
-import { linkDocument, unlinkDocument, getDocumentLinks } from "@/lib/appwrite/data-actions"
+import { useProjects, useClients, useDocumentLinks } from "@/hooks/use-data"
+import { linkDocument, unlinkDocument } from "@/lib/appwrite/data-actions"
+import { relationId } from "@/lib/appwrite/activity-project"
 
 type Doc = { $id: string; name: string }
 
@@ -23,37 +24,20 @@ export function DocumentLinkDialog({ doc, onClose }: { doc: Doc | null; onClose:
   const [targetId, setTargetId] = useState("")
   const [error, setError] = useState<string | null>(null)
   const [linkedTo, setLinkedTo] = useState<string | null>(null)
-  const [attached, setAttached] = useState<{ id: string; documentId: string }[]>([])
-  const [attachedLoading, setAttachedLoading] = useState(false)
   const [isPending, startTransition] = useTransition()
 
   const options = kind === "project"
     ? projects.map(project => ({ id: project.$id, name: project.name }))
     : clients.map(client => ({ id: client.$id, name: client.name }))
 
-  function loadAttached(nextKind: "project" | "client", nextTargetId: string) {
-    if (!nextTargetId) {
-      setAttached([])
-      return
-    }
-    setAttachedLoading(true)
-    startTransition(async () => {
-      try {
-        const links = await getDocumentLinks(nextKind, nextTargetId)
-        setAttached(links.map(link => ({ id: link.$id, documentId: String(link.document ?? "") })))
-      } catch {
-        setAttached([])
-      } finally {
-        setAttachedLoading(false)
-      }
-    })
-  }
+  const { links, isLoading: attachedLoading, mutate: mutateLinks } = useDocumentLinks(doc ? kind : undefined, doc ? (targetId || undefined) : undefined)
+  const attached = links.map(link => ({ id: link.$id, documentId: relationId(link.document) ?? "" }))
 
   function detach(linkId: string) {
     startTransition(async () => {
       try {
         await unlinkDocument(linkId)
-        loadAttached(kind, targetId)
+        void mutateLinks()
       } catch (cause) {
         setError(cause instanceof Error ? cause.message : "Could not detach the document.")
       }
@@ -67,7 +51,7 @@ export function DocumentLinkDialog({ doc, onClose }: { doc: Doc | null; onClose:
       try {
         await linkDocument(doc.$id, kind, targetId)
         setLinkedTo(options.find(option => option.id === targetId)?.name ?? "the record")
-        loadAttached(kind, targetId)
+        void mutateLinks()
       } catch (cause) {
         setError(cause instanceof Error ? cause.message : "Could not attach the document.")
       }
@@ -86,7 +70,7 @@ export function DocumentLinkDialog({ doc, onClose }: { doc: Doc | null; onClose:
           {linkedTo && <p role="status" className="text-sm">Attached to {linkedTo}.</p>}
           <div className="space-y-1">
             <Label htmlFor="document-link-kind">Attach to</Label>
-            <Select value={kind} onValueChange={value => { const next = value as "project" | "client"; setKind(next); setTargetId(""); setAttached([]) }}>
+            <Select value={kind} onValueChange={value => { const next = value as "project" | "client"; setKind(next); setTargetId("") }}>
               <SelectTrigger id="document-link-kind"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="project">Project</SelectItem>
@@ -96,7 +80,7 @@ export function DocumentLinkDialog({ doc, onClose }: { doc: Doc | null; onClose:
           </div>
           <div className="space-y-1">
             <Label htmlFor="document-link-target">{kind === "project" ? "Project" : "Client"}</Label>
-            <Select value={targetId} onValueChange={value => { setTargetId(value); loadAttached(kind, value) }}>
+            <Select value={targetId} onValueChange={setTargetId}>
               <SelectTrigger id="document-link-target"><SelectValue placeholder="Choose one" /></SelectTrigger>
               <SelectContent>
                 {options.length === 0 ? (

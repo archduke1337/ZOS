@@ -34,9 +34,8 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog"
 import { KanbanSkeleton } from "@/components/dashboard/loading-skeleton"
-import { useTasks, useWorkspaceStaff, useProjects } from "@/hooks/use-data"
-import { createTask, updateTask, deleteTask, getTaskComments, addTaskComment, deleteTaskComment, getTaskDependencies, addTaskDependency, removeTaskDependency } from "@/lib/appwrite/data-actions"
-import type { TaskComment, TaskDependency } from "@/lib/appwrite/types"
+import { useTasks, useWorkspaceStaff, useProjects, useTaskComments, useTaskDependencies } from "@/hooks/use-data"
+import { createTask, updateTask, deleteTask, addTaskComment, deleteTaskComment, addTaskDependency, removeTaskDependency } from "@/lib/appwrite/data-actions"
 import type { Task } from "@/lib/appwrite/types"
 import { useToast } from "@/hooks/use-toast"
 import { taskSchema } from "@/lib/validations/task"
@@ -107,10 +106,9 @@ export function TasksPage() {
 
   // View & Edit Task States
   const [viewingTask, setViewingTask] = useState<Task | null>(null)
-  const [comments, setComments] = useState<TaskComment[]>([])
+  const { comments, isLoading: commentsLoading, mutate: mutateComments } = useTaskComments(viewingTask?.$id)
+  const { dependencies, mutate: mutateDependencies } = useTaskDependencies(viewingTask?.$id)
   const [commentText, setCommentText] = useState("")
-  const [commentsLoading, setCommentsLoading] = useState(false)
-  const [dependencies, setDependencies] = useState<TaskDependency[]>([])
   const [dependsOnId, setDependsOnId] = useState("")
   const [viewModalOpen, setViewModalOpen] = useState(false)
   const [editingTask, setEditingTask] = useState<Task | null>(null)
@@ -226,24 +224,13 @@ export function TasksPage() {
     return new Date(dueDate) < new Date()
   }
 
-  const loadDependencies = (taskId: string) => {
-    startTransition(async () => {
-      try {
-        setDependencies(await getTaskDependencies(taskId))
-      } catch (error) {
-        setDependencies([])
-        toastActionError(toast, error, "Could not load dependencies", "Dependencies")
-      }
-    })
-  }
-
   const addDependency = () => {
     if (!viewingTask || !dependsOnId) return
     startTransition(async () => {
       try {
         await addTaskDependency({ taskId: viewingTask.$id, dependsOnTaskId: dependsOnId })
         setDependsOnId("")
-        loadDependencies(viewingTask.$id)
+        void mutateDependencies()
       } catch (cause) {
         toast({
           title: "Could not add the dependency",
@@ -259,23 +246,9 @@ export function TasksPage() {
     startTransition(async () => {
       try {
         await removeTaskDependency(id)
-        loadDependencies(viewingTask.$id)
+        void mutateDependencies()
       } catch (error) {
         toast({ title: "Could not remove the dependency", description: actionErrorMessage(error, "Could not remove the dependency"), variant: "destructive" })
-      }
-    })
-  }
-
-  const openComments = (taskId: string) => {
-    setCommentsLoading(true)
-    startTransition(async () => {
-      try {
-        setComments(await getTaskComments(taskId))
-      } catch (error) {
-        setComments([])
-        toastActionError(toast, error, "Could not load comments", "Comments")
-      } finally {
-        setCommentsLoading(false)
       }
     })
   }
@@ -284,11 +257,7 @@ export function TasksPage() {
     setViewingTask(task)
     setViewModalOpen(true)
     setCommentText("")
-    setComments([])
-    setDependencies([])
     setDependsOnId("")
-    openComments(task.$id)
-    loadDependencies(task.$id)
   }
 
   const submitComment = () => {
@@ -298,7 +267,7 @@ export function TasksPage() {
       try {
         await addTaskComment(viewingTask.$id, content)
         setCommentText("")
-        openComments(viewingTask.$id)
+        void mutateComments()
       } catch (error) {
         toast({ title: "Could not add the comment", description: actionErrorMessage(error, "Could not add the comment"), variant: "destructive" })
       }
@@ -310,7 +279,7 @@ export function TasksPage() {
     startTransition(async () => {
       try {
         await deleteTaskComment(commentId)
-        openComments(viewingTask.$id)
+        void mutateComments()
       } catch (error) {
         toast({ title: "Could not delete the comment", description: actionErrorMessage(error, "Could not delete the comment"), variant: "destructive" })
       }
