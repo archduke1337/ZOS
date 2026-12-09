@@ -19,6 +19,8 @@ import {
 } from "@/components/ui/select"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { createWorkspaceInvite } from "@/lib/workspaces/invite-actions"
+import { useAuth } from "@/components/auth/auth-provider"
+import { isAdminRole } from "@/lib/auth/capabilities"
 import {
   Dialog,
   DialogContent,
@@ -65,6 +67,8 @@ export function ClientsPage() {
   const { stats: clientStats, refresh: refreshStats } = useClientStats()
   const { projects } = useProjects()
   const { toast } = useToast()
+  const { user } = useAuth()
+  const canInvite = isAdminRole(user?.role)
 
   const [selectedClient, setSelectedClient] = useState<Client | null>(null)
   const [clientModalOpen, setClientModalOpen] = useState(false)
@@ -474,9 +478,11 @@ export function ClientsPage() {
                             <DropdownMenuItem onClick={() => { setEditingClient(client); setEditDialogOpen(true) }}>
                               Edit Client
                             </DropdownMenuItem>
-                            <DropdownMenuItem onClick={() => openInvite(client)}>
-                              Invite to portal
-                            </DropdownMenuItem>
+                            {canInvite && (
+                              <DropdownMenuItem onClick={() => openInvite(client)}>
+                                Invite to portal
+                              </DropdownMenuItem>
+                            )}
                             <DropdownMenuItem className="text-destructive" onClick={() => handleDeleteClient(client.$id)}>
                               Delete
                             </DropdownMenuItem>

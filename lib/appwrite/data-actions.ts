@@ -342,6 +342,17 @@ export async function getRoles(): Promise<Role[]> {
 }
 
 const accessIdSchema = idSchema
+const accountIdentifierSchema = z.string().trim().min(1).max(254)
+
+/** Accept an account ID or an email address wherever access is granted by hand. */
+async function resolveAccountUserId(users: Awaited<ReturnType<typeof createStaffClient>>["users"], identifier: string): Promise<string> {
+  const value = identifier.trim()
+  if (!value.includes("@")) return value
+  const result = await users.list({ queries: [Query.equal("email", value.toLowerCase()), Query.limit(1)] })
+  const found = result.users[0]
+  if (!found) throw new AppError("not_found", "No account with that email exists yet. Ask them to create an account first, then grant access.")
+  return found.$id
+}
 
 async function accessRoleName(databases: StaffDatabases, databaseId: string, relation: unknown, transactionId?: string) {
   if (typeof relation === "object" && relation !== null && "name" in relation && typeof relation.name === "string") {
@@ -381,32 +392,33 @@ export async function workspaceHasAdministrator(): Promise<boolean> {
 
 export async function assignUserRole(userId: string, roleId: string) {
   const { user, roleName } = await requireAdmin()
-  assertInput(accessIdSchema, userId)
+  assertInput(accountIdentifierSchema, userId)
   assertInput(accessIdSchema, roleId)
   return mutate("assign user role", async () => {
   const { databases, users } = await createStaffClient()
+  const targetUserId = await resolveAccountUserId(users, userId)
   const databaseId = await workspaceDatabaseId()
-  await users.get({ userId })
+  await users.get({ userId: targetUserId })
   const nextRole = await accessRoleName(databases, databaseId, roleId)
   if (!nextRole) throw new AppError("invalid", "Choose a valid staff role.")
 
   await withTransaction(databases, async transactionId => {
     const existing = await databases.listRows({ databaseId, tableId: C.userRoles, transactionId, queries: [
-      Query.equal("userId", userId), Query.limit(1),
+      Query.equal("userId", targetUserId), Query.limit(1),
     ] })
     const link = existing.rows[0]
     const currentRole = link ? await accessRoleName(databases, databaseId, link.role, transactionId) : undefined
-    if ((link && !currentRole) || !canChangeStaffAccess({ actorId: user.$id, actorRole: roleName, targetId: userId, currentRole, nextRole })) {
+    if ((link && !currentRole) || !canChangeStaffAccess({ actorId: user.$id, actorRole: roleName, targetId: targetUserId, currentRole, nextRole })) {
       throw new AppError("forbidden")
     }
     if (link) {
       await databases.updateRow({ databaseId, tableId: C.userRoles, rowId: link.$id, data: { role: roleId }, transactionId })
     } else {
-      await databases.createRow({ databaseId, tableId: C.userRoles, rowId: userId, data: { userId, role: roleId }, transactionId })
+      await databases.createRow({ databaseId, tableId: C.userRoles, rowId: targetUserId, data: { userId: targetUserId, role: roleId }, transactionId })
     }
   })
 
-  await logActivity("updated", userId, "role", "Role assigned")
+  await logActivity("updated", targetUserId, "role", "Role assigned")
   revalidatePath("/team")
   })
 }
@@ -414,7 +426,7 @@ export async function assignUserRole(userId: string, roleId: string) {
 export async function revokeWorkspaceStaff(id: string) {
   const { user, roleName } = await requireAdmin()
   assertInput(accessIdSchema, id)
-  const { databases } = await createStaffClient()
+  const { databases, users } = await createStaffClient()
   const databaseId = await workspaceDatabaseId()
 
   const targetId = await withTransaction(databases, async transactionId => {
@@ -428,6 +440,7 @@ export async function revokeWorkspaceStaff(id: string) {
   })
 
   await logActivity("deleted", targetId, "role", "Staff access removed")
+  await users.deleteSessions(targetId).catch(() => undefined)
   revalidatePath("/team")
 }
 
@@ -525,7 +538,7 @@ export async function getWorkspaceAccessDirectory() {
       userId: link.userId,
       account: usersById.get(link.userId) ?? null,
       access: clientsById.get(relationId(link.client) ?? "") ?? "Client unavailable",
-      canRemove: true,
+      canRemove: link.userId !== user.$id,
     })),
   }
 }
@@ -646,14 +659,16 @@ export async function deleteClient(id: string) {
 export async function addClientUser(clientId: string, userId: string, role: string = "contact") {
   return mutate("add client user", async () => {
     await requireAdmin()
-    assertInput(clientUserSchema, { clientId, userId, role })
+    assertInput(accountIdentifierSchema, userId)
     const { databases, users } = await createStaffClient()
+    const targetUserId = await resolveAccountUserId(users, userId)
+    assertInput(clientUserSchema, { clientId, userId: targetUserId, role })
     await requireExistingRow(databases, C.clients, clientId, "Client")
-    await users.get({ userId })
-    const existing = await databases.listRows({ databaseId: await workspaceDatabaseId(), tableId: C.clientUsers, queries: [Query.equal("userId", userId), Query.limit(1)] })
+    await users.get({ userId: targetUserId })
+    const existing = await databases.listRows({ databaseId: await workspaceDatabaseId(), tableId: C.clientUsers, queries: [Query.equal("userId", targetUserId), Query.limit(1)] })
     if (existing.rows.length) throw new AppError("conflict", "This account already has a client link.")
-    const doc = await databases.createRow({ databaseId: await workspaceDatabaseId(), tableId: C.clientUsers, rowId: userId, data: {
-      userId,
+    const doc = await databases.createRow({ databaseId: await workspaceDatabaseId(), tableId: C.clientUsers, rowId: targetUserId, data: {
+      userId: targetUserId,
       role,
       client: clientId,
     } })
@@ -664,13 +679,15 @@ export async function addClientUser(clientId: string, userId: string, role: stri
 }
 
 export async function removeClientUser(id: string) {
-  await requireAdmin()
+  const { user } = await requireAdmin()
   assertInput(accessIdSchema, id)
-  const { databases } = await createStaffClient()
+  const { databases, users } = await createStaffClient()
   const databaseId = await workspaceDatabaseId()
   const link = await databases.getRow({ databaseId, tableId: C.clientUsers, rowId: id })
+  if (String(link.userId) === user.$id) throw new AppError("forbidden", "You can't remove your own portal access.")
   await databases.deleteRow({ databaseId, tableId: C.clientUsers, rowId: id })
   await logActivity("deleted", String(link.userId), "role", "Client portal access removed")
+  await users.deleteSessions(String(link.userId)).catch(() => undefined)
   revalidatePath("/clients")
   revalidatePath("/team")
 }

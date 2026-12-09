@@ -26,16 +26,16 @@ export function WorkspaceAccess({ roles, clients }: { roles: Option[]; clients: 
       else await addClientUser(target, id)
       setMessage("Access saved. The account holder can now refresh their workspace.")
     } catch (error) {
-      setMessage(actionErrorMessage(error, "Access could not be saved. Check the account ID, existing access and your permissions."))
+      setMessage(actionErrorMessage(error, "Access could not be saved. Check the email or account ID, existing access and your permissions."))
     } finally {
       setPending(false)
     }
   }
   return <section className="my-8 border-t pt-6">
     <h2 className="text-2xl">Workspace access</h2>
-    <p className="my-3 text-sm">Ask the account holder for the ID on their access page.</p>
+    <p className="my-3 text-sm">Enter the account holder&apos;s email, or the ID on their access page. Invitations grant staff member access; administrator roles are assigned here.</p>
     <form onSubmit={submit} className="grid max-w-3xl items-end gap-4 sm:grid-cols-2">
-      <label>Account ID<Input name="account" required maxLength={36} /></label>
+      <label>Account email or ID<Input name="account" required maxLength={254} /></label>
       <SelectField label="Access type" value={kind} onValueChange={value => { setKind(value); setMessage("") }}
         options={[{ value: "staff", label: "Staff" }, { value: "client", label: "Client portal" }]} />
       <SelectField key={kind} label={kind === "staff" ? "Staff role" : "Client"} name="target" isRequired

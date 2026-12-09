@@ -8,7 +8,11 @@ import { isWorkspaceAdmin } from "@/lib/auth/guards"
 import { getRoles, getClients, getWorkspaceAccessDirectory } from "@/lib/appwrite/data-actions"
 
 async function AccessControls() {
-  if (!(await isWorkspaceAdmin())) return null
+  if (!(await isWorkspaceAdmin())) {
+    return <p className="mt-6 border-t pt-6 text-sm text-muted-foreground">
+      Access management — invitations, roles and client portal links — is administrator-only. Ask a workspace administrator if you need to invite someone.
+    </p>
+  }
   const [roles, clients, invitations, directory] = await Promise.all([getRoles(), getClients(), listWorkspaceInvites(), getWorkspaceAccessDirectory()])
   const clientOptions = clients.map(client => ({ id: client.$id, name: client.name }))
   return (
