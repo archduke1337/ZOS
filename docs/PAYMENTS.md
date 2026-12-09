@@ -1,9 +1,11 @@
 # Online invoice payments
 
-Status: **scaffolded, not yet live.** The operator's Razorpay and Easebuzz
-accounts are pending KYC, so no gateway keys are configured and every gateway
-button renders disabled. UPI deep links on invoices that carry a `upiId`
-already work today (they need no account).
+Status: **Razorpay wired, awaiting keys.** The Razorpay account is activated;
+add `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, and `RAZORPAY_WEBHOOK_SECRET` to
+the deployment environment and gateway buttons enable with no code change.
+Easebuzz remains scaffold-only (unconfigured renders disabled). UPI deep
+links on invoices that carry a `upiId` already work today (they need no
+account).
 
 ## What's wired
 
@@ -26,17 +28,30 @@ already work today (they need no account).
 Links are created for the **remaining balance**, never the invoice total, and
 draft/cancelled/paid invoices are rejected before any provider call.
 
-## To go live (after KYC)
+## Reconciliation (Razorpay webhook)
 
-1. Set `RAZORPAY_KEY_ID` / `RAZORPAY_KEY_SECRET` (test keys first) and/or
-   `EASEBUZZ_MERCHANT_KEY` / `EASEBUZZ_SALT` with `EASEBUZZ_ENV=test`, then
-   flip Easebuzz to `production` with live credentials.
-2. Smoke-test one small invoice end-to-end per provider: create link from the
-   staff invoice view, pay it, confirm the callback lands on the invoices page.
-3. **Reconciliation is not wired yet.** Payment links notify via webhooks, and
-   AGENTS.md forbids API routes — webhook receivers need an explicit decision
-   (Appwrite Function or a sanctioned route handler) plus signature
-   verification (Razorpay `x-razorpay-signature`, Easebuzz response hash)
-   before payments recorded at the gateway can mark invoices paid. Until then,
-   staff record gateway payments manually via Record Payment; never trust the
-   browser callback alone.
+`POST /api/webhooks/razorpay` (the one sanctioned API route, see AGENTS.md)
+verifies the `x-razorpay-signature` HMAC over the raw body, then records
+`payment_link.paid` events transactionally via `lib/payments/record.ts`:
+idempotent by provider payment id (stored in the payment `reference`),
+capped at the remaining balance, and syncing invoice status through the
+same pure state machine as staff-recorded payments. Browser callbacks are
+never trusted. Verified live: unsigned/tampered requests get 401, signed
+events for unknown invoices acknowledge without writes, other event types
+are ignored. Easebuzz reconciliation is not built (provider not connected).
+
+## To go live
+
+1. Add `RAZORPAY_KEY_ID` / `RAZORPAY_KEY_SECRET` (test keys first) to the
+   deployment environment.
+2. In the Razorpay dashboard, create a webhook pointing at
+   `https://<your-domain>/api/webhooks/razorpay` with event `payment_link.paid`
+   and set its secret as `RAZORPAY_WEBHOOK_SECRET`. For workspace-subdomain
+   deployments the invoice's database is resolved from the request host, so
+   use the workspace host as the webhook URL.
+3. Smoke-test one small invoice end-to-end: create the link from the staff
+   invoice view (or portal), pay with a test instrument, and confirm the
+   payment row + status sync appear without any manual Record Payment step.
+4. Easebuzz, when its KYC completes: set `EASEBUZZ_MERCHANT_KEY` /
+   `EASEBUZZ_SALT`, start with `EASEBUZZ_ENV=test`, then `production`. Its
+   webhook reconciliation is future work (response-hash verification).

@@ -15,7 +15,7 @@ Instructions for coding agents working in this repository.
 ## Architecture rules
 
 - Routes in `app/` stay thin: a server component that renders one client component from `components/<module>/`.
-- All data access goes through server actions in `lib/appwrite/data-actions.ts` / `auth-actions.ts`. Do not add API routes or fetch Appwrite directly from client components.
+- All data access goes through server actions in `lib/appwrite/data-actions.ts` / `auth-actions.ts`. Do not add API routes or fetch Appwrite directly from client components. The one exception is `app/api/webhooks/razorpay/route.ts`: gateway webhooks cannot be server actions, so that handler verifies the Razorpay HMAC signature over the raw body and delegates to `lib/payments/record.ts`. Never add payment-accepting logic to a route without signature verification.
 - Every staff-facing action must resolve access through `lib/auth/guards.ts` (`requireStaff()` or `createStaffClient()`). Portal-facing actions use `requireUser()` plus explicit client scoping (`getMyClient()`).
 - Money documents (invoices, items, payments, quotations, budgets, installments) must use `requireFinanceWrite()` instead of `requireStaff()`: those are administrator-only. The role policy lives in `lib/auth/capabilities.ts` as pure functions with tests; change it there, not inline in an action.
 - Validate every action argument with the shared Zod schemas using `assertInput` (full payload) or `assertUpdate` (partial update, skips `undefined`/unknown keys, retains explicit `null` clears) from `lib/validations/validate.ts`. Add a schema to `lib/validations/` if one is missing.
