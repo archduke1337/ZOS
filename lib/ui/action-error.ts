@@ -35,12 +35,21 @@ export function isStaleDeploymentError(error: unknown): boolean {
   return message.includes("was not found on the server") || message.includes("Failed to find Server Action")
 }
 
+/** Identity of a stale-action failure, so a *different* dead action can still reload. */
+export function staleActionKey(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error ?? "")
+  const hash = message.match(/"([0-9a-f]{16,})"/)?.[1]
+  return hash ?? message.slice(0, 80)
+}
+
 export function reloadOnceForStaleDeployment(error: unknown): boolean {
   if (!isStaleDeploymentError(error) || typeof window === "undefined") return false
+  const key = staleActionKey(error)
   try {
-    const last = Number(window.sessionStorage.getItem(RELOAD_KEY) ?? 0)
-    if (Date.now() - last < 60_000) return false
-    window.sessionStorage.setItem(RELOAD_KEY, String(Date.now()))
+    const last = window.sessionStorage.getItem(RELOAD_KEY) ?? ""
+    const [lastAt, lastKey] = last.split(":")
+    if (lastKey === key && Date.now() - Number(lastAt ?? 0) < 60_000) return false
+    window.sessionStorage.setItem(RELOAD_KEY, `${Date.now()}:${key}`)
   } catch {
     // Storage unavailable (private mode): fall through to a single reload.
   }

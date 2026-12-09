@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { actionErrorMessage, isMaskedServerError, isStaleDeploymentError, reloadOnceForStaleDeployment } from "../lib/ui/action-error"
+import { actionErrorMessage, isMaskedServerError, isStaleDeploymentError, reloadOnceForStaleDeployment, staleActionKey } from "../lib/ui/action-error"
 
 test("detects stale-deployment server action failures", () => {
   assert.equal(isStaleDeploymentError(new Error('Server Action "40687d" was not found on the server.')), true)
@@ -20,4 +20,13 @@ test("masked production server errors fall back instead of showing React #441", 
   assert.equal(actionErrorMessage(rendered, "Failed to create invoice"), "Failed to create invoice")
   assert.equal(actionErrorMessage(new Error("dueDate: Must be a valid date"), "Failed to create invoice"), "dueDate: Must be a valid date")
   assert.equal(actionErrorMessage(null, "Failed to create invoice"), "Failed to create invoice")
+})
+
+test("stale action identity comes from the quoted action hash", () => {
+  assert.equal(staleActionKey(new Error('Server Action "40687d3d8d4221c60634c8950e834e50c72d99e55e" was not found on the server')), "40687d3d8d4221c60634c8950e834e50c72d99e55e")
+  assert.equal(staleActionKey(new Error("Failed to find Server Action")), "Failed to find Server Action")
+  assert.notEqual(
+    staleActionKey(new Error('Server Action "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" was not found')),
+    staleActionKey(new Error('Server Action "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" was not found')),
+  )
 })
