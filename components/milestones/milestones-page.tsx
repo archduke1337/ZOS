@@ -10,13 +10,11 @@ import { PageHeading } from "@/components/ui/page-heading"
 import { useState, useTransition, useMemo } from "react"
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Badge } from "@/components/ui/badge"
-import { Textarea } from "@/components/ui/textarea"
-import {
-  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger,
-} from "@/components/ui/dialog"
+import { DialogTrigger } from "@/components/ui/dialog"
+import { FormDialog } from "@/components/ui/form-dialog"
+import { MilestoneFormFields, emptyMilestoneForm, type MilestoneFormData } from "./milestone-form-fields"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { RowActionsMenu } from "@/components/ui/row-actions-menu"
@@ -31,16 +29,6 @@ import { getStatusMeta, milestoneStatusConfig } from "@/lib/ui/status"
 
 const statusConfig = milestoneStatusConfig
 
-interface MilestoneForm {
-  name: string
-  description: string
-  dueDate: string
-  sortOrder: string
-  status: string
-}
-
-const emptyForm: MilestoneForm = { name: "", description: "", dueDate: "", sortOrder: "0", status: "pending" }
-
 export function MilestonesPage() {
   const { projects } = useProjects()
   const [selectedProject, setSelectedProject] = useState<string>("")
@@ -49,7 +37,7 @@ export function MilestonesPage() {
 
   const [createOpen, setCreateOpen] = useState(false)
   const [editingMilestone, setEditingMilestone] = useState<Milestone | null>(null)
-  const [form, setForm] = useState<MilestoneForm>({ ...emptyForm })
+  const [form, setForm] = useState<MilestoneFormData>({ ...emptyMilestoneForm })
   const [isPending, startTransition] = useTransition()
 
   const stats = useMemo(() => {
@@ -87,7 +75,7 @@ export function MilestonesPage() {
         })
         toast({ title: "Milestone created", description: form.name })
         setCreateOpen(false)
-        setForm({ ...emptyForm })
+        setForm({ ...emptyMilestoneForm })
         mutate()
       } catch (error) {
         toast({ title: "Error", description: actionErrorMessage(error, "Failed to create milestone"), variant: "destructive" })
@@ -108,7 +96,7 @@ export function MilestonesPage() {
         })
         toast({ title: "Milestone updated" })
         setEditingMilestone(null)
-        setForm({ ...emptyForm })
+        setForm({ ...emptyMilestoneForm })
         mutate()
       } catch (error) {
         toast({ title: "Error", description: actionErrorMessage(error, "Failed to update milestone"), variant: "destructive" })
@@ -153,29 +141,21 @@ export function MilestonesPage() {
               </SelectContent>
             </Select>
             {selectedProject && (
-              <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-                <DialogTrigger asChild>
-                  <Button><Plus className="h-4 w-4 mr-2" />Add Milestone</Button>
-                </DialogTrigger>
-                <DialogContent>
-                  <DialogHeader>
-                    <DialogTitle>New Milestone</DialogTitle>
-                    <DialogDescription>Add a milestone to track project progress.</DialogDescription>
-                  </DialogHeader>
-                  <div className="space-y-4">
-                    <div><Label>Name *</Label><Input value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} /></div>
-                    <div><Label>Description</Label><Textarea value={form.description} onChange={e => setForm(f => ({ ...f, description: e.target.value }))} /></div>
-                    <div className="grid grid-cols-2 gap-4">
-                      <div><Label>Due Date</Label><Input type="date" value={form.dueDate} onChange={e => setForm(f => ({ ...f, dueDate: e.target.value }))} /></div>
-                      <div><Label>Sort Order</Label><Input type="number" value={form.sortOrder} onChange={e => setForm(f => ({ ...f, sortOrder: e.target.value }))} /></div>
-                    </div>
-                  </div>
-                  <DialogFooter>
-                    <Button variant="outline" onClick={() => setCreateOpen(false)}>Cancel</Button>
-                    <Button onClick={handleCreate} disabled={isPending}>{isPending ? "Creating..." : "Create"}</Button>
-                  </DialogFooter>
-                </DialogContent>
-              </Dialog>
+              <FormDialog
+                open={createOpen}
+                onOpenChange={setCreateOpen}
+                title="New Milestone"
+                description="Add a milestone to track project progress."
+                pending={isPending}
+                submitLabel="Create"
+                pendingLabel="Creating..."
+                onSubmitClick={handleCreate}
+                trigger={<DialogTrigger asChild><Button><Plus className="h-4 w-4 mr-2" />Add Milestone</Button></DialogTrigger>}
+              >
+                <div className="space-y-4">
+                  <MilestoneFormFields idPrefix="create" values={form} onChange={patch => setForm(f => ({ ...f, ...patch }))} />
+                </div>
+              </FormDialog>
             )}
           </div>
         </CardContent>
@@ -233,37 +213,20 @@ export function MilestonesPage() {
       )}
 
       {/* Edit Dialog */}
-      <Dialog open={!!editingMilestone} onOpenChange={open => { if (!open) { setEditingMilestone(null); setForm({ ...emptyForm }) } }}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Edit Milestone</DialogTitle>
-            <DialogDescription>Update milestone details.</DialogDescription>
-          </DialogHeader>
-          <div className="space-y-4">
-            <div><Label>Name *</Label><Input value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} /></div>
-            <div><Label>Description</Label><Textarea value={form.description} onChange={e => setForm(f => ({ ...f, description: e.target.value }))} /></div>
-            <div className="grid grid-cols-3 gap-4">
-              <div><Label>Due Date</Label><Input type="date" value={form.dueDate} onChange={e => setForm(f => ({ ...f, dueDate: e.target.value }))} /></div>
-              <div><Label>Sort Order</Label><Input type="number" value={form.sortOrder} onChange={e => setForm(f => ({ ...f, sortOrder: e.target.value }))} /></div>
-              <div>
-                <Label>Status</Label>
-                <Select value={form.status} onValueChange={v => setForm(f => ({ ...f, status: v }))}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="pending">Pending</SelectItem>
-                    <SelectItem value="in_progress">In Progress</SelectItem>
-                    <SelectItem value="completed">Completed</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => { setEditingMilestone(null); setForm({ ...emptyForm }) }}>Cancel</Button>
-            <Button onClick={handleUpdate} disabled={isPending}>{isPending ? "Saving..." : "Save"}</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <FormDialog
+        open={!!editingMilestone}
+        onOpenChange={open => { if (!open) { setEditingMilestone(null); setForm({ ...emptyMilestoneForm }) } }}
+        title="Edit Milestone"
+        description="Update milestone details."
+        pending={isPending}
+        submitLabel="Save"
+        pendingLabel="Saving..."
+        onSubmitClick={handleUpdate}
+      >
+        <div className="space-y-4">
+          <MilestoneFormFields idPrefix="edit" values={form} onChange={patch => setForm(f => ({ ...f, ...patch }))} showStatus />
+        </div>
+      </FormDialog>
     </div>
   )
 }
