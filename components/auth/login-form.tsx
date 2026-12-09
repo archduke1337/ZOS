@@ -1,21 +1,21 @@
 "use client"
 
-import { useState } from "react"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import Link from "next/link"
 import { signIn } from "@/lib/appwrite/auth-actions"
 import { loginSchema, type LoginInput } from "@/lib/validations/auth"
 import { authHref, postAuthDestination } from "@/lib/auth/destination"
-import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
 import { Card, CardContent, CardHeader } from "@/components/ui/card"
-import { Loader2, AlertTriangle } from "lucide-react"
+import { AlertTriangle } from "lucide-react"
+import { AuthErrorBanner } from "./auth-error-banner"
+import { AuthField } from "./auth-field"
+import { AuthSubmitButton } from "./auth-submit-button"
+import { useAuthSubmit } from "./use-auth-submit"
 
 export function LoginForm({ createOrganization, invitation, signInIssues, redirectPath }: { createOrganization: boolean; invitation?: string; signInIssues: string[]; redirectPath?: string }) {
   const signInAvailable = signInIssues.length === 0
-  const [error, setError] = useState<string | null>(null)
   const {
     register,
     handleSubmit,
@@ -23,21 +23,15 @@ export function LoginForm({ createOrganization, invitation, signInIssues, redire
   } = useForm<LoginInput>({
     resolver: zodResolver(loginSchema),
   })
+  const { error, submit } = useAuthSubmit(signIn, "Failed to sign in", () => {
+    window.location.replace(postAuthDestination({ invitation, createOrganization, redirectPath, origin: window.location.origin, fallback: "/access" }))
+  })
 
   async function onSubmit(data: LoginInput) {
-    setError(null)
-
-    const formData = new FormData()
-    formData.append("email", data.email)
-    formData.append("password", data.password)
-
-    const result = await signIn(formData)
-
-    if (result.success) {
-      window.location.replace(postAuthDestination({ invitation, createOrganization, redirectPath, origin: window.location.origin, fallback: "/access" }))
-    } else {
-      setError(result.error || "Failed to sign in")
-    }
+    await submit(formData => {
+      formData.append("email", data.email)
+      formData.append("password", data.password)
+    })
   }
 
   return (
@@ -67,18 +61,11 @@ export function LoginForm({ createOrganization, invitation, signInIssues, redire
         )}
 
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-          {error && (
-            <div role="alert" className="rounded-md border border-destructive/50 bg-destructive/10 p-3 text-sm text-destructive">
-              {error}
-            </div>
-          )}
-          <div className="space-y-2">
-            <Label htmlFor="email">Email</Label>
+          <AuthErrorBanner error={error} />
+          <AuthField id="email" label="Email" error={errors.email?.message}>
             <Input id="email" type="email" placeholder="you@example.com" autoComplete="email" {...register("email")} />
-            {errors.email && <p className="text-sm text-destructive">{errors.email.message}</p>}
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="password">Password</Label>
+          </AuthField>
+          <AuthField id="password" label="Password" error={errors.password?.message}>
             <Input
               id="password"
               type="password"
@@ -86,23 +73,13 @@ export function LoginForm({ createOrganization, invitation, signInIssues, redire
               autoComplete="current-password"
               {...register("password")}
             />
-            {errors.password && <p className="text-sm text-destructive">{errors.password.message}</p>}
-          </div>
+          </AuthField>
           <p className="text-right text-sm">
             <Link href={redirectPath ? `/forgot-password?redirect=${encodeURIComponent(redirectPath)}` : "/forgot-password"} className="text-muted-foreground hover:text-foreground hover:underline">
               Forgot password?
             </Link>
           </p>
-          <Button type="submit" className="w-full" disabled={isSubmitting || !signInAvailable}>
-            {isSubmitting ? (
-              <>
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                Signing in...
-              </>
-            ) : (
-              "Sign in"
-            )}
-          </Button>
+          <AuthSubmitButton pending={isSubmitting} disabled={!signInAvailable} label="Sign in" pendingLabel="Signing in..." />
         </form>
         <p className="mt-4 text-center text-sm text-muted-foreground">
           {"Don't have an account? "}

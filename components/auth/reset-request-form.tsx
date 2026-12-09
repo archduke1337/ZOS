@@ -9,25 +9,23 @@ import { requestPasswordReset } from "@/lib/appwrite/auth-actions"
 import { emailSchema } from "@/lib/validations/auth"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
 import { Card, CardContent, CardHeader } from "@/components/ui/card"
-import { CheckCircle2, Loader2 } from "lucide-react"
+import { CheckCircle2 } from "lucide-react"
+import { AuthErrorBanner } from "./auth-error-banner"
+import { AuthField } from "./auth-field"
+import { AuthSubmitButton } from "./auth-submit-button"
+import { useAuthSubmit } from "./use-auth-submit"
 
 const schema = z.object({ email: emailSchema })
 type FormValues = z.infer<typeof schema>
 
 export function ResetRequestForm({ redirectPath }: { redirectPath?: string }) {
-  const [error, setError] = useState<string | null>(null)
   const [sent, setSent] = useState(false)
   const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm<FormValues>({ resolver: zodResolver(schema) })
+  const { error, submit } = useAuthSubmit(requestPasswordReset, "We could not send the reset link.", () => setSent(true))
 
   async function onSubmit(data: FormValues) {
-    setError(null)
-    const formData = new FormData()
-    formData.append("email", data.email)
-    const result = await requestPasswordReset(formData)
-    if (result.success) setSent(true)
-    else setError(result.error ?? "We could not send the reset link.")
+    await submit(formData => { formData.append("email", data.email) })
   }
 
   const loginHref = redirectPath ? `/login?redirect=${encodeURIComponent(redirectPath)}` : "/login"
@@ -52,19 +50,11 @@ export function ResetRequestForm({ redirectPath }: { redirectPath?: string }) {
               Enter the email address for your account. Staff and client portal accounts use the same form.
             </p>
             <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-              {error && (
-                <div role="alert" className="rounded-md border border-destructive/50 bg-destructive/10 p-3 text-sm text-destructive">
-                  {error}
-                </div>
-              )}
-              <div className="space-y-2">
-                <Label htmlFor="email">Email</Label>
+              <AuthErrorBanner error={error} />
+              <AuthField id="email" label="Email" error={errors.email?.message}>
                 <Input id="email" type="email" autoComplete="email" placeholder="you@example.com" {...register("email")} />
-                {errors.email && <p className="text-sm text-destructive">{errors.email.message}</p>}
-              </div>
-              <Button type="submit" className="w-full" disabled={isSubmitting}>
-                {isSubmitting ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Sending…</> : "Send reset link"}
-              </Button>
+              </AuthField>
+              <AuthSubmitButton pending={isSubmitting} label="Send reset link" pendingLabel="Sending…" />
             </form>
             <p className="text-center text-sm text-muted-foreground">
               <Link href={loginHref} className="text-primary hover:underline">Back to sign in</Link>

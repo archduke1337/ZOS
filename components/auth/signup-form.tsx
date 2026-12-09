@@ -1,21 +1,19 @@
 "use client"
 
-import { useState } from "react"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import Link from "next/link"
 import { signUp } from "@/lib/appwrite/auth-actions"
 import { signupSchema, type SignupInput } from "@/lib/validations/auth"
 import { authHref, postAuthDestination } from "@/lib/auth/destination"
-import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
 import { Card, CardContent, CardHeader } from "@/components/ui/card"
-import { Loader2 } from "lucide-react"
+import { AuthErrorBanner } from "./auth-error-banner"
+import { AuthField } from "./auth-field"
+import { AuthSubmitButton } from "./auth-submit-button"
+import { useAuthSubmit } from "./use-auth-submit"
 
 export function SignupForm({ inviteRequired, createOrganization, invitation, redirectPath }: { inviteRequired: boolean; createOrganization: boolean; invitation?: string; redirectPath?: string }) {
-  const [error, setError] = useState<string | null>(null)
-
   const {
     register,
     handleSubmit,
@@ -23,24 +21,18 @@ export function SignupForm({ inviteRequired, createOrganization, invitation, red
   } = useForm<SignupInput>({
     resolver: zodResolver(signupSchema),
   })
+  const { error, submit } = useAuthSubmit(signUp, "Failed to create account", () => {
+    window.location.replace(postAuthDestination({ invitation, createOrganization, redirectPath, origin: window.location.origin, fallback: "/access" }))
+  })
 
   async function onSubmit(data: SignupInput) {
-    setError(null)
-
-    const formData = new FormData()
-    formData.append("name", data.name)
-    formData.append("email", data.email)
-    formData.append("password", data.password)
-    formData.append("inviteCode", data.inviteCode ?? "")
-
-    if (invitation) formData.set("workspaceInvite", invitation)
-    const result = await signUp(formData)
-
-    if (result.success) {
-      window.location.replace(postAuthDestination({ invitation, createOrganization, redirectPath, origin: window.location.origin, fallback: "/access" }))
-    } else {
-      setError(result.error || "Failed to create account")
-    }
+    await submit(formData => {
+      formData.append("name", data.name)
+      formData.append("email", data.email)
+      formData.append("password", data.password)
+      formData.append("inviteCode", data.inviteCode ?? "")
+      if (invitation) formData.set("workspaceInvite", invitation)
+    })
   }
 
   return (
@@ -50,23 +42,14 @@ export function SignupForm({ inviteRequired, createOrganization, invitation, red
       </CardHeader>
       <CardContent>
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-          {error && (
-            <div role="alert" className="rounded-md border p-3 text-sm">
-              {error}
-            </div>
-          )}
-          <div className="space-y-2">
-            <Label htmlFor="name">Full Name</Label>
+          <AuthErrorBanner error={error} />
+          <AuthField id="name" label="Full Name" error={errors.name?.message}>
             <Input id="name" type="text" placeholder="John Doe" autoComplete="name" {...register("name")} />
-            {errors.name && <p className="text-sm text-destructive">{errors.name.message}</p>}
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="email">Email</Label>
+          </AuthField>
+          <AuthField id="email" label="Email" error={errors.email?.message}>
             <Input id="email" type="email" placeholder="you@example.com" autoComplete="email" {...register("email")} />
-            {errors.email && <p className="text-sm text-destructive">{errors.email.message}</p>}
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="password">Password</Label>
+          </AuthField>
+          <AuthField id="password" label="Password" error={errors.password?.message}>
             <Input
               id="password"
               type="password"
@@ -74,31 +57,19 @@ export function SignupForm({ inviteRequired, createOrganization, invitation, red
               autoComplete="new-password"
               {...register("password")}
             />
-            {errors.password && <p className="text-sm text-destructive">{errors.password.message}</p>}
-          </div>
+          </AuthField>
           {inviteRequired && (
-          <div className="space-y-2">
-            <Label htmlFor="inviteCode">Invite code</Label>
-            <Input
-              id="inviteCode" required
-              type="text"
-              placeholder="Provided by your administrator"
-              autoComplete="off"
-              {...register("inviteCode")}
-            />
-            {errors.inviteCode && <p className="text-sm text-destructive">{errors.inviteCode.message}</p>}
-          </div>
+            <AuthField id="inviteCode" label="Invite code" error={errors.inviteCode?.message}>
+              <Input
+                id="inviteCode" required
+                type="text"
+                placeholder="Provided by your administrator"
+                autoComplete="off"
+                {...register("inviteCode")}
+              />
+            </AuthField>
           )}
-          <Button type="submit" className="w-full" disabled={isSubmitting}>
-            {isSubmitting ? (
-              <>
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                Creating account...
-              </>
-            ) : (
-              "Create account"
-            )}
-          </Button>
+          <AuthSubmitButton pending={isSubmitting} label="Create account" pendingLabel="Creating account..." />
         </form>
         <p className="mt-4 text-center text-sm text-muted-foreground">
           Already have an account?{" "}

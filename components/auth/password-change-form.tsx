@@ -3,8 +3,8 @@
 import { useState, useTransition } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
 import { updatePassword } from "@/lib/appwrite/auth-actions"
+import { AuthField } from "./auth-field"
 
 /**
  * The authenticated password-change form, shared by the staff profile and
@@ -46,18 +46,15 @@ export function PasswordChangeForm({ idPrefix = "password", onSuccess }: {
     <form onSubmit={onSubmit} className="space-y-4">
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       {saved && <p role="status" className="text-sm">Your password has been updated.</p>}
-      <div className="space-y-2">
-        <Label htmlFor={`${idPrefix}-currentPassword`}>Current password</Label>
+      <AuthField id={`${idPrefix}-currentPassword`} label="Current password">
         <Input id={`${idPrefix}-currentPassword`} name="currentPassword" type="password" autoComplete="current-password" required />
-      </div>
-      <div className="space-y-2">
-        <Label htmlFor={`${idPrefix}-newPassword`}>New password</Label>
+      </AuthField>
+      <AuthField id={`${idPrefix}-newPassword`} label="New password">
         <Input id={`${idPrefix}-newPassword`} name="newPassword" type="password" autoComplete="new-password" minLength={8} required />
-      </div>
-      <div className="space-y-2">
-        <Label htmlFor={`${idPrefix}-confirmPassword`}>Confirm new password</Label>
+      </AuthField>
+      <AuthField id={`${idPrefix}-confirmPassword`} label="Confirm new password">
         <Input id={`${idPrefix}-confirmPassword`} name="confirmPassword" type="password" autoComplete="new-password" minLength={8} required />
-      </div>
+      </AuthField>
       <Button type="submit" disabled={isPending}>{isPending ? "Saving…" : "Update password"}</Button>
     </form>
   )
