@@ -24,10 +24,11 @@ export default async function SignupPage({ searchParams }: { searchParams: Promi
   const slot = await currentSlot()
   if (slot) await requireWorkspacePage()
   await connection()
-  const destination = await workspaceDestination()
-  if (destination !== "/login") redirect(destination)
   const params = await searchParams
   const invitation = validInviteToken(params.invite) ? params.invite : undefined
+  const destination = await workspaceDestination()
+  if (invitation && destination !== "/login") redirect(`/invite?token=${invitation}`)
+  if (destination !== "/login") redirect(destination)
   const createOrganization = !slot && !!process.env.ZOS_WORKSPACE_DOMAIN && params.createOrganization === "1"
   const mode = getSignupMode()
   const signInLink = authHref("/login", { invitation, createOrganization, redirectPath: params.redirect })

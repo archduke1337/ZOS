@@ -42,8 +42,8 @@ export async function signUp(formData: FormData): Promise<AuthResult> {
   }
 
   const signupDecision = verifySignupAllowed(inviteCode)
+  const workspaceInvite = formData.get("workspaceInvite")
   try {
-    const workspaceInvite = formData.get("workspaceInvite")
     if (!signupDecision.allowed && (getSignupMode() === "closed" || !(await findInvitation(workspaceInvite, parsed.data.email)))) {
       return { success: false, error: workspaceInvite ? "Use the email address on a valid invitation." : signupDecision.error }
     }
@@ -58,7 +58,7 @@ export async function signUp(formData: FormData): Promise<AuthResult> {
   } catch (error: unknown) {
     const err = error as { code?: number }
     if (err.code === 409) {
-      return { success: false, error: "An account with this email already exists" }
+      return { success: false, error: workspaceInvite ? "An account with this email already exists. Sign in to accept your invitation." : "An account with this email already exists" }
     }
     console.error("[auth] sign-up failed", error)
     return { success: false, error: "We could not create your account. Please try again." }

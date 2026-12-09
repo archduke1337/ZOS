@@ -8,10 +8,11 @@ import { redirect } from "next/navigation"
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ createOrganization?: string; invite?: string; redirect?: string }> }) {
   const slot = await currentSlot()
   if (slot) await requireWorkspacePage()
-  const destination = await workspaceDestination()
-  if (destination !== "/login") redirect(destination)
   const params = await searchParams
   const invitation = validInviteToken(params.invite) ? params.invite : undefined
+  const destination = await workspaceDestination()
+  if (invitation && destination !== "/login") redirect(`/invite?token=${invitation}`)
+  if (destination !== "/login") redirect(destination)
   const createOrganization = !slot && !!process.env.ZOS_WORKSPACE_DOMAIN && params.createOrganization === "1"
   const signInIssues = signInConfigurationIssues()
   return (
