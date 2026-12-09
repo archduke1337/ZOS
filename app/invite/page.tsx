@@ -1,7 +1,8 @@
 import { AccountPage } from "@/components/auth/account-page"
 import { PageHeading } from "@/components/ui/page-heading"
 import Link from "next/link"
-import { notFound } from "next/navigation"
+import { notFound, redirect } from "next/navigation"
+import { workspaceDestination } from "@/lib/auth/guards"
 import { Button } from "@/components/ui/button"
 import { AcceptInvitation } from "@/components/organizations/accept-invitation"
 import { getLoggedInUser } from "@/lib/appwrite/server"
@@ -17,6 +18,12 @@ export default async function InvitationPage({ searchParams }: { searchParams: P
   const user = await getLoggedInUser()
   const invite = await findInvitationByToken(token).catch(() => null)
   const state = invitationState(invite, user?.email ?? null)
+  // Returning user with an already-used/expired link: send them to their
+  // workspace instead of dead-ending on the unavailable notice.
+  if (user && state !== "valid") {
+    const destination = await workspaceDestination()
+    if (destination !== "/access" && destination !== "/login") redirect(destination)
+  }
   return (
     <AccountPage><section className="w-full max-w-lg space-y-6">
       <PageHeading title={`Join ${name}`} />
