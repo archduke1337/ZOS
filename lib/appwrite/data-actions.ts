@@ -3489,7 +3489,7 @@ export async function getPortalInvoiceDetail(invoiceId: string) {
       items: items.map(({ description, quantity, unitPrice, amount }) => ({ description, quantity, unitPrice, amount })),
       payments: [...payments]
         .sort((a, b) => b.$createdAt.localeCompare(a.$createdAt) || b.$id.localeCompare(a.$id))
-        .map(({ amount, tdsAmount, paymentDate, paymentMethod, reference }) => ({ amount, tdsAmount, paymentDate, paymentMethod, reference })),
+        .map(({ $id, amount, tdsAmount, paymentDate, paymentMethod, reference }) => ({ $id, amount, tdsAmount, paymentDate, paymentMethod, reference })),
       paid: sumPaidCents(payments) / 100,
       tds: totalTds / 100,
       creditsTotal: creditsTotalCents / 100,
@@ -3570,6 +3570,77 @@ export async function getPortalInvoicePrintData(invoiceId: string) {
     }
   } catch (error) {
     throw toActionError(error, "portal invoice print")
+  }
+}
+
+/** One payment's receipt data for the portal printable receipt, scoped to the client's own invoice. */
+export async function getPortalPaymentReceipt(paymentId: string) {
+  try {
+    await requireUser()
+    assertInput(idSchema, paymentId)
+    const client = await requirePortalClient()
+    const { databases } = await createAdminClient()
+    const databaseId = await workspaceDatabaseId()
+    let payment: InvoicePayment
+    try {
+      payment = await databases.getRow({ databaseId, tableId: C.invoicePayments, rowId: paymentId }) as unknown as InvoicePayment
+    } catch (error) {
+      if (isNotFoundError(error)) throw new AppError("not_found")
+      throw error
+    }
+    const invoiceId = relationId(payment.invoice)
+    if (!invoiceId) throw new AppError("not_found")
+    const { invoice } = await requirePortalInvoice(invoiceId)
+    const clientId = relationId(invoice.client) as string
+    const [clientRow, credits, profile] = await Promise.all([
+      databases.getRow({ databaseId, tableId: C.clients, rowId: clientId }).catch(() => null) as Promise<Client | null>,
+      listAllDocuments<CreditNote>(databases, C.creditNotes, [
+        Query.equal("invoiceId", invoiceId), Query.orderAsc("$createdAt"), Query.orderAsc("$id"),
+      ]),
+      databases.getRow({ databaseId, tableId: C.workspaceProfile, rowId: WORKSPACE_PROFILE_ID }).catch(() => null) as Promise<WorkspaceProfile | null>,
+    ])
+    // Current balance across the whole invoice (all payments + credits) —
+    // labelled as current balance, not a backdated running balance.
+    const allPayments = await listAllDocuments<InvoicePayment>(databases, C.invoicePayments, [
+      Query.equal("invoice", invoiceId), Query.orderAsc("$id"),
+    ])
+    const creditsTotalCents = credits.reduce((sum, credit) => sum + toCents(Number(credit.amount)), 0)
+    const balance = Math.max(0, remainingCents(Number(invoice.total), allPayments) - creditsTotalCents) / 100
+    const agencyName = (typeof profile?.legalName === "string" && profile.legalName.trim())
+      || process.env.ZOS_WORKSPACE_NAME?.trim()
+      || "Zocav"
+    return {
+      agencyName,
+      agency: {
+        gstin: profile?.gstin ?? null,
+        address: profile?.address ?? null,
+        email: profile?.email ?? null,
+        phone: profile?.phone ?? null,
+      },
+      client: {
+        name: clientRow?.name ?? client.name,
+        email: clientRow?.email ?? null,
+      },
+      invoice: {
+        $id: invoice.$id,
+        invoiceNumber: invoice.invoiceNumber,
+        status: invoice.status,
+        total: invoice.total,
+        currency: invoice.currency ?? null,
+      },
+      payment: {
+        $id: payment.$id,
+        amount: payment.amount,
+        tdsAmount: payment.tdsAmount ?? null,
+        paymentDate: payment.paymentDate,
+        paymentMethod: payment.paymentMethod,
+        reference: payment.reference ?? null,
+      },
+      balance,
+      clientId: client.$id,
+    }
+  } catch (error) {
+    throw toActionError(error, "portal payment receipt")
   }
 }
 

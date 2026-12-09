@@ -43,7 +43,7 @@ const portalPaymentMethodLabels: Record<string, string> = {
   other: "Other",
 }
 
-function portalPaymentMethodLabel(method: string | null | undefined): string {
+export function portalPaymentMethodLabel(method: string | null | undefined): string {
   return (method && portalPaymentMethodLabels[method]) || "Other"
 }
 
@@ -195,11 +195,16 @@ export function PortalInvoices() {
                             {payment.reference && <> · <span className="font-mono">{payment.reference}</span></>}
                           </span>
                         </span>
-                        <span className="shrink-0 text-right font-medium">
-                          {formatCurrency(payment.amount, detailCurrency)}
-                          {Number(payment.tdsAmount ?? 0) > 0 && (
-                            <span className="block text-xs font-normal text-muted-foreground">+ {formatCurrency(Number(payment.tdsAmount), detailCurrency)} TDS</span>
-                          )}
+                        <span className="flex shrink-0 flex-col items-end gap-1 text-right">
+                          <span className="font-medium">
+                            {formatCurrency(payment.amount, detailCurrency)}
+                            {Number(payment.tdsAmount ?? 0) > 0 && (
+                              <span className="block text-xs font-normal text-muted-foreground">+ {formatCurrency(Number(payment.tdsAmount), detailCurrency)} TDS</span>
+                            )}
+                          </span>
+                          <Button type="button" variant="outline" size="sm" className="min-h-9 sm:min-h-7" asChild>
+                            <a href={`/portal/receipts/${payment.$id}`} target="_blank" rel="noopener noreferrer">Receipt</a>
+                          </Button>
                         </span>
                       </li>
                     ))}
