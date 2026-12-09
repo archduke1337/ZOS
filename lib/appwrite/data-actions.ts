@@ -1952,7 +1952,7 @@ export async function createStaffPaymentLink(invoiceId: string, provider: Gatewa
     const { invoice, amount } = await payableInvoiceBalance(databases, invoiceId)
     const clientId = relationId(invoice.client)
     const client = clientId
-      ? await databases.getRow({ databaseId: await workspaceDatabaseId(), tableId: C.clients, rowId: clientId, queries: [Query.select(["name", "email", "phone"])] }).catch(() => null)
+      ? await databases.getRow({ databaseId: await workspaceDatabaseId(), tableId: C.clients, rowId: clientId }).catch(() => null)
       : null
     const link = await createPaymentLink(
       {

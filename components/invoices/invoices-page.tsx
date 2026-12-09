@@ -652,6 +652,14 @@ export function InvoicesPage() {
                   sharePhone={clients.find(c => c.$id === relationId(viewInvoice.client))?.phone}
                   shareName={clients.find(c => c.$id === relationId(viewInvoice.client))?.name}
                   showUnconfigured
+                  autoOpen={false}
+                  ctaLabel="Send payment link"
+                  createdHint={(() => {
+                    const client = clients.find(c => c.$id === relationId(viewInvoice.client))
+                    return client?.phone || client?.email
+                      ? "Razorpay has been asked to notify the client by SMS/email. You can also share the link on WhatsApp below."
+                      : "The client has no phone or email on record, so Razorpay could not notify them — share this link manually."
+                  })()}
                   onCreateLink={provider => createStaffPaymentLink(viewInvoice.$id, provider)}
                 />
               )}

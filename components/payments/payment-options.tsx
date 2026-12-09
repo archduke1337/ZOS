@@ -17,7 +17,7 @@ function whatsappNumber(raw: string | null | undefined): string | null {
   return digits.length >= 10 ? digits : null
 }
 
-export function PaymentOptions({ amount, providers, showUnconfigured = false, onCreateLink, invoiceNumber, sharePhone, shareName }: {
+export function PaymentOptions({ amount, providers, showUnconfigured = false, onCreateLink, invoiceNumber, sharePhone, shareName, autoOpen = true, ctaLabel, createdHint }: {
   amount: number
   providers: PublicPaymentProvider[]
   /** Staff see disconnected gateways labelled; clients only see what works. */
@@ -27,6 +27,12 @@ export function PaymentOptions({ amount, providers, showUnconfigured = false, on
   invoiceNumber?: string
   sharePhone?: string | null
   shareName?: string | null
+  /** Portal: open the checkout for the payer. Staff: only create + share the link. */
+  autoOpen?: boolean
+  /** Button label override (staff sends a link instead of paying). */
+  ctaLabel?: string
+  /** Note shown under a created link (e.g. that Razorpay auto-notified the client). */
+  createdHint?: string
 }) {
   const [pendingProvider, setPendingProvider] = useState<GatewayProviderId | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -45,6 +51,7 @@ export function PaymentOptions({ amount, providers, showUnconfigured = false, on
       try {
         const link = await onCreateLink(provider)
         setCreatedLink(link.url)
+        if (!autoOpen) return
         // The link is created by an async server action, so by the time we
         // get here the click's transient activation may be gone and popup
         // blockers swallow window.open. The created link stays on screen
@@ -90,13 +97,16 @@ export function PaymentOptions({ amount, providers, showUnconfigured = false, on
             onClick={() => pay(provider.id)}
           >
             <CreditCard className="h-4 w-4 mr-2" aria-hidden="true" />
-            {pendingProvider === provider.id ? "Creating link…" : `Pay with ${provider.name}`}
+            {pendingProvider === provider.id ? "Creating link…" : ctaLabel ?? `Pay with ${provider.name}`}
             {!provider.configured && (
               <Badge variant="secondary" className="ml-2">Not configured</Badge>
             )}
           </Button>
         ))}
       </div>
+      {createdLink && createdHint && (
+        <p role="status" className="text-sm text-muted-foreground">{createdHint}</p>
+      )}
       {createdLink && (
         <div className="flex flex-wrap items-center gap-2">
           <code className="max-w-full truncate rounded bg-muted px-2 py-1 text-xs">{createdLink}</code>
