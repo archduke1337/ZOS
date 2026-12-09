@@ -77,14 +77,26 @@ export function ClientsPage() {
   const [inviteResult, setInviteResult] = useState<{ link?: string; sentTo?: string; error?: string } | null>(null)
   const [invitePending, setInvitePending] = useState(false)
 
+  const [invitesError, setInvitesError] = useState("")
   useEffect(() => {
     if (!clientModalOpen || !selectedClient || !canInvite) return
     let cancelled = false
+    const clientId = selectedClient.$id
     listWorkspaceInvites()
-      .then(all => { if (!cancelled) setPendingInvites(all.filter(i => i.kind === "client" && i.targetId === selectedClient.$id).map(({ id, email, expiresAt }) => ({ id, email, expiresAt }))) })
-      .catch(() => { if (!cancelled) setPendingInvites([]) })
+      .then(all => {
+        if (!cancelled) {
+          setInvitesError("")
+          setPendingInvites(all.filter(i => i.kind === "client" && i.targetId === clientId).map(({ id, email, expiresAt }) => ({ id, email, expiresAt })))
+        }
+      })
+      .catch(error => {
+        if (!cancelled) {
+          setPendingInvites([])
+          setInvitesError(actionErrorMessage(error, "Couldn't load pending invitations."))
+        }
+      })
     return () => { cancelled = true }
-  }, [clientModalOpen, selectedClient, canInvite])
+  }, [clientModalOpen, selectedClient?.$id, canInvite])
 
   function revokePendingInvite(id: string) {
     startTransition(async () => {
@@ -627,7 +639,7 @@ export function ClientsPage() {
                           </div>
                         ))
                       ) : (
-                        <p className="text-sm text-muted-foreground text-center py-4">No pending invitations</p>
+                        <p className="text-sm text-muted-foreground text-center py-4">{invitesError || "No pending invitations"}</p>
                       )}
                     </div>
                   </div>

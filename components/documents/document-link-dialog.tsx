@@ -1,5 +1,7 @@
 "use client"
 
+import { actionErrorMessage, reloadOnceForStaleDeployment } from "@/lib/ui/action-error"
+
 import { useState, useTransition } from "react"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
@@ -39,7 +41,7 @@ export function DocumentLinkDialog({ doc, onClose }: { doc: Doc | null; onClose:
         await unlinkDocument(linkId)
         void mutateLinks()
       } catch (cause) {
-        setError(cause instanceof Error ? cause.message : "Could not detach the document.")
+        if (!reloadOnceForStaleDeployment(cause)) setError(actionErrorMessage(cause, "Could not detach the document."))
       }
     })
   }
@@ -53,7 +55,7 @@ export function DocumentLinkDialog({ doc, onClose }: { doc: Doc | null; onClose:
         setLinkedTo(options.find(option => option.id === targetId)?.name ?? "the record")
         void mutateLinks()
       } catch (cause) {
-        setError(cause instanceof Error ? cause.message : "Could not attach the document.")
+        if (!reloadOnceForStaleDeployment(cause)) setError(actionErrorMessage(cause, "Could not attach the document."))
       }
     })
   }

@@ -1,5 +1,7 @@
 "use client"
 
+import { actionErrorMessage, reloadOnceForStaleDeployment } from "@/lib/ui/action-error"
+
 import { useState, useTransition } from "react"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
@@ -45,7 +47,7 @@ export function PaymentOptions({ amount, providers, showUnconfigured = false, on
         setCreatedLink(link.url)
         window.open(link.url, "_blank", "noopener,noreferrer")
       } catch (cause) {
-        setError(cause instanceof Error ? cause.message : "The payment link could not be created.")
+        if (!reloadOnceForStaleDeployment(cause)) setError(actionErrorMessage(cause, "The payment link could not be created."))
       } finally {
         setPendingProvider(null)
       }

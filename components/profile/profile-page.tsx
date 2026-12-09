@@ -1,5 +1,7 @@
 "use client"
 
+import { toastActionError } from "@/lib/ui/action-error"
+
 import { initials } from "@/lib/ui/names"
 import { PageHeading } from "@/components/ui/page-heading"
 
@@ -53,7 +55,7 @@ export function ProfilePage() {
         formData.append("name", data.name)
         const result = await updateProfile(formData)
         if (!result.success) {
-          throw new Error(result.error)
+          throw new Error(result.error || "Failed to update profile")
         }
         await refresh()
         toast({
@@ -61,11 +63,7 @@ export function ProfilePage() {
           description: "Your profile has been updated successfully.",
         })
       } catch (error) {
-        toast({
-          variant: "destructive",
-          title: "Error",
-          description: error instanceof Error ? error.message : "Failed to update profile",
-        })
+        toastActionError(toast, error, "Failed to update profile")
       }
     })
   }

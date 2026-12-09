@@ -1,5 +1,7 @@
 "use client"
 
+import { toastActionError } from "@/lib/ui/action-error"
+
 import { AuditTimestamps } from "@/components/ui/audit-timestamps"
 import { formatLongDate } from "@/lib/dates"
 
@@ -163,11 +165,7 @@ export function QuotesPage() {
         resetForm()
         toast({ title: "Quotation created" })
       } catch (error) {
-        toast({
-          title: "Error",
-          description: error instanceof Error ? error.message : "Failed to create quotation",
-          variant: "destructive",
-        })
+        toastActionError(toast, error, "Failed to create quotation")
       }
     })
   }
@@ -179,11 +177,7 @@ export function QuotesPage() {
         await mutate()
         toast({ title: "Success", description: `Quotation marked as ${status}` })
       } catch (error) {
-        toast({
-          title: "Error",
-          description: error instanceof Error ? error.message : "Failed to update quotation",
-          variant: "destructive",
-        })
+        toastActionError(toast, error, "Failed to update quotation")
       }
     })
   }
@@ -196,11 +190,7 @@ export function QuotesPage() {
         await mutate()
         toast({ title: "Quotation deleted" })
       } catch (error) {
-        toast({
-          title: "Error",
-          description: error instanceof Error ? error.message : "Failed to delete quotation",
-          variant: "destructive",
-        })
+        toastActionError(toast, error, "Failed to delete quotation")
       }
     })
   }

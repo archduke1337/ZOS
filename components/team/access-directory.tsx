@@ -1,5 +1,7 @@
 "use client"
 
+import { actionErrorMessage, reloadOnceForStaleDeployment } from "@/lib/ui/action-error"
+
 import { useState } from "react"
 import { getWorkspaceAccessDirectory, removeClientUser, revokeWorkspaceStaff } from "@/lib/appwrite/data-actions"
 import { Button } from "@/components/ui/button"
@@ -33,8 +35,8 @@ export function AccessDirectory({ staff, clients }: Pick<Directory, "staff" | "c
       await (selected.kind === "staff" ? revokeWorkspaceStaff(selected.id) : removeClientUser(selected.id))
       setMessage(selected.kind === "staff" ? "Staff access removed." : "Client portal access removed.")
       setSelected(null)
-    } catch {
-      setError("Access could not be removed. Refresh the list and try again.")
+    } catch (error) {
+      if (!reloadOnceForStaleDeployment(error)) setError(actionErrorMessage(error, "Access could not be removed. Refresh the list and try again."))
     } finally {
       setPending(false)
     }

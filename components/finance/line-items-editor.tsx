@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { formatCurrency } from "@/lib/finance/money"
+import { actionErrorMessage, reloadOnceForStaleDeployment } from "@/lib/ui/action-error"
 import { Plus, Trash2 } from "lucide-react"
 
 export type LineItem = { $id: string; description: string; quantity: number; unitPrice: number; amount?: number }
@@ -132,7 +133,7 @@ export function LineItemsEditor({ kind, documentId, items, onChanged }: {
         setUnitPrice("")
         onChanged()
       } catch (cause) {
-        setError(cause instanceof Error ? cause.message : `Could not add the line to this ${noun}.`)
+        if (!reloadOnceForStaleDeployment(cause)) setError(actionErrorMessage(cause, `Could not add the line to this ${noun}.`))
       }
     })
   }
@@ -149,7 +150,7 @@ export function LineItemsEditor({ kind, documentId, items, onChanged }: {
         }
         onChanged()
       } catch (cause) {
-        setError(cause instanceof Error ? cause.message : `Could not remove the line.`)
+        if (!reloadOnceForStaleDeployment(cause)) setError(actionErrorMessage(cause, "Could not remove the line."))
       }
     })
   }

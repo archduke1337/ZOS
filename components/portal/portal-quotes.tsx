@@ -1,5 +1,7 @@
 "use client"
 
+import { toastActionError } from "@/lib/ui/action-error"
+
 import { EmptyState } from "@/components/ui/empty-state"
 
 import { formatDate } from "@/lib/dates"
@@ -39,11 +41,7 @@ export function PortalQuotes() {
         await mutate()
         toast({ title: decision === "accepted" ? "Quotation accepted" : "Quotation declined" })
       } catch (error) {
-        toast({
-          title: "Could not save your response",
-          description: error instanceof Error ? error.message : "Try again or contact your agency.",
-          variant: "destructive",
-        })
+        toastActionError(toast, error, "Try again or contact your agency.", "Could not save your response")
       }
     })
   }

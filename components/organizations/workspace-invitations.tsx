@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button"
 import { SelectField } from "@/components/ui/select"
 import { Input } from "@/components/ui/input"
 import { createWorkspaceInvite, resendWorkspaceInvite, revokeWorkspaceInvite } from "@/lib/workspaces/invite-actions"
+import { actionErrorMessage, reloadOnceForStaleDeployment } from "@/lib/ui/action-error"
 
 type Option = { id: string; name: string }
 type Invitation = { id: string; email: string; kind: string; expiresAt: string }
@@ -23,8 +24,9 @@ export function WorkspaceInvitations({ staffRole, clients, invitations }: {
       if ("error" in created) return { error: created.error }
       const link = new URL(created.path, window.location.origin).href
       return created.emailed ? { link, sentTo: email } : { link, emailError: created.emailError }
-    } catch {
-      return { error: "Couldn't create the invitation. Check your access and try again." }
+    } catch (error) {
+      if (reloadOnceForStaleDeployment(error)) return {}
+      return { error: actionErrorMessage(error, "Couldn't create the invitation. Check your access and try again.") }
     }
   }, {})
 
@@ -43,8 +45,8 @@ export function WorkspaceInvitations({ staffRole, clients, invitations }: {
         sentTo: result.emailed ? email : undefined,
         error: result.emailed ? undefined : result.emailError,
       })
-    } catch {
-      setResent({ id, error: "Couldn't resend the invitation." })
+    } catch (error) {
+      if (!reloadOnceForStaleDeployment(error)) setResent({ id, error: actionErrorMessage(error, "Couldn't resend the invitation.") })
     } finally {
       setResending(null)
     }

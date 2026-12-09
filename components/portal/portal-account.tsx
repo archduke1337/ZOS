@@ -1,5 +1,7 @@
 "use client"
 
+import { toastActionError } from "@/lib/ui/action-error"
+
 import { useState, useTransition } from "react"
 import { PageHeading } from "@/components/ui/page-heading"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -28,7 +30,7 @@ export function PortalAccount({ name, email }: { name?: string; email?: string }
         await refresh()
         toast({ title: "Name updated" })
       } catch (error) {
-        toast({ title: "Could not save your name", description: error instanceof Error ? error.message : "Try again.", variant: "destructive" })
+        toastActionError(toast, error, "Try again.", "Could not save your name")
       }
     })
   }

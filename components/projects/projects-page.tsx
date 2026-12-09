@@ -1,5 +1,7 @@
 "use client"
 
+import { toastActionError } from "@/lib/ui/action-error"
+
 import { AuditTimestamps } from "@/components/ui/audit-timestamps"
 import { formatLongDate } from "@/lib/dates"
 
@@ -148,11 +150,7 @@ export function ProjectsPage() {
         setCreateFormState(emptyProjectForm)
         toast({ title: "Project created" })
       } catch (error) {
-        toast({
-          title: "Error",
-          description: error instanceof Error ? error.message : "Failed to create project",
-          variant: "destructive",
-        })
+        toastActionError(toast, error, "Failed to create project")
       }
     })
   }
@@ -165,11 +163,7 @@ export function ProjectsPage() {
         await mutateProjects()
         toast({ title: "Project deleted" })
       } catch (error) {
-        toast({
-          title: "Error",
-          description: error instanceof Error ? error.message : "Failed to delete project",
-          variant: "destructive",
-        })
+        toastActionError(toast, error, "Failed to delete project")
       }
     })
   }
@@ -212,11 +206,7 @@ export function ProjectsPage() {
         setEditingProject(null)
         toast({ title: "Project updated" })
       } catch (error) {
-        toast({
-          title: "Error",
-          description: error instanceof Error ? error.message : "Failed to update project",
-          variant: "destructive",
-        })
+        toastActionError(toast, error, "Failed to update project")
       }
     })
   }
