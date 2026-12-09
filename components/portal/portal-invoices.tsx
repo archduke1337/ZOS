@@ -45,8 +45,7 @@ export function PortalInvoices() {
     inv.invoiceNumber.toLowerCase().includes(search.toLowerCase()),
   )
 
-  const fmt = (n: number) =>
-    n.toLocaleString("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 })
+  const fmt = (n: number) => formatCurrency(n, "INR", "en-IN", 0)
 
   return (
     <PortalLayout>
@@ -91,7 +90,7 @@ export function PortalInvoices() {
                     <TableCell className="text-right">{fmt(inv.total)}</TableCell>
                     <TableCell>
                       <Badge variant={statusVariant[inv.status] ?? "secondary"}>
-                        {inv.status.replace("_", " ")}
+                        {invoiceStatusConfig[inv.status]?.label ?? inv.status.replace("_", " ")}
                       </Badge>
                     </TableCell>
                     <TableCell className="text-right">
@@ -139,12 +138,14 @@ export function PortalInvoices() {
                   <div className="flex justify-between"><dt className="text-muted-foreground">Discount</dt><dd>-{formatCurrency(detail.invoice.discount ?? 0)}</dd></div>
                 )}
                 <div className="flex justify-between font-semibold"><dt>Total</dt><dd>{formatCurrency(detail.invoice.total)}</dd></div>
+                {detail.paid > 0 && <div className="flex justify-between"><dt className="text-muted-foreground">Paid so far</dt><dd>{formatCurrency(detail.paid)}</dd></div>}
+                {detail.paid > 0 && detail.balance > 0 && <div className="flex justify-between font-medium"><dt>Balance due</dt><dd>{formatCurrency(detail.balance)}</dd></div>}
               </dl>
               {detail.invoice.notes && <p className="text-muted-foreground">{detail.invoice.notes}</p>}
-              {detail.invoice.status !== "paid" && detail.invoice.status !== "cancelled" && (
+              {detail.invoice.status !== "paid" && detail.invoice.status !== "cancelled" && detail.balance > 0 && (
                 <PaymentOptions
                   invoiceNumber={detail.invoice.invoiceNumber}
-                  amount={detail.invoice.total}
+                  amount={detail.balance}
                   upiId={detail.invoice.upiId}
                   providers={providers}
                   onCreateLink={provider => createPortalPaymentLink(detail.invoice.$id, provider)}

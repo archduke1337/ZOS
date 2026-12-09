@@ -25,6 +25,11 @@ export function paidCents(payments: PaymentLike[]): number {
   return payments.reduce((sum, payment) => sum + toCents(payment.amount), 0)
 }
 
+/** Cents still owed on an invoice. One implementation for every charge path (staff link, portal link, webhook booking, UI). */
+export function remainingCents(total: number, payments: PaymentLike[]): number {
+  return toCents(total) - paidCents(payments)
+}
+
 /** Month/day comparison that is stable for stored ISO date-times. */
 export function isPastDue(dueDate: string | null | undefined, today: string): boolean {
   if (!dueDate) return false

@@ -19,6 +19,7 @@ import {
   assertStatusTransition,
   assertTotalCoversPayments,
   paidCents as sumPaidCents,
+  remainingCents,
   statusAfterPaymentChange,
   toCents,
 } from "@/lib/finance/invoice-state"
@@ -1883,9 +1884,9 @@ async function payableInvoiceBalance(databases: StaffDatabases, invoiceId: strin
   const payments = await listAllDocuments<InvoicePayment>(databases, C.invoicePayments, [
     Query.equal("invoice", invoiceId), Query.orderAsc("$id"),
   ])
-  const remainingCents = toCents(invoice.total) - sumPaidCents(payments)
-  if (remainingCents <= 0) throw new AppError("invalid", "There is no balance left to pay on this invoice.")
-  return { invoice, amount: remainingCents / 100 }
+  const remaining = remainingCents(invoice.total, payments)
+  if (remaining <= 0) throw new AppError("invalid", "There is no balance left to pay on this invoice.")
+  return { invoice, amount: remaining / 100 }
 }
 
 /** Which payment providers this deployment has connected (names and on/off only, no credentials). */
@@ -2599,9 +2600,30 @@ export async function getPortalInvoiceDetail(invoiceId: string) {
     const items = await listAllDocuments<InvoiceItem>(databases, C.invoiceItems, [
       Query.equal("invoice", invoiceId), Query.orderAsc("sortOrder"), Query.orderAsc("$id"),
     ])
+    const payments = await listAllDocuments<InvoicePayment>(databases, C.invoicePayments, [
+      Query.equal("invoice", invoiceId), Query.orderAsc("$id"),
+    ])
+    // Field-pick the invoice: the portal must never receive the raw row
+    // (creator id, internal relations, permissions). Paid/balance ride
+    // along so the client pays the remainder, not the full total.
     return {
-      invoice: plainAppwriteData(invoice) as unknown as Invoice,
+      invoice: {
+        $id: invoice.$id,
+        invoiceNumber: invoice.invoiceNumber,
+        status: invoice.status,
+        subtotal: invoice.subtotal,
+        taxRate: invoice.taxRate,
+        taxAmount: invoice.taxAmount,
+        discount: invoice.discount,
+        total: invoice.total,
+        issueDate: invoice.issueDate,
+        dueDate: invoice.dueDate,
+        notes: invoice.notes,
+        upiId: invoice.upiId,
+      },
       items: items.map(({ description, quantity, unitPrice, amount }) => ({ description, quantity, unitPrice, amount })),
+      paid: sumPaidCents(payments) / 100,
+      balance: remainingCents(Number(invoice.total), payments) / 100,
     }
   } catch (error) {
     throw toActionError(error, "portal invoice")

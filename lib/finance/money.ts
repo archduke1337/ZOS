@@ -7,11 +7,12 @@ export function formatCompactCurrency(amount: number): string {
   return `₹${amount}`
 }
 
-export function formatCurrency(amount: number, currency = "INR", locale = "en-IN"): string {
+export function formatCurrency(amount: number, currency = "INR", locale = "en-IN", fractionDigits = 2): string {
   const safeAmount = Number.isFinite(amount) ? amount : 0
+  const digits = Number.isInteger(fractionDigits) && fractionDigits >= 0 && fractionDigits <= 3 ? fractionDigits : 2
   const candidate = typeof currency === "string" ? currency.trim().toUpperCase() : ""
   const safeCurrency = /^[A-Z]{3}$/.test(candidate) ? candidate : "INR"
-  const options = { style: "currency", currency: safeCurrency, minimumFractionDigits: 2, maximumFractionDigits: 2 } as const
+  const options = { style: "currency", currency: safeCurrency, minimumFractionDigits: digits, maximumFractionDigits: digits } as const
   try {
     return new Intl.NumberFormat(locale, options).format(safeAmount)
   } catch {

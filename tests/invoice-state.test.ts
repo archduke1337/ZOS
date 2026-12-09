@@ -8,6 +8,7 @@ import {
   assertTotalCoversPayments,
   isPastDue,
   paidCents,
+  remainingCents,
   statusAfterPaymentChange,
   toCents,
 } from "../lib/finance/invoice-state"
@@ -28,6 +29,9 @@ test("money converts to integer cents and sums without float drift", () => {
   assert.equal(toCents(0.1 + 0.2), 30)
   assert.equal(paidCents([{ amount: 0.1 }, { amount: 0.2 }]), 30)
   assert.equal(paidCents([]), 0)
+  assert.equal(remainingCents(100, [{ amount: 40 }]), 6000)
+  assert.equal(remainingCents(100, []), 10000)
+  assert.equal(remainingCents(0.3, [{ amount: 0.1 }, { amount: 0.2 }]), 0)
 })
 
 test("payment status derives paid, partially paid, and reverts to sent or overdue", () => {

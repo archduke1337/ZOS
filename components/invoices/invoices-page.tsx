@@ -31,6 +31,7 @@ import { PaymentOptions } from "@/components/payments/payment-options"
 import { createInvoice, createStaffPaymentLink, updateInvoice, deleteInvoice, recordPayment, getInvoice, getInvoiceItems } from "@/lib/appwrite/data-actions"
 import { useToast } from "@/hooks/use-toast"
 import { formatCurrency } from "@/lib/finance/money"
+import { remainingCents } from "@/lib/finance/invoice-state"
 import { calculateDocumentTotals } from "@/lib/finance/documents"
 import { DraftLineItemsEditor, LineItemsEditor as DocumentLineItemsEditor, type LineItem as DocumentLineItem } from "@/components/finance/line-items-editor"
 import type { Invoice, Client, Project } from "@/lib/appwrite/types"
@@ -655,7 +656,7 @@ export function InvoicesPage() {
               {["sent", "partially_paid", "overdue"].includes(viewInvoice.status) && (
                 <PaymentOptions
                   invoiceNumber={viewInvoice.invoiceNumber}
-                  amount={Math.max(0, viewInvoice.total - payments.filter(p => relationId(p.invoice) === viewInvoice.$id).reduce((sum, p) => sum + p.amount, 0))}
+                  amount={Math.max(0, remainingCents(viewInvoice.total, payments.filter(p => relationId(p.invoice) === viewInvoice.$id))) / 100}
                   upiId={viewInvoice.upiId}
                   providers={paymentProviders}
                   showUnconfigured
