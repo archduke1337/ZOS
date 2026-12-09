@@ -57,6 +57,9 @@ export {
 // Document & Document Link
 export { documentLinkSchema } from "./document"
 
+// Templates (invoice / quotation / contract)
+export { templateSchema, templateUpdateSchema, templateKindSchema, type TemplateInput, type TemplateUpdateInput } from "./template"
+
 // Shared field primitives
 export { quantitySchema, unitPriceSchema, taxRateSchema, discountSchema, positiveMoneySchema, documentItemSchema, invoiceStatusSchema, prioritySchema } from "./fields"
 

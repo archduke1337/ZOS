@@ -24,6 +24,7 @@ const protectedRoutes = [
   "/profile",
   "/portal",
   "/organizations",
+  "/templates",
 ]
 
 function appwriteConnectSrc(): string {

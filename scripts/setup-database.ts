@@ -37,6 +37,7 @@ import {
   type RelDef,
   type IdxDef,
 } from "../lib/appwrite/schema";
+import { DEFAULT_TEMPLATES } from "../lib/templates/seeds";
 
 // Load environment variables from .env.local, falling back to .env
 dotenv.config({
@@ -621,6 +622,35 @@ async function seedDefaultData() {
       if (errorCode(e) === 401 || errorCode(e) === 403) throw e;
       failSetup(`Role ${role.name}: ${errorMessage(e)}`);
     }
+  }
+
+  // Seed document templates (invoice / quotation / contract drafts) once by
+  // kind+name; admins edit them afterwards in the Templates UI.
+  try {
+    const existing = await databases.listRows({
+      databaseId: DATABASE_ID!, tableId: collectionId("templates"), queries: [Query.limit(100)],
+    });
+    const existingKeys = new Set(
+      existing.rows.map((doc) => {
+        const row = doc as unknown as { kind?: string; name?: string };
+        return `${row.kind}:${row.name}`;
+      })
+    );
+    for (const template of DEFAULT_TEMPLATES) {
+      const key = `${template.kind}:${template.name}`;
+      if (existingKeys.has(key)) {
+        logSkip(`Template: ${template.name}`);
+        continue;
+      }
+      await databases.createRow({
+        databaseId: DATABASE_ID!, tableId: collectionId("templates"), rowId: ID.unique(),
+        data: { kind: template.kind, name: template.name, description: template.description, body: template.body },
+      });
+      logSuccess(`Template: ${template.name}`);
+    }
+  } catch (e) {
+    if (errorCode(e) === 401 || errorCode(e) === 403) throw e;
+    failSetup(`Templates: ${errorMessage(e)}`);
   }
 }
 
