@@ -275,6 +275,10 @@ const budgets: CollDef = {
     { key: "totalAmount", type: "float", required: true, min: 0 },
     { key: "currency", type: "string", size: 3, required: false, defaultValue: "INR" },
     { key: "notes", type: "string", size: 1000, required: false },
+    // Optimistic-concurrency counter: payment flows increment it inside
+    // their transaction; Appwrite conflicts competing writers (verified
+    // live — same-value writes do NOT conflict, changed values do).
+    { key: "version", type: "integer", required: false, defaultValue: 0, min: 0 },
     // 'project' is a relationship → projects
   ],
 };
@@ -383,6 +387,8 @@ const invoices: CollDef = {
     // 2000 not 10000: cumulative column size per table is capped (see projects).
     { key: "internalNotes", type: "string", size: 2000, required: false },
     { key: "createdBy", type: "string", size: 36, required: false },
+    // Optimistic-concurrency counter (see budgets.version).
+    { key: "version", type: "integer", required: false, defaultValue: 0, min: 0 },
     // 'client' is a relationship → clients
   ],
 };

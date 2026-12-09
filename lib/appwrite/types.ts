@@ -225,6 +225,7 @@ export interface Budget extends Models.Row {
   totalAmount: number;
   currency: string;
   notes: string | null;
+  version: number | null;
   // Relationship FK
   project: string; // ID of related Project
   // Reverse relationship
@@ -297,6 +298,7 @@ export interface Invoice extends Models.Row {
   notes: string | null;
   internalNotes: string | null;
   createdBy: string | null;
+  version: number | null;
   // Relationship FK
   client: string | null; // ID of related Client
   // Reverse relationships

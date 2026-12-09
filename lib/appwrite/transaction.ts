@@ -1,7 +1,13 @@
 import "server-only"
 
 import type { createAdminClient } from "./server"
-import { toActionError } from "@/lib/errors"
+import { AppError, toActionError } from "@/lib/errors"
+
+/** Appwrite OCC abort when a competing transaction committed first. */
+export function isTransactionConflict(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error ?? "")
+  return /transaction has a conflict|conflict/i.test(message)
+}
 
 export type DatabasesClient = Awaited<ReturnType<typeof createAdminClient>>["databases"]
 
@@ -25,6 +31,10 @@ export async function withTransaction<T>(databases: DatabasesClient, operation: 
     if (transactionId) {
       await databases.updateTransaction({ transactionId, rollback: true }).catch(() => undefined)
     }
-    throw error instanceof TxAbort ? error : toActionError(error)
+    if (error instanceof TxAbort) throw error
+    if (isTransactionConflict(error)) {
+      throw new AppError("conflict", "This record was just changed by someone else. Refresh the page and try again.", { cause: error })
+    }
+    throw toActionError(error)
   }
 }

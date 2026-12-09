@@ -35,6 +35,13 @@ test("schema defaults agree with the app: taxRate defaults to 0 everywhere", () 
   assert.equal(parsed.taxRate, 0)
 })
 
+test("optimistic-concurrency version counters exist on invoices and budgets", () => {
+  // Same-value staged writes were proven live NOT to conflict in TablesDB;
+  // these counters are what serialise concurrent money writes.
+  assert.equal(attribute("invoices", "version").type, "integer")
+  assert.equal(attribute("budgets", "version").type, "integer")
+})
+
 test("idempotency and gateway dedupe columns exist with unique backstops", () => {
   assert.ok(attribute("invoice_payments", "idempotencyKey"))
   assert.ok(attribute("invoice_payments", "gatewayReference"))

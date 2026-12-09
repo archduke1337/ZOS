@@ -305,11 +305,16 @@ async function assertWithinBudget(databases: StaffDatabases, budgetId: string, c
   return budget
 }
 
-/** Stage a write to the budget row so competing installment changes conflict. */
-async function stageBudget(databases: StaffDatabases, budget: { $id: string; totalAmount?: unknown }, transactionId: string) {
+/**
+ * Stage a write to the budget row so competing installment changes conflict.
+ * Increments `version`: same-value writes do not conflict in TablesDB
+ * (verified live), changed values do.
+ */
+async function stageBudget(databases: StaffDatabases, budget: { $id: string; totalAmount?: unknown; version?: unknown }, transactionId: string) {
+  const currentVersion = typeof budget.version === "number" ? budget.version : 0
   await databases.updateRow({
     databaseId: await workspaceDatabaseId(), tableId: C.budgets, rowId: budget.$id,
-    data: { totalAmount: Number(budget.totalAmount) }, permissions: undefined, transactionId,
+    data: { totalAmount: Number(budget.totalAmount), version: currentVersion + 1 }, permissions: undefined, transactionId,
   })
 }
 

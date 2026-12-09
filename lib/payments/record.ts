@@ -19,16 +19,24 @@ export type RecordGatewayResult =
   | { recorded: false; reason: "duplicate" | "already_paid" | "cancelled" | "draft" | "invoice_not_found" }
 
 /**
- * Read the invoice snapshot, then stage a write to a real attribute so
- * competing transactions conflict. Writing an empty payload relies on
- * Appwrite accepting a no-op update, which is not guaranteed across versions.
- * Shared by staff payments, invoice edits, recalculation and the gateway.
+ * Read the invoice snapshot, then stage a write so competing transactions
+ * conflict. The staged write must CHANGE a value: verified live against
+ * TablesDB (scripts/verify-transactions.ts) that rewriting the same status
+ * does not conflict — two concurrent ₹100 payments against a ₹100 invoice
+ * both committed — while incrementing the `version` counter does conflict
+ * and serialises writers. Shared by staff payments, invoice edits,
+ * recalculation and the gateway.
  */
 export async function stageInvoiceForPayment(databases: Awaited<ReturnType<typeof createAdminClient>>["databases"], invoiceId: string, transactionId: string): Promise<Invoice> {
   const databaseId = await workspaceDatabaseId()
   const invoice = await databases.getRow({ databaseId, tableId: C.invoices, rowId: invoiceId, transactionId })
   const status = typeof invoice.status === "string" ? invoice.status : "draft"
-  await databases.updateRow({ databaseId, tableId: C.invoices, rowId: invoiceId, data: { status }, permissions: undefined, transactionId })
+  const currentVersion = typeof invoice.version === "number" ? invoice.version : 0
+  await databases.updateRow({
+    databaseId, tableId: C.invoices, rowId: invoiceId,
+    data: { status, version: currentVersion + 1 },
+    permissions: undefined, transactionId,
+  })
   return invoice as unknown as Invoice
 }
 
