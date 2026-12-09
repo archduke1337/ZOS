@@ -649,6 +649,8 @@ const activities: CollDef = {
         "service",
         "deliverable",
         "role",
+        "template",
+        "contract",
       ],
       required: true,
     },

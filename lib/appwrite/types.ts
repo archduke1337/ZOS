@@ -97,7 +97,9 @@ export type ActivityTargetType =
   | "budget"
   | "service"
   | "deliverable"
-  | "role";
+  | "role"
+  | "template"
+  | "contract";
 
 // ============================================================================
 // 1. IDENTITY & ACCESS MANAGEMENT
