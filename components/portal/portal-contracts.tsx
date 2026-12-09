@@ -2,8 +2,8 @@
 
 import { useState, useTransition, type FormEvent } from "react"
 import useSWR from "swr"
-import { ArrowLeft, CheckCircle2, Eye, FileSignature } from "lucide-react"
-import { acceptPortalContract, getPortalContractDetail, getPortalContracts } from "@/lib/appwrite/data-actions"
+import { ArrowLeft, CheckCircle2, Download, Eye, FileSignature } from "lucide-react"
+import { acceptPortalContract, createPortalDocumentDownloadUrl, getPortalContractDetail, getPortalContracts } from "@/lib/appwrite/data-actions"
 import { toastActionError } from "@/lib/ui/action-error"
 import { useToast } from "@/hooks/use-toast"
 import { usePortalClient } from "@/hooks/use-data"
@@ -74,6 +74,25 @@ export function PortalContracts() {
 
   const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.signerEmail.trim())
   const formValid = form.signerName.trim().length > 0 && form.signatureText.trim().length > 0 && emailValid && form.agreed
+
+  const [downloadingCopy, setDownloadingCopy] = useState(false)
+
+  async function handleDownloadSignedCopy(documentId: string) {
+    if (downloadingCopy) return
+    setDownloadingCopy(true)
+    try {
+      const url = await createPortalDocumentDownloadUrl(documentId)
+      if (!url) throw new Error("Download unavailable")
+      const opened = window.open(url, "_blank", "noopener,noreferrer")
+      if (!opened) {
+        toast({ title: "Popup blocked", description: "Your browser blocked the download. Allow popups for this site, then tap Download again.", variant: "destructive" })
+      }
+    } catch (caught) {
+      toastActionError(toast, caught, "Download unavailable. Refresh and try again.", "Download failed")
+    } finally {
+      setDownloadingCopy(false)
+    }
+  }
 
   function handleSign(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -150,11 +169,25 @@ export function PortalContracts() {
                       <dd className="break-all font-mono text-xs" title={detail.acceptance.bodyHash}>{shortHash(detail.acceptance.bodyHash)}</dd>
                     </div>
                   </dl>
-                  <p className="text-xs text-muted-foreground">
-                    {detail.acceptance.signedCopyDocumentId
-                      ? "A signed copy of this contract is filed with your documents."
-                      : "Your acceptance is recorded above. A signed-copy file could not be filed automatically — contact your agency if you need a copy."}
-                  </p>
+                  {detail.acceptance.signedCopyDocumentId ? (
+                    <div className="flex flex-wrap items-center gap-3">
+                      <p className="text-xs text-muted-foreground">A signed copy of this contract is filed with your documents.</p>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="min-h-11 sm:min-h-8"
+                        disabled={downloadingCopy}
+                        onClick={() => { void handleDownloadSignedCopy(detail.acceptance!.signedCopyDocumentId as string) }}
+                      >
+                        <Download className="mr-1 h-4 w-4" aria-hidden /> {downloadingCopy ? "Preparing…" : "Download signed copy"}
+                      </Button>
+                    </div>
+                  ) : (
+                    <p className="text-xs text-muted-foreground">
+                      Your acceptance is recorded above. A signed-copy file could not be filed automatically — contact your agency if you need a copy.
+                    </p>
+                  )}
                 </CardContent>
               </Card>
             ) : detail.contract.status === "sent" && (viewOnly || !detail.canSign) ? (
