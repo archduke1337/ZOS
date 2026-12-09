@@ -2,7 +2,7 @@ import "server-only"
 
 import { AppError } from "@/lib/errors"
 import { readPaymentsConfig } from "./config"
-import { createRazorpayPaymentLink } from "./razorpay"
+import { cancelRazorpayPaymentLink, createRazorpayPaymentLink } from "./razorpay"
 import type { CreatedPaymentLink, PaymentLinkRequest } from "./types"
 
 /**
@@ -25,4 +25,11 @@ export async function createPaymentLink(
     throw new AppError("unavailable", "Razorpay is not connected yet. Online payments open once the provider account is set up.")
   }
   return createRazorpayPaymentLink(request, callbackUrl, config)
+}
+
+/** Best-effort cancel of a superseded link; never throws. */
+export async function cancelPaymentLink(referenceId: string): Promise<boolean> {
+  const config = readPaymentsConfig()
+  if (!config.razorpay.configured) return false
+  return cancelRazorpayPaymentLink(referenceId, config)
 }

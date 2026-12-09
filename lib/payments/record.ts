@@ -44,6 +44,65 @@ export async function syncInvoicePaymentStatus(databases: Awaited<ReturnType<typ
   return status
 }
 
+type GatewayEventInput = {
+  eventType: string
+  reason: string
+  invoiceId?: string | null
+  providerPaymentId?: string | null
+  amountCents?: number | null
+}
+
+/**
+ * Dead-letter write for gateway money that could not be booked. Best-effort:
+ * a failed event write must never mask the webhook outcome, but the row is
+ * what makes "client paid, invoice cancelled" reconcilable from the app
+ * instead of from server logs.
+ */
+async function writeGatewayEvent(databases: Awaited<ReturnType<typeof createAdminClient>>["databases"], input: GatewayEventInput): Promise<void> {
+  try {
+    await databases.createRow({
+      databaseId: await workspaceDatabaseId(), tableId: C.gatewayEvents, rowId: ID.unique(),
+      data: {
+        eventType: input.eventType.slice(0, 100),
+        invoiceId: input.invoiceId || null,
+        providerPaymentId: input.providerPaymentId || null,
+        amountCents: input.amountCents ?? null,
+        reason: input.reason.slice(0, 200),
+      },
+    })
+  } catch (error) {
+    console.error("[payments] gateway event write failed", { reason: input.reason, error: error instanceof Error ? error.message : "unknown" })
+  }
+}
+
+/**
+ * Record a verified gateway event we do not book automatically (partial
+ * payments, refunds, disputes). Extracts the invoice binding loosely from
+ * the signed payload; the row is for human reconciliation.
+ */
+export async function recordUnhandledGatewayEvent(eventType: string, payload: unknown): Promise<void> {
+  const recordOf = (value: unknown) => typeof value === "object" && value !== null ? value as Record<string, unknown> : null
+  const root = recordOf(payload)
+  const body = recordOf(root?.payload) ?? {}
+  const payment = recordOf(recordOf(body.payment)?.entity)
+  const link = recordOf(recordOf(body.payment_link)?.entity)
+  const notes = recordOf(link?.notes) ?? {}
+  const invoiceId = typeof notes.invoice_id === "string" && notes.invoice_id
+    ? notes.invoice_id
+    : typeof link?.reference_id === "string" && link.reference_id.startsWith("zus-")
+      ? link.reference_id.slice(4).split("-")[0]
+      : null
+  const amount = typeof payment?.amount === "number" ? payment.amount : typeof link?.amount_paid === "number" ? link.amount_paid : null
+  const { databases } = await createAdminClient()
+  await writeGatewayEvent(databases, {
+    eventType,
+    reason: "unhandled_event",
+    invoiceId,
+    providerPaymentId: typeof payment?.id === "string" ? payment.id : null,
+    amountCents: amount,
+  })
+}
+
 /**
  * Record a verified gateway payment against its invoice, using the same
  * transactional staging as the staff recordPayment action. Idempotent by
@@ -71,7 +130,7 @@ export async function recordGatewayPayment(parsed: ParsedGatewayPayment): Promis
       const existing = await listAllDocuments<InvoicePayment>(databases, C.invoicePayments, [
         Query.equal("invoice", invoice.$id), Query.orderAsc("$id"),
       ], transactionId)
-      if (existing.some(payment => payment.reference === reference)) {
+      if (existing.some(payment => payment.reference === reference || payment.gatewayReference === reference)) {
         throw new TxAbort<RecordGatewayResult>({ recorded: false, reason: "duplicate" })
       }
 
@@ -91,17 +150,57 @@ export async function recordGatewayPayment(parsed: ParsedGatewayPayment): Promis
           paymentDate: parsed.paidAt,
           paymentMethod: mapGatewayMethod(parsed.method),
           reference,
+          gatewayReference: reference,
           notes: capped ? "Razorpay payment (partially recorded earlier)" : "Razorpay payment link",
         },
         permissions: undefined, transactionId,
       })
+
+      // Money Razorpay collected beyond the remaining balance is real cash
+      // with no ledger home; dead-letter it instead of silently truncating.
+      if (capped) {
+        await databases.createRow({
+          databaseId, tableId: C.gatewayEvents, rowId: ID.unique(),
+          data: {
+            eventType: "payment_link.paid",
+            invoiceId: invoice.$id,
+            providerPaymentId: parsed.providerPaymentId,
+            amountCents: parsed.amountPaise - amountCents,
+            reason: "excess_unrecorded",
+          },
+          permissions: undefined, transactionId,
+        })
+      }
+
+      if (parsed.providerLinkId) {
+        const links = await listAllDocuments<{ $id: string }>(databases, C.paymentLinks, [
+          Query.equal("referenceId", parsed.providerLinkId),
+        ], transactionId)
+        for (const link of links) {
+          await databases.updateRow({ databaseId, tableId: C.paymentLinks, rowId: link.$id, data: { status: "paid" }, permissions: undefined, transactionId })
+        }
+      }
 
       const status = await syncInvoicePaymentStatus(databases, invoice, transactionId)
 
       return { recorded: true, status } satisfies RecordGatewayResult
     })
   } catch (error) {
-    if (error instanceof TxAbort) return error.reason as RecordGatewayResult
+    if (error instanceof TxAbort) {
+      const result = error.reason as RecordGatewayResult
+      // Paid-but-unrecorded events must survive as rows, not log lines. A
+      // duplicate needs no row: the original booking already exists.
+      if (!result.recorded && result.reason !== "duplicate") {
+        await writeGatewayEvent(databases, {
+          eventType: "payment_link.paid",
+          reason: result.reason,
+          invoiceId: parsed.invoiceId,
+          providerPaymentId: parsed.providerPaymentId,
+          amountCents: parsed.amountPaise,
+        })
+      }
+      return result
+    }
     throw error
   }
 }

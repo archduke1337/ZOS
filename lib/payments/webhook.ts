@@ -21,6 +21,8 @@ export function verifyRazorpaySignature(rawBody: string, signature: string, webh
 export type ParsedGatewayPayment = {
   invoiceId: string
   providerPaymentId: string
+  /** Razorpay payment-link id (plink_…), when the payload carries it. */
+  providerLinkId: string
   amountPaise: number
   method: string
   paidAt: string
@@ -70,6 +72,7 @@ export function parseRazorpayPaymentLinkPaid(payload: unknown): ParsedGatewayPay
   return {
     invoiceId,
     providerPaymentId,
+    providerLinkId: typeof link.id === "string" ? link.id : "",
     amountPaise,
     method: typeof payment.method === "string" ? payment.method : "other",
     paidAt: createdAt,

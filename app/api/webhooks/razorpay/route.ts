@@ -1,5 +1,5 @@
 import { verifyRazorpaySignature, parseRazorpayPaymentLinkPaid } from "@/lib/payments/webhook"
-import { recordGatewayPayment } from "@/lib/payments/record"
+import { recordGatewayPayment, recordUnhandledGatewayEvent } from "@/lib/payments/record"
 
 /**
  * Razorpay webhook receiver — the one sanctioned API route (see AGENTS.md):
@@ -14,7 +14,16 @@ export async function POST(request: Request) {
     return Response.json({ error: "Webhook is not configured." }, { status: 503 })
   }
 
+  // Legitimate payloads are ~1–2 KB. Reject oversized bodies before
+  // buffering + HMAC so unauthenticated callers cannot force large reads.
+  const declaredLength = Number(request.headers.get("content-length") ?? "")
+  if (Number.isFinite(declaredLength) && declaredLength > 65_536) {
+    return new Response("Payload too large", { status: 413 })
+  }
   const rawBody = await request.text()
+  if (rawBody.length > 65_536) {
+    return new Response("Payload too large", { status: 413 })
+  }
   const signature = request.headers.get("x-razorpay-signature") ?? ""
   if (!verifyRazorpaySignature(rawBody, signature, webhookSecret)) {
     return new Response("Invalid signature", { status: 401 })
@@ -29,6 +38,14 @@ export async function POST(request: Request) {
 
   const event = (payload as { event?: unknown })?.event
   if (event !== "payment_link.paid") {
+    // Money-adjacent events (partials, refunds, disputes) are dead-lettered
+    // for reconciliation instead of vanishing: a refunded payment must not
+    // leave the invoice looking paid forever.
+    if (typeof event === "string" && /refund|dispute|partially_paid|payment\.failed/.test(event)) {
+      await recordUnhandledGatewayEvent(event, payload).catch(error => {
+        console.error("[payments] unhandled gateway event write failed", { event, error: error instanceof Error ? error.message : "unknown" })
+      })
+    }
     return Response.json({ received: true, ignored: typeof event === "string" ? event : "unknown" })
   }
 

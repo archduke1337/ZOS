@@ -47,6 +47,7 @@ test("payment_link.paid payloads parse into a gateway payment", () => {
   assert.deepEqual(parsed, {
     invoiceId: "665f1a2b3c4d5e6f7a8b9c0d",
     providerPaymentId: "pay_XYZ789",
+    providerLinkId: "plink_ABC123",
     amountPaise: 150000,
     method: "upi",
     paidAt: new Date(1765000000 * 1000).toISOString(),

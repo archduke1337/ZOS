@@ -8,7 +8,7 @@ import { withTransaction } from "./transaction"
 import { ID, Query } from "node-appwrite"
 import { createAdminClient, getLoggedInUser, siteOrigin } from "./server"
 import { publicPaymentProviders, readPaymentsConfig } from "@/lib/payments/config"
-import { createPaymentLink } from "@/lib/payments/create"
+import { cancelPaymentLink, createPaymentLink } from "@/lib/payments/create"
 import { stageInvoiceForPayment, syncInvoicePaymentStatus } from "@/lib/payments/record"
 import type { GatewayProviderId } from "@/lib/payments/types"
 import { summarizeCollections } from "@/lib/finance/collections"
@@ -1942,6 +1942,47 @@ export async function getWorkspacePayments() {
 
 const gatewayProviderSchema = z.literal("razorpay")
 
+/**
+ * Supersede every still-active link for an invoice: cancel at the provider
+ * (best-effort) and mark locally, so at most one live link per invoice can
+ * collect. Without this, staff + portal links could both be paid and the
+ * second collection would have no ledger home.
+ */
+async function revokeActivePaymentLinks(databases: StaffDatabases, invoiceId: string) {
+  const active = await listAllDocuments<{ $id: string; referenceId: string }>(databases, C.paymentLinks, [
+    Query.equal("invoiceId", invoiceId), Query.equal("status", "active"), Query.orderAsc("$id"),
+  ])
+  for (const link of active) {
+    await cancelPaymentLink(link.referenceId)
+    await databases.updateRow({
+      databaseId: await workspaceDatabaseId(), tableId: C.paymentLinks, rowId: link.$id,
+      data: { status: "cancelled" },
+    }).catch(() => undefined)
+  }
+}
+
+async function persistPaymentLink(databases: StaffDatabases, invoiceId: string, amount: number, channel: string, link: Awaited<ReturnType<typeof createPaymentLink>>) {
+  if (!link.referenceId) return
+  try {
+    await databases.createRow({
+      databaseId: await workspaceDatabaseId(), tableId: C.paymentLinks, rowId: ID.unique(),
+      data: {
+        invoiceId,
+        provider: link.provider,
+        referenceId: link.referenceId,
+        amount,
+        status: "active",
+        channel,
+        expiresAt: new Date(Date.now() + 48 * 60 * 60 * 1000).toISOString(),
+      },
+    })
+  } catch (error) {
+    // The link already exists at the provider and is returned to the user;
+    // a persistence failure degrades tracking, it must not lose the link.
+    console.error("[payments] payment link persistence failed", { invoiceId, error: error instanceof Error ? error.message : "unknown" })
+  }
+}
+
 async function payableInvoiceBalance(databases: StaffDatabases, invoiceId: string) {
   const invoice = await databases.getRow({ databaseId: await workspaceDatabaseId(), tableId: C.invoices, rowId: invoiceId }) as unknown as Invoice
   if (invoice.status === "draft") throw new AppError("invalid", "Send the invoice before creating a payment link.")
@@ -1972,6 +2013,7 @@ export async function createStaffPaymentLink(invoiceId: string, provider: Gatewa
     const client = clientId
       ? await databases.getRow({ databaseId: await workspaceDatabaseId(), tableId: C.clients, rowId: clientId }).catch(() => null)
       : null
+    await revokeActivePaymentLinks(databases, invoiceId)
     const link = await createPaymentLink(
       {
         invoiceId,
@@ -1984,6 +2026,7 @@ export async function createStaffPaymentLink(invoiceId: string, provider: Gatewa
       },
       `${await siteOrigin()}/invoices`,
     )
+    await persistPaymentLink(databases, invoiceId, amount, "staff", link)
     await logActivity("created", invoice.invoiceNumber, "invoice", "Payment link created", invoiceId)
     return link
   })
@@ -2688,10 +2731,13 @@ export async function createPortalPaymentLink(invoiceId: string, provider: Gatew
     assertInput(gatewayProviderSchema, provider)
     const { invoice, databases } = await requirePortalInvoice(invoiceId, true)
     const { amount } = await payableInvoiceBalance(databases as StaffDatabases, invoiceId)
-    return await createPaymentLink(
+    await revokeActivePaymentLinks(databases as StaffDatabases, invoiceId)
+    const link = await createPaymentLink(
       { invoiceId, invoiceNumber: invoice.invoiceNumber, amount },
       `${await siteOrigin()}/portal/invoices`,
     )
+    await persistPaymentLink(databases as StaffDatabases, invoiceId, amount, "portal", link)
+    return link
   } catch (error) {
     throw toActionError(error, "portal payment link")
   }

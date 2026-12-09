@@ -32,6 +32,9 @@ export function buildRazorpayPayload(request: PaymentLinkRequest, callbackUrl: s
     amount: toCents(request.amount),
     currency: "INR",
     accept_partial: false,
+    // Links expire in 48h so a stale WhatsApp-forwarded link cannot collect
+    // money long after the invoice was settled another way.
+    expires_by: Math.floor(Date.now() / 1000) + 48 * 60 * 60,
     reference_id: razorpayReferenceId(request.invoiceId),
     description: `Payment for invoice ${request.invoiceNumber}`,
     ...(Object.keys(customer).length > 0 ? { customer } : {}),
@@ -66,6 +69,7 @@ export async function createRazorpayPaymentLink(
       Authorization: `Basic ${Buffer.from(`${keyId}:${keySecret}`).toString("base64")}`,
     },
     body: JSON.stringify(buildRazorpayPayload(request, callbackUrl)),
+    signal: AbortSignal.timeout(10_000),
   })
 
   if (!response.ok) {
@@ -74,9 +78,34 @@ export async function createRazorpayPaymentLink(
   }
 
   const data = (await response.json()) as { id?: unknown; short_url?: unknown }
-  if (typeof data.short_url !== "string" || !data.short_url) {
-    console.error("[payments] razorpay response missing short_url", { invoiceId: request.invoiceId })
+  if (typeof data.short_url !== "string" || !data.short_url.startsWith("https://")) {
+    console.error("[payments] razorpay response missing https short_url", { invoiceId: request.invoiceId })
     throw new AppError("unavailable", "The payment provider returned an unexpected response.")
   }
   return { provider: "razorpay", url: data.short_url, referenceId: typeof data.id === "string" ? data.id : "" }
+}
+
+/**
+ * Cancel a previously issued link so only the newest link per invoice can
+ * collect. Best-effort by design: a failed cancel must not block creating the
+ * replacement link (and Razorpay also expires links on its own schedule).
+ */
+export async function cancelRazorpayPaymentLink(referenceId: string, config: PaymentsConfig): Promise<boolean> {
+  const { keyId, keySecret } = config.razorpay
+  if (!config.razorpay.configured || !keyId || !keySecret || !/^plink_[A-Za-z0-9]+$/.test(referenceId)) return false
+  try {
+    const response = await fetch(`https://api.razorpay.com/v1/payment_links/${encodeURIComponent(referenceId)}/cancel`, {
+      method: "POST",
+      headers: { Authorization: `Basic ${Buffer.from(`${keyId}:${keySecret}`).toString("base64")}` },
+      signal: AbortSignal.timeout(10_000),
+    })
+    if (!response.ok) {
+      console.error("[payments] razorpay link cancel failed", { status: response.status, referenceId })
+      return false
+    }
+    return true
+  } catch (error) {
+    console.error("[payments] razorpay link cancel errored", { referenceId, error: error instanceof Error ? error.message : "unknown" })
+    return false
+  }
 }

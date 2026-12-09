@@ -320,8 +320,28 @@ export interface InvoicePayment extends Models.Row {
   paymentMethod: PaymentMethod;
   reference: string | null;
   notes: string | null;
+  idempotencyKey: string | null;
+  gatewayReference: string | null;
   // Relationship FK
   invoice: string; // ID of related Invoice
+}
+
+export interface PaymentLink extends Models.Row {
+  invoiceId: string;
+  provider: string;
+  referenceId: string;
+  amount: number;
+  status: "active" | "paid" | "cancelled" | "expired";
+  channel: string | null;
+  expiresAt: string | null;
+}
+
+export interface GatewayEvent extends Models.Row {
+  eventType: string;
+  invoiceId: string | null;
+  providerPaymentId: string | null;
+  amountCents: number | null;
+  reason: string | null;
 }
 
 // ============================================================================
