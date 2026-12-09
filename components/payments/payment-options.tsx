@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { formatCurrency } from "@/lib/finance/money"
 import type { CreatedPaymentLink, GatewayProviderId, PublicPaymentProvider } from "@/lib/payments/types"
-import { Check, Copy, CreditCard, MessageCircle } from "lucide-react"
+import { Check, Copy, CreditCard, ExternalLink, MessageCircle } from "lucide-react"
 
 function whatsappNumber(raw: string | null | undefined): string | null {
   if (!raw) return null
@@ -45,7 +45,12 @@ export function PaymentOptions({ amount, providers, showUnconfigured = false, on
       try {
         const link = await onCreateLink(provider)
         setCreatedLink(link.url)
-        window.open(link.url, "_blank", "noopener,noreferrer")
+        // The link is created by an async server action, so by the time we
+        // get here the click's transient activation may be gone and popup
+        // blockers swallow window.open. The created link stays on screen
+        // with an explicit open button either way.
+        const opened = window.open(link.url, "_blank", "noopener,noreferrer")
+        if (!opened) setError("Your browser blocked the payment popup. Use “Open payment page” below.")
       } catch (cause) {
         if (!reloadOnceForStaleDeployment(cause)) setError(actionErrorMessage(cause, "The payment link could not be created."))
       } finally {
@@ -95,6 +100,12 @@ export function PaymentOptions({ amount, providers, showUnconfigured = false, on
       {createdLink && (
         <div className="flex flex-wrap items-center gap-2">
           <code className="max-w-full truncate rounded bg-muted px-2 py-1 text-xs">{createdLink}</code>
+          <Button size="sm" asChild>
+            <a href={createdLink} target="_blank" rel="noopener noreferrer">
+              <ExternalLink className="h-4 w-4 mr-1" aria-hidden="true" />
+              Open payment page
+            </a>
+          </Button>
           <Button size="sm" variant="outline" onClick={copyLink}>
             {copied ? <Check className="h-4 w-4 mr-1" aria-hidden="true" /> : <Copy className="h-4 w-4 mr-1" aria-hidden="true" />}
             {copied ? "Copied" : "Copy link"}
