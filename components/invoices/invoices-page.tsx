@@ -614,6 +614,9 @@ export function InvoicesPage() {
                 <PaymentOptions
                   amount={Math.max(0, remainingCents(viewInvoice.total, payments.filter(p => relationId(p.invoice) === viewInvoice.$id))) / 100}
                   providers={paymentProviders}
+                  invoiceNumber={viewInvoice.invoiceNumber}
+                  sharePhone={clients.find(c => c.$id === relationId(viewInvoice.client))?.phone}
+                  shareName={clients.find(c => c.$id === relationId(viewInvoice.client))?.name}
                   showUnconfigured
                   onCreateLink={provider => createStaffPaymentLink(viewInvoice.$id, provider)}
                 />

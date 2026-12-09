@@ -1927,8 +1927,20 @@ export async function createStaffPaymentLink(invoiceId: string, provider: Gatewa
     assertInput(gatewayProviderSchema, provider)
     const { databases } = await createStaffClient()
     const { invoice, amount } = await payableInvoiceBalance(databases, invoiceId)
+    const clientId = relationId(invoice.client)
+    const client = clientId
+      ? await databases.getRow({ databaseId: await workspaceDatabaseId(), tableId: C.clients, rowId: clientId, queries: [Query.select(["name", "email", "phone"])] }).catch(() => null)
+      : null
     const link = await createPaymentLink(
-      { invoiceId, invoiceNumber: invoice.invoiceNumber, amount },
+      {
+        invoiceId,
+        invoiceNumber: invoice.invoiceNumber,
+        amount,
+        customerName: typeof client?.name === "string" ? client.name : undefined,
+        customerEmail: typeof client?.email === "string" && client.email ? client.email : undefined,
+        customerPhone: typeof client?.phone === "string" && client.phone ? client.phone : undefined,
+        notifyCustomer: true,
+      },
       `${await siteOrigin()}/invoices`,
     )
     await logActivity("created", invoice.invoiceNumber, "invoice", "Payment link created", invoiceId)

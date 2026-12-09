@@ -14,11 +14,19 @@ export function razorpayReferenceId(invoiceId: string, uniquePart: string = Math
   return `zus-${invoiceId}-${uniquePart}`.slice(0, 40)
 }
 
+function normalizePhone(raw: string): string {
+  const trimmed = raw.trim()
+  const digits = trimmed.replace(/\D/g, "")
+  if (/^\d{10}$/.test(digits)) return `+91${digits}`
+  if (/^91\d{10}$/.test(digits)) return `+${digits}`
+  return trimmed
+}
+
 export function buildRazorpayPayload(request: PaymentLinkRequest, callbackUrl: string) {
   const customer: Record<string, string> = {}
   if (request.customerName?.trim()) customer.name = request.customerName.trim()
   if (request.customerEmail?.trim()) customer.email = request.customerEmail.trim()
-  if (request.customerPhone?.trim()) customer.contact = request.customerPhone.trim()
+  if (request.customerPhone?.trim()) customer.contact = normalizePhone(request.customerPhone)
 
   return {
     amount: toCents(request.amount),
@@ -27,6 +35,11 @@ export function buildRazorpayPayload(request: PaymentLinkRequest, callbackUrl: s
     reference_id: razorpayReferenceId(request.invoiceId),
     description: `Payment for invoice ${request.invoiceNumber}`,
     ...(Object.keys(customer).length > 0 ? { customer } : {}),
+    // Razorpay auto-notifies by SMS/email only (no WhatsApp medium in the API);
+    // WhatsApp delivery stays a manual staff share of the returned link.
+    ...(request.notifyCustomer && (customer.contact || customer.email)
+      ? { notify: { sms: Boolean(customer.contact), email: Boolean(customer.email) } }
+      : {}),
     notes: {
       invoice_number: request.invoiceNumber.slice(0, 256),
       invoice_id: request.invoiceId.slice(0, 256),

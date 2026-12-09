@@ -125,6 +125,7 @@ export function PortalInvoices() {
                 <PaymentOptions
                   amount={detail.balance}
                   providers={providers}
+                  invoiceNumber={detail.invoice.invoiceNumber}
                   onCreateLink={provider => createPortalPaymentLink(detail.invoice.$id, provider)}
                 />
               )}

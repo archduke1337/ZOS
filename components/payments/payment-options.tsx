@@ -5,17 +5,31 @@ import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { formatCurrency } from "@/lib/finance/money"
 import type { CreatedPaymentLink, GatewayProviderId, PublicPaymentProvider } from "@/lib/payments/types"
-import { CreditCard } from "lucide-react"
+import { Check, Copy, CreditCard, MessageCircle } from "lucide-react"
 
-export function PaymentOptions({ amount, providers, showUnconfigured = false, onCreateLink }: {
+function whatsappNumber(raw: string | null | undefined): string | null {
+  if (!raw) return null
+  const digits = raw.replace(/\D/g, "")
+  if (/^\d{10}$/.test(digits)) return `91${digits}`
+  if (/^91\d{10}$/.test(digits)) return digits
+  return digits.length >= 10 ? digits : null
+}
+
+export function PaymentOptions({ amount, providers, showUnconfigured = false, onCreateLink, invoiceNumber, sharePhone, shareName }: {
   amount: number
   providers: PublicPaymentProvider[]
   /** Staff see disconnected gateways labelled; clients only see what works. */
   showUnconfigured?: boolean
   onCreateLink?: (provider: GatewayProviderId) => Promise<CreatedPaymentLink>
+  /** Used only to compose the staff WhatsApp share text. */
+  invoiceNumber?: string
+  sharePhone?: string | null
+  shareName?: string | null
 }) {
   const [pendingProvider, setPendingProvider] = useState<GatewayProviderId | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [createdLink, setCreatedLink] = useState<string | null>(null)
+  const [copied, setCopied] = useState(false)
   const [, startTransition] = useTransition()
 
   const gateways = providers.filter(p => p.configured || showUnconfigured)
@@ -23,10 +37,12 @@ export function PaymentOptions({ amount, providers, showUnconfigured = false, on
   function pay(provider: GatewayProviderId) {
     if (!onCreateLink) return
     setError(null)
+    setCreatedLink(null)
     setPendingProvider(provider)
     startTransition(async () => {
       try {
         const link = await onCreateLink(provider)
+        setCreatedLink(link.url)
         window.open(link.url, "_blank", "noopener,noreferrer")
       } catch (cause) {
         setError(cause instanceof Error ? cause.message : "The payment link could not be created.")
@@ -36,7 +52,23 @@ export function PaymentOptions({ amount, providers, showUnconfigured = false, on
     })
   }
 
+  async function copyLink() {
+    if (!createdLink) return
+    try {
+      await navigator.clipboard.writeText(createdLink)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 2000)
+    } catch {
+      setCopied(false)
+    }
+  }
+
   if (gateways.length === 0) return null
+
+  const waNumber = whatsappNumber(sharePhone)
+  const waHref = createdLink && waNumber
+    ? `https://wa.me/${waNumber}?text=${encodeURIComponent(`Hi${shareName ? ` ${shareName}` : ""} — here is your payment link${invoiceNumber ? ` for invoice ${invoiceNumber}` : ""}: ${createdLink}`)}`
+    : null
 
   return (
     <div className="space-y-2 border-t pt-3">
@@ -58,6 +90,23 @@ export function PaymentOptions({ amount, providers, showUnconfigured = false, on
           </Button>
         ))}
       </div>
+      {createdLink && (
+        <div className="flex flex-wrap items-center gap-2">
+          <code className="max-w-full truncate rounded bg-muted px-2 py-1 text-xs">{createdLink}</code>
+          <Button size="sm" variant="outline" onClick={copyLink}>
+            {copied ? <Check className="h-4 w-4 mr-1" aria-hidden="true" /> : <Copy className="h-4 w-4 mr-1" aria-hidden="true" />}
+            {copied ? "Copied" : "Copy link"}
+          </Button>
+          {waHref && (
+            <Button size="sm" variant="outline" asChild>
+              <a href={waHref} target="_blank" rel="noopener noreferrer">
+                <MessageCircle className="h-4 w-4 mr-1" aria-hidden="true" />
+                WhatsApp
+              </a>
+            </Button>
+          )}
+        </div>
+      )}
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
     </div>
   )

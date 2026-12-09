@@ -9,6 +9,8 @@ export type PaymentLinkRequest = {
   customerName?: string
   customerEmail?: string
   customerPhone?: string
+  /** Ask Razorpay to SMS/email the link to the customer automatically. */
+  notifyCustomer?: boolean
 }
 
 export type CreatedPaymentLink = { provider: "razorpay"; url: string; referenceId: string }

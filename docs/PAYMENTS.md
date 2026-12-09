@@ -10,7 +10,11 @@ staff can always record payments received by any means manually.
 
 - `lib/payments/razorpay.ts` — payment-link payload + creation call
   (`POST https://api.razorpay.com/v1/payment_links/`, amount in paise,
-  reference derived from the invoice id)
+  reference derived from the invoice id). Staff-created links pass the
+  client's contact with `notify` set, so Razorpay SMS/emails the link
+  automatically (its API has no WhatsApp medium — the staff UI offers a
+  copy + WhatsApp-share button for the same link instead). Portal-created
+  links skip notify: the client is already on the checkout.
 - `lib/payments/config.ts` — server-only env reading; the browser only ever
   receives provider names and configured/not-configured flags
 - Server actions in `lib/appwrite/data-actions.ts`:

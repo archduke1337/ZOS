@@ -23,6 +23,14 @@ test("razorpay payload uses paise, a bounded reference, and the remaining balanc
     "https://example.com/invoices",
   )
   assert.equal("customer" in bare, false)
+  assert.equal("notify" in bare, false)
+
+  const notified = buildRazorpayPayload(
+    { invoiceId: "inv1", invoiceNumber: "INV-2", amount: 10, customerName: "Acme", customerEmail: "a@example.com", customerPhone: "9876543210", notifyCustomer: true },
+    "https://example.com/invoices",
+  )
+  assert.deepEqual(notified.customer, { name: "Acme", email: "a@example.com", contact: "+919876543210" })
+  assert.deepEqual(notified.notify, { sms: true, email: true })
 })
 
 test("gateway config is off until both credentials exist, and never leaks secrets", () => {
