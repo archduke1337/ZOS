@@ -1,0 +1,187 @@
+"use client"
+
+import { useEffect, useState } from "react"
+import { useRouter } from "next/navigation"
+import { ArrowLeft, Printer } from "lucide-react"
+import { Button } from "@/components/ui/button"
+import { getClients, getInvoice, getInvoiceItems, getWorkspacePayments } from "@/lib/appwrite/data-actions"
+import { relationId } from "@/lib/appwrite/activity-project"
+import { formatDate } from "@/lib/dates"
+import { formatCurrency } from "@/lib/finance/money"
+import { paidCents, remainingCents } from "@/lib/finance/invoice-state"
+import { invoiceStatusConfig } from "@/lib/ui/status"
+import type { Client, Invoice, InvoiceItem } from "@/lib/appwrite/types"
+
+export function InvoicePrint({ invoiceId, workspaceName, paymentLinkUrl, paid: paidProp, balance: balanceProp }: {
+  invoiceId: string
+  workspaceName?: string
+  paymentLinkUrl?: string | null
+  paid?: number
+  balance?: number
+}) {
+  const router = useRouter()
+  const [invoice, setInvoice] = useState<Invoice | null>(null)
+  const [items, setItems] = useState<InvoiceItem[]>([])
+  const [client, setClient] = useState<Client | null>(null)
+  const [fetchedPaid, setFetchedPaid] = useState(0)
+  const [fetchedBalance, setFetchedBalance] = useState(0)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    void (async () => {
+      try {
+        const [invoiceRow, invoiceItems, clients, payments] = await Promise.all([
+          getInvoice(invoiceId),
+          getInvoiceItems(invoiceId),
+          getClients(),
+          getWorkspacePayments(),
+        ])
+        if (cancelled) return
+        if (!invoiceRow) {
+          setError("Invoice not found.")
+          return
+        }
+        const invoicePayments = payments.filter(payment => relationId(payment.invoice) === invoiceId)
+        setInvoice(invoiceRow)
+        setItems(invoiceItems)
+        setClient(clients.find(row => row.$id === relationId(invoiceRow.client)) ?? null)
+        setFetchedPaid(paidCents(invoicePayments) / 100)
+        setFetchedBalance(Math.max(0, remainingCents(Number(invoiceRow.total), invoicePayments)) / 100)
+      } catch (loadError) {
+        if (!cancelled) setError(loadError instanceof Error && loadError.message ? loadError.message : "Failed to load the invoice.")
+      } finally {
+        if (!cancelled) setLoading(false)
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [invoiceId])
+
+  const agencyName = workspaceName?.trim() || "ZOS"
+  const paid = paidProp ?? fetchedPaid
+  const balance = balanceProp ?? fetchedBalance
+
+  if (loading) {
+    return (
+      <div className="mx-auto max-w-3xl space-y-4 p-4" aria-busy="true">
+        <div className="h-10 w-48 animate-pulse rounded bg-muted" />
+        <div className="h-64 animate-pulse rounded bg-muted" />
+        <p className="text-sm text-muted-foreground">Loading invoice…</p>
+      </div>
+    )
+  }
+
+  if (error || !invoice) {
+    return (
+      <div className="mx-auto max-w-3xl space-y-4 p-4">
+        <div className="print:hidden">
+          <Button type="button" variant="outline" size="sm" onClick={() => router.back()}>
+            <ArrowLeft className="mr-1 h-4 w-4" /> Back
+          </Button>
+        </div>
+        <p role="alert" className="text-sm text-destructive">{error ?? "Invoice not found."}</p>
+      </div>
+    )
+  }
+
+  const statusLabel = invoiceStatusConfig[invoice.status]?.label ?? invoice.status
+  const taxRate = Number(invoice.taxRate ?? 0)
+  const discount = Number(invoice.discount ?? 0)
+
+  return (
+    <div className="mx-auto max-w-3xl p-4 print:p-0">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2 print:hidden">
+        <Button type="button" variant="outline" size="sm" onClick={() => router.back()}>
+          <ArrowLeft className="mr-1 h-4 w-4" /> Back
+        </Button>
+        <Button type="button" size="sm" onClick={() => window.print()}>
+          <Printer className="mr-1 h-4 w-4" /> Print / PDF
+        </Button>
+      </div>
+
+      <article className="border bg-white p-6 text-black shadow-sm sm:p-10 print:border-0 print:p-0 print:shadow-none">
+        <header className="flex flex-wrap items-start justify-between gap-4 border-b-2 border-black pb-6">
+          <div>
+            <p className="text-2xl font-bold">{agencyName}</p>
+            <p className="mt-1 text-sm text-neutral-600">Invoice</p>
+          </div>
+          <div className="text-right text-sm">
+            <p className="text-lg font-semibold">{invoice.invoiceNumber}</p>
+            <p className="text-neutral-600">{statusLabel}</p>
+          </div>
+        </header>
+
+        <section className="grid gap-6 py-6 text-sm sm:grid-cols-2">
+          <div>
+            <p className="font-medium text-neutral-500">Billed to</p>
+            <p className="mt-1 font-semibold">{client?.name ?? "—"}</p>
+            {client?.address && <p className="whitespace-pre-line text-neutral-700">{client.address}</p>}
+            {client?.email && <p className="text-neutral-700">{client.email}</p>}
+            {client?.phone && <p className="text-neutral-700">{client.phone}</p>}
+          </div>
+          <div className="sm:text-right">
+            <p><span className="text-neutral-500">Issue date: </span>{formatDate(invoice.issueDate)}</p>
+            <p><span className="text-neutral-500">Due date: </span>{formatDate(invoice.dueDate)}</p>
+          </div>
+        </section>
+
+        <table className="w-full border-collapse text-sm">
+          <thead>
+            <tr className="border-b border-black text-left">
+              <th scope="col" className="py-2 pr-4 font-semibold">Description</th>
+              <th scope="col" className="py-2 pr-4 text-right font-semibold">Qty</th>
+              <th scope="col" className="py-2 pr-4 text-right font-semibold">Unit price</th>
+              <th scope="col" className="py-2 text-right font-semibold">Amount</th>
+            </tr>
+          </thead>
+          <tbody>
+            {items.length === 0 ? (
+              <tr className="border-b"><td colSpan={4} className="py-3 text-neutral-500">No line items</td></tr>
+            ) : items.map(item => (
+              <tr key={item.$id} className="border-b">
+                <td className="py-2 pr-4">{item.description}</td>
+                <td className="py-2 pr-4 text-right">{item.quantity}</td>
+                <td className="py-2 pr-4 text-right">{formatCurrency(Number(item.unitPrice))}</td>
+                <td className="py-2 text-right">{formatCurrency(typeof item.amount === "number" ? item.amount : Number(item.quantity) * Number(item.unitPrice))}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+
+        <section className="ml-auto mt-6 w-full max-w-xs space-y-1 text-sm">
+          <div className="flex justify-between"><span className="text-neutral-600">Subtotal</span><span>{formatCurrency(Number(invoice.subtotal))}</span></div>
+          {taxRate > 0 && (
+            <div className="flex justify-between"><span className="text-neutral-600">Tax ({invoice.taxRate}%)</span><span>{formatCurrency(Number(invoice.taxAmount ?? 0))}</span></div>
+          )}
+          {discount !== 0 && (
+            <div className="flex justify-between"><span className="text-neutral-600">Discount</span><span>-{formatCurrency(discount)}</span></div>
+          )}
+          <div className="flex justify-between border-t pt-2 text-base font-bold"><span>Total</span><span>{formatCurrency(Number(invoice.total))}</span></div>
+          {paid > 0 && (
+            <div className="flex justify-between"><span className="text-neutral-600">Paid so far</span><span>{formatCurrency(paid)}</span></div>
+          )}
+          {balance > 0 && (
+            <div className="flex justify-between font-semibold"><span>Balance due</span><span>{formatCurrency(balance)}</span></div>
+          )}
+        </section>
+
+        {invoice.notes && (
+          <section className="mt-8 text-sm">
+            <p className="font-medium text-neutral-500">Notes</p>
+            <p className="mt-1 whitespace-pre-line">{invoice.notes}</p>
+          </section>
+        )}
+
+        <footer className="mt-10 border-t pt-4 text-sm text-neutral-600">
+          {paymentLinkUrl?.trim() && (
+            <p className="mb-2 break-all"><span className="font-medium text-black">Payment link:</span> {paymentLinkUrl.trim()}</p>
+          )}
+          <p>Thank you — {agencyName}</p>
+        </footer>
+      </article>
+    </div>
+  )
+}
