@@ -23,7 +23,6 @@ import {
   getTimeLogs,
   getTimeLogsForRange,
   getBudgets,
-  getAllBudgets,
   getMyClient,
   getPortalProjects,
   getPortalInvoices,
@@ -152,11 +151,6 @@ export function useTimeLogsForRange(startDate: string, endDate: string) {
     realtimeOptions, C.timeLogs,
   )
   return { timeLogs: data, isLoading, isError }
-}
-
-export function useAllBudgets(options = realtimeOptions) {
-  const { data, ...rest } = useList<Budget>(["budgets", "all"], () => getAllBudgets(), options, C.budgets)
-  return { budgets: data, ...rest }
 }
 
 // ── Clients ─────────────────────────────────────────────────────────────

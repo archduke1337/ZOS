@@ -1113,15 +1113,6 @@ export async function getBudgets(projectId: string): Promise<Budget[]> {
   }
 }
 
-export async function getAllBudgets(): Promise<Budget[]> {
-  try {
-    const { databases } = await createStaffClient()
-    return await listAllDocuments<Budget>(databases, C.budgets, [Query.orderAsc("$id")])
-  } catch (error) {
-    throw toActionError(error)
-  }
-}
-
 export async function createBudget(data: {
   projectId: string
   totalAmount: number

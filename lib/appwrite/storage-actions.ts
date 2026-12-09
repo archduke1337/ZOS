@@ -1,7 +1,6 @@
 "use server"
 
 import { workspaceBucket, workspaceDatabaseId } from "@/lib/workspaces/current"
-import { ID } from "node-appwrite"
 import { createStaffClient } from "@/lib/auth/guards"
 import { appwriteConfig } from "./config"
 
@@ -14,40 +13,6 @@ async function buildFileUrl(bucketId: string, fileId: string, type: "preview" | 
   bucketId = await workspaceBucket(bucketId)
   const token = await tokens.createFileToken({ bucketId, fileId, expire: new Date(Date.now() + 300_000).toISOString() })
   return `${endpoint}/storage/buckets/${bucketId}/files/${fileId}/${type}?project=${projectId}&token=${encodeURIComponent(token.secret)}${params}`
-}
-
-// Upload avatar image
-export async function uploadAvatar(formData: FormData): Promise<string | null> {
-  try {
-    const file = formData.get("file") as File
-    if (!file) return null
-
-    const { storage } = await createStaffClient()
-    const result = await storage.createFile({ bucketId: await workspaceBucket(B.avatars), fileId: ID.unique(), file })
-    return result.$id
-  } catch {
-    return null
-  }
-}
-
-// Get avatar preview URL
-export async function getAvatarUrl(fileId: string): Promise<string | null> {
-  if (!fileId) return null
-  return buildFileUrl(B.avatars, fileId, "preview", "&width=200&height=200")
-}
-
-// Upload receipt file
-export async function uploadReceipt(formData: FormData): Promise<string | null> {
-  try {
-    const file = formData.get("file") as File
-    if (!file) return null
-
-    const { storage } = await createStaffClient()
-    const result = await storage.createFile({ bucketId: await workspaceBucket(B.receipts), fileId: ID.unique(), file })
-    return result.$id
-  } catch {
-    return null
-  }
 }
 
 export async function getDocumentDownloadUrl(id: string): Promise<string | null> {
