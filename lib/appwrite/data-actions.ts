@@ -25,16 +25,18 @@ import {
   assertTotalCoversPayments,
   paidCents as sumPaidCents,
   remainingCents,
+  settledCents,
   toCents,
 } from "@/lib/finance/invoice-state"
 import { invoiceStatusSchema } from "@/lib/validations/fields"
 import { recordAction } from "@/lib/action-events"
 import { documentUploadError } from "@/lib/documents/upload"
-import { workspaceBucket, workspaceDatabaseId } from "@/lib/workspaces/current"
+import { workspaceBucket, workspaceDatabaseId, workspaceResources } from "@/lib/workspaces/current"
 import { appwriteConfig } from "./config"
 import { revalidatePath } from "next/cache"
 import { headers } from "next/headers"
 import { sendEmail } from "@/lib/email/send"
+import { buildInvoiceEmail, buildPaymentReceiptEmail } from "@/lib/email/invoice-mail"
 import { TERMS_VERSION } from "@/lib/legal/content"
 import type {
   Client,
@@ -2042,7 +2044,7 @@ async function updateInvoiceImpl(id: string, data: Record<string, unknown>) {
     const payments = needsPaymentCheck
       ? await listAllDocuments<InvoicePayment>(databases, C.invoicePayments, [Query.equal("invoice", id), Query.orderAsc("$id")], transactionId)
       : []
-    const paidTotal = sumPaidCents(payments)
+    const paidTotal = settledCents(payments)
     const total = toCents(currentInvoice.total)
     if (targetStatus) {
       assertStatusTransition({ currentStatus: sourceStatus, targetStatus: targetStatus as Invoice["status"], paid: paidTotal, total })
@@ -2096,7 +2098,7 @@ async function recalculateInvoiceTotals(databases: StaffDatabases, id: string, t
     listAllDocuments<InvoicePayment>(databases, C.invoicePayments, [Query.equal("invoice", id), Query.orderAsc("$id")], transactionId),
   ])
   const totals = calculateDocumentTotals(items, Number(invoice.taxRate || 0), Number(invoice.discount || 0))
-  assertTotalCoversPayments({ paid: sumPaidCents(payments), total: toCents(totals.total) })
+  assertTotalCoversPayments({ paid: settledCents(payments), total: toCents(totals.total) })
   const updated = await databases.updateRow({ databaseId, tableId: C.invoices, rowId: id, data: totals, permissions: undefined, transactionId }) as unknown as Invoice
   await syncInvoicePaymentStatus(databases, { ...invoice, ...totals, ...updated, total: totals.total }, transactionId)
   return updated
@@ -2148,9 +2150,9 @@ export async function getWorkspacePayments() {
     const payments = await listAllDocuments<InvoicePayment>(databases, C.invoicePayments, [
       Query.orderAsc("$id"),
     ])
-    return payments.flatMap(({ $id, amount, paymentDate, invoice }) => {
+    return payments.flatMap(({ $id, amount, tdsAmount, paymentDate, invoice }) => {
       const invoiceId = relationId(invoice)
-      return invoiceId ? [{ $id, amount, paymentDate, invoice: invoiceId }] : []
+      return invoiceId ? [{ $id, amount, tdsAmount: tdsAmount ?? 0, paymentDate, invoice: invoiceId }] : []
     })
   } catch (error) {
     throw toActionError(error, "workspace payments")
@@ -2191,7 +2193,7 @@ async function persistPaymentLink(databases: StaffDatabases, invoiceId: string, 
         amount,
         status: "active",
         channel,
-        expiresAt: new Date(Date.now() + 48 * 60 * 60 * 1000).toISOString(),
+        expiresAt: link.expiresAt ?? new Date(Date.now() + 48 * 60 * 60 * 1000).toISOString(),
         url: link.url,
       },
     })
@@ -2257,11 +2259,21 @@ export async function createStaffPaymentLink(invoiceId: string, provider: Gatewa
       ? await databases.getRow({ databaseId: await workspaceDatabaseId(), tableId: C.clients, rowId: clientId }).catch(() => null)
       : null
     await revokeActivePaymentLinks(databases, invoiceId)
+    // Align link expiry to the invoice due date, capped at 30 days and
+    // floored at 48h so a link minted just before the due date stays usable.
+    const nowMs = Date.now()
+    const dueMs = new Date(invoice.dueDate).getTime()
+    const expiryMs = Math.max(
+      Math.min(Number.isFinite(dueMs) ? dueMs : nowMs + 48 * 60 * 60 * 1000, nowMs + 30 * 24 * 60 * 60 * 1000),
+      nowMs + 48 * 60 * 60 * 1000,
+    )
+    const expiresAt = new Date(expiryMs).toISOString()
     const link = await createPaymentLink(
       {
         invoiceId,
         invoiceNumber: invoice.invoiceNumber,
         amount,
+        expiresAt,
         customerName: typeof client?.name === "string" ? client.name : undefined,
         customerEmail: typeof client?.email === "string" && client.email ? client.email : undefined,
         customerPhone: typeof client?.phone === "string" && client.phone ? client.phone : undefined,
@@ -2303,9 +2315,113 @@ export async function resendStaffPaymentLinkNotification(invoiceId: string, medi
   })
 }
 
+/** Staff-initiated invoice email to the client (Razorpay already notifies via its own link SMS/email). */
+export async function sendInvoiceEmail(invoiceId: string) {
+  return mutate("email invoice", async () => {
+    const user = await requireFinanceWrite()
+    assertInput(idSchema, invoiceId)
+    const { databases } = await createStaffClient()
+    const databaseId = await workspaceDatabaseId()
+    const invoice = await databases.getRow({ databaseId, tableId: C.invoices, rowId: invoiceId }) as unknown as Invoice
+    const clientId = relationId(invoice.client)
+    const client = clientId
+      ? await databases.getRow({ databaseId, tableId: C.clients, rowId: clientId }).catch(() => null)
+      : null
+    const clientEmail = typeof client?.email === "string" && client.email.trim() ? client.email.trim() : null
+    if (!clientEmail) throw new AppError("invalid", "This client has no email on record.")
+    const clientName = typeof client?.name === "string" && client.name ? client.name : "there"
+    const [items, payments, links] = await Promise.all([
+      listAllDocuments<InvoiceItem>(databases, C.invoiceItems, [
+        Query.equal("invoice", invoiceId), Query.orderAsc("sortOrder"), Query.orderAsc("$id"),
+      ]),
+      listAllDocuments<InvoicePayment>(databases, C.invoicePayments, [
+        Query.equal("invoice", invoiceId), Query.orderAsc("$id"),
+      ]),
+      batchActivePaymentLinks(databases, [invoiceId]),
+    ])
+    const agencyName = (await workspaceResources()).name
+    const email = buildInvoiceEmail({
+      invoiceNumber: invoice.invoiceNumber,
+      clientName,
+      items: items.map(item => ({
+        description: item.description,
+        quantity: Number(item.quantity),
+        unitPrice: Number(item.unitPrice),
+        amount: typeof item.amount === "number" ? item.amount : null,
+      })),
+      subtotal: Number(invoice.subtotal),
+      taxRate: invoice.taxRate ?? null,
+      taxAmount: invoice.taxAmount ?? null,
+      discount: invoice.discount ?? null,
+      total: Number(invoice.total),
+      paid: sumPaidCents(payments) / 100,
+      balance: remainingCents(Number(invoice.total), payments) / 100,
+      dueDate: invoice.dueDate ?? null,
+      issueDate: invoice.issueDate ?? null,
+      paymentLinkUrl: links.get(invoiceId)?.url ?? null,
+      agencyName,
+    })
+    const sent = await sendEmail({ to: clientEmail, subject: email.subject, html: email.html, text: email.text, replyTo: user.email })
+    if (!sent.sent) {
+      throw new AppError("unavailable", "The invoice email could not be sent right now. Try again in a moment.")
+    }
+    await logActivity("created", invoice.invoiceNumber, "invoice", "Invoice emailed to client", invoiceId)
+    return { sent: true }
+  })
+}
+
+/**
+ * Automatic payment receipt to the client after a manually recorded payment.
+ * Best-effort only: the payment is already booked, so a missing email or a
+ * mail failure must never fail `recordPayment`.
+ */
+async function sendPaymentReceiptBestEffort(databases: StaffDatabases, invoiceId: string, values: {
+  amount: number
+  tdsAmount?: number | null
+  paymentDate: string
+  paymentMethod: string
+  reference?: string | null
+}) {
+  try {
+    const databaseId = await workspaceDatabaseId()
+    const invoice = await databases.getRow({ databaseId, tableId: C.invoices, rowId: invoiceId }).catch(() => null) as unknown as Invoice | null
+    if (!invoice) return
+    const clientId = relationId(invoice.client)
+    const client = clientId
+      ? await databases.getRow({ databaseId, tableId: C.clients, rowId: clientId }).catch(() => null)
+      : null
+    const clientEmail = typeof client?.email === "string" && client.email.trim() ? client.email.trim() : null
+    if (!clientEmail) return
+    const clientName = typeof client?.name === "string" && client.name ? client.name : "there"
+    const payments = await listAllDocuments<InvoicePayment>(databases, C.invoicePayments, [
+      Query.equal("invoice", invoiceId), Query.orderAsc("$id"),
+    ])
+    const balanceAfter = Math.max(0, remainingCents(Number(invoice.total), payments)) / 100
+    const statusLabel = balanceAfter <= 0 ? "paid" : sumPaidCents(payments) > 0 ? "partially_paid" : invoice.status
+    const email = buildPaymentReceiptEmail({
+      invoiceNumber: invoice.invoiceNumber,
+      clientName,
+      amount: values.amount,
+      tdsAmount: typeof values.tdsAmount === "number" && values.tdsAmount > 0 ? values.tdsAmount : null,
+      paymentDate: values.paymentDate,
+      paymentMethod: values.paymentMethod,
+      reference: values.reference ?? null,
+      balanceAfter,
+      statusLabel,
+    })
+    const sent = await sendEmail({ to: clientEmail, subject: email.subject, html: email.html, text: email.text })
+    if (!sent.sent) {
+      console.error("[payments] client receipt email not sent", { invoiceId, reason: sent.reason })
+    }
+  } catch (error) {
+    console.error("[payments] client receipt email failed", { invoiceId, error: error instanceof Error ? error.message : "unknown" })
+  }
+}
+
 export async function recordPayment(data: {
   invoiceId: string
   amount: number
+  tdsAmount?: number
   paymentDate: string
   paymentMethod: string
   reference?: string
@@ -2338,10 +2454,11 @@ export async function recordPayment(data: {
         replayedExisting = true
         return existing
       }
-      assertPaymentWithinBalance({ paid: sumPaidCents(payments), total: toCents(invoice.total), amount: parsed.amount })
+      assertPaymentWithinBalance({ paid: settledCents(payments), total: toCents(invoice.total), amount: parsed.amount + (parsed.tdsAmount ?? 0) })
       const payment = await databases.createRow({ databaseId, tableId: C.invoicePayments, rowId: ID.unique(), data: {
         invoice: parsed.invoiceId,
         amount: parsed.amount,
+        tdsAmount: parsed.tdsAmount || null,
         paymentDate: parsed.paymentDate,
         paymentMethod: parsed.paymentMethod,
         reference: parsed.reference || null,
@@ -2354,6 +2471,15 @@ export async function recordPayment(data: {
 
     if (!replayedExisting) {
       await logActivity("created", rupeeLabel(parsed.amount), "invoice", "Payment recorded", parsed.invoiceId)
+    }
+    if (!replayedExisting) {
+      await sendPaymentReceiptBestEffort(databases, parsed.invoiceId, {
+        amount: parsed.amount,
+        tdsAmount: parsed.tdsAmount ?? null,
+        paymentDate: parsed.paymentDate,
+        paymentMethod: parsed.paymentMethod,
+        reference: parsed.reference || null,
+      })
     }
     revalidatePath("/invoices")
     revalidatePath("/dashboard")
@@ -2809,7 +2935,7 @@ export async function getDashboardOverview() {
       quotations,
       budgets,
       staff,
-      payments: paymentsResult.payments.map(({ $id, amount, paymentDate, invoice }) => ({ $id, amount, paymentDate, invoice })),
+      payments: paymentsResult.payments.map(({ $id, amount, tdsAmount, paymentDate, invoice }) => ({ $id, amount, tdsAmount: tdsAmount ?? 0, paymentDate, invoice })),
       paymentsAvailable: paymentsResult.available,
       portalClients: clientUsers.length,
     })
@@ -2956,7 +3082,7 @@ export async function getReportsOverview(range: ReportsRange) {
       invoices,
       quotations,
       tasks,
-      payments: paymentsResult.payments.map(({ $id, amount, paymentDate, invoice }) => ({ $id, amount, paymentDate, invoice })),
+      payments: paymentsResult.payments.map(({ $id, amount, tdsAmount, paymentDate, invoice }) => ({ $id, amount, tdsAmount: tdsAmount ?? 0, paymentDate, invoice })),
       paymentsAvailable: paymentsResult.available,
     }, range)
   } catch (error) {
@@ -3104,6 +3230,10 @@ export async function getPortalInvoiceDetail(invoiceId: string) {
     ])
     const links = await batchActivePaymentLinks(databases as StaffDatabases, [invoiceId])
     const balance = remainingCents(Number(invoice.total), payments) / 100
+    const totalTds = payments.reduce((sum, payment) => {
+      const tds = Number(payment.tdsAmount ?? 0)
+      return sum + toCents(Number.isFinite(tds) ? tds : 0)
+    }, 0)
     // Field-pick the invoice: the portal must never receive the raw row
     // (creator id, internal relations, permissions). Paid/balance ride
     // along so the client pays the remainder, not the full total. The
@@ -3125,6 +3255,7 @@ export async function getPortalInvoiceDetail(invoiceId: string) {
       },
       items: items.map(({ description, quantity, unitPrice, amount }) => ({ description, quantity, unitPrice, amount })),
       paid: sumPaidCents(payments) / 100,
+      tds: totalTds / 100,
       balance: remainingCents(Number(invoice.total), payments) / 100,
     }
   } catch (error) {
@@ -3151,7 +3282,7 @@ export async function createPortalPaymentLink(invoiceId: string, provider: Gatew
     if (!active) {
       throw new AppError("invalid", "Your agency has not issued a payment link for this invoice yet. Payment links are sent by your agency — contact them if you would like to pay now.")
     }
-    return { provider: "razorpay" as const, url: active.url, referenceId: "" }
+    return { provider: "razorpay" as const, url: active.url, referenceId: "", expiresAt: active.expiresAt }
   } catch (error) {
     throw toActionError(error, "portal payment link")
   }
@@ -3323,5 +3454,415 @@ export async function deleteTemplate(id: string) {
     assertInput(idSchema, id)
     const { databases } = await createStaffClient()
     await deleteWithLog(databases, C.templates, id, row => String(row.name), templateActivityTargetType, "Template deleted", ["/templates"])
+  })
+}
+
+// ============================================================================
+// PORTAL PROJECT DETAIL, DOCUMENTS, MILESTONE APPROVAL & COMMENTS
+// ============================================================================
+
+type PortalCommentRow = {
+  $id: string
+  $createdAt: string
+  projectId: string
+  clientId: string
+  userId: string
+  userName: string
+  authorType: "client" | "staff"
+  body: string
+}
+
+const portalCommentBodySchema = z.string().trim().min(1).max(2000)
+
+/** Portal project the signed-in client owns, else not_found (no existence leak). */
+async function requirePortalProjectRow(projectId: string, write = false) {
+  const client = write ? await requirePortalClientWrite() : await requirePortalClient()
+  const { databases } = await createAdminClient()
+  let project: Project
+  try {
+    project = await databases.getRow({ databaseId: await workspaceDatabaseId(), tableId: C.projects, rowId: projectId }) as unknown as Project
+  } catch (error) {
+    if (isNotFoundError(error)) throw new AppError("not_found")
+    throw error
+  }
+  if (relationId(project.client) !== client.$id) throw new AppError("not_found")
+  return { client, project, databases: databases as StaffDatabases }
+}
+
+function pickPortalDocument(doc: AMSDocument) {
+  return { $id: doc.$id, name: doc.name, mimeType: doc.mimeType ?? null, size: doc.size ?? null, $createdAt: doc.$createdAt }
+}
+
+async function fetchDocumentsById(databases: StaffDatabases, ids: string[]) {
+  const databaseId = await workspaceDatabaseId()
+  const rows = await Promise.all(ids.map(async id => {
+    try {
+      const row = await databases.getRow({ databaseId, tableId: C.documents, rowId: id })
+      return plainAppwriteData(row as unknown as AMSDocument)
+    } catch (error) {
+      if (isNotFoundError(error)) return null
+      throw error
+    }
+  }))
+  return rows.filter((row): row is AMSDocument => row !== null)
+    .sort((a, b) => a.$createdAt.localeCompare(b.$createdAt) || a.$id.localeCompare(b.$id))
+}
+
+/** Documents linked to this project or directly to its client, deduped. */
+async function fetchPortalProjectDocuments(databases: StaffDatabases, projectId: string, clientId: string) {
+  const [projectLinks, clientLinks] = await Promise.all([
+    listAllDocuments<DocumentLink>(databases, C.documentLinks, [
+      Query.equal("entityType", "project"), Query.equal("entityId", projectId), Query.orderAsc("$id"),
+    ]),
+    listAllDocuments<DocumentLink>(databases, C.documentLinks, [
+      Query.equal("entityType", "client"), Query.equal("entityId", clientId), Query.orderAsc("$id"),
+    ]),
+  ])
+  const ids = [...new Set(
+    [...projectLinks, ...clientLinks]
+      .map(link => relationId(link.document))
+      .filter((id): id is string => id !== null),
+  )]
+  const docs = ids.length ? await fetchDocumentsById(databases, ids) : []
+  return docs.map(pickPortalDocument)
+}
+
+function pickPortalComment(row: PortalCommentRow) {
+  return {
+    $id: row.$id,
+    $createdAt: row.$createdAt,
+    projectId: row.projectId,
+    userName: row.userName,
+    authorType: row.authorType,
+    body: row.body,
+  }
+}
+
+function pickStaffComment(row: PortalCommentRow) {
+  return {
+    $id: row.$id,
+    $createdAt: row.$createdAt,
+    projectId: row.projectId,
+    clientId: row.clientId,
+    userId: row.userId,
+    userName: row.userName,
+    authorType: row.authorType,
+    body: row.body,
+  }
+}
+
+export async function getPortalProjectDetail(projectId: string) {
+  try {
+    await requireUser()
+    assertInput(idSchema, projectId)
+    const { client, project, databases } = await requirePortalProjectRow(projectId)
+    const [milestones, documents] = await Promise.all([
+      listAllDocuments<Milestone>(databases, C.milestones, [
+        Query.equal("project", projectId), Query.orderAsc("sortOrder"), Query.orderAsc("$id"),
+      ]),
+      fetchPortalProjectDocuments(databases, projectId, client.$id),
+    ])
+    const done = milestones.filter(milestone => milestone.status === "completed").length
+    return {
+      project: {
+        $id: project.$id,
+        name: project.name,
+        status: project.status,
+        priority: project.priority,
+        description: project.description ?? null,
+        expectedEndDate: project.expectedEndDate ?? null,
+      },
+      milestones: milestones.map(milestone => ({
+        $id: milestone.$id,
+        name: milestone.name,
+        status: milestone.status,
+        dueDate: milestone.dueDate ?? null,
+        sortOrder: milestone.sortOrder,
+        clientApprovedAt: milestone.clientApprovedAt ?? null,
+      })),
+      documents,
+      progress: { done, total: milestones.length },
+    }
+  } catch (error) {
+    throw toActionError(error, "portal project detail")
+  }
+}
+
+export async function approvePortalMilestone(milestoneId: string) {
+  try {
+    const user = await requireUser()
+    assertInput(idSchema, milestoneId)
+    const client = await requirePortalClientWrite()
+    const { databases } = await createAdminClient()
+    const databaseId = await workspaceDatabaseId()
+    let milestone: Milestone
+    try {
+      milestone = await databases.getRow({ databaseId, tableId: C.milestones, rowId: milestoneId }) as unknown as Milestone
+    } catch (error) {
+      if (isNotFoundError(error)) throw new AppError("not_found")
+      throw error
+    }
+    const projectId = relationId(milestone.project)
+    if (!projectId) throw new AppError("not_found")
+    let project: Project
+    try {
+      project = await databases.getRow({ databaseId, tableId: C.projects, rowId: projectId }) as unknown as Project
+    } catch (error) {
+      if (isNotFoundError(error)) throw new AppError("not_found")
+      throw error
+    }
+    if (relationId(project.client) !== client.$id) throw new AppError("not_found")
+    if (milestone.clientApprovedAt) return { approved: true }
+    await databases.updateRow({
+      databaseId, tableId: C.milestones, rowId: milestoneId,
+      data: { clientApprovedAt: new Date().toISOString(), clientApprovedBy: user.$id },
+    })
+    await logActivity("updated", milestone.name, "milestone", "Client approved milestone", milestoneId, projectId)
+    revalidatePath("/portal/projects")
+    revalidatePath("/projects")
+    revalidatePath("/milestones")
+    return { approved: true }
+  } catch (error) {
+    throw toActionError(error, "approve portal milestone")
+  }
+}
+
+export async function getPortalProjectDocuments(projectId: string) {
+  try {
+    await requireUser()
+    assertInput(idSchema, projectId)
+    const { client, databases } = await requirePortalProjectRow(projectId)
+    return await fetchPortalProjectDocuments(databases, projectId, client.$id)
+  } catch (error) {
+    throw toActionError(error, "portal project documents")
+  }
+}
+
+export async function createPortalDocumentDownloadUrl(documentId: string) {
+  try {
+    await requireUser()
+    assertInput(idSchema, documentId)
+    const client = await requirePortalClient()
+    const { databases, tokens } = await createAdminClient()
+    const databaseId = await workspaceDatabaseId()
+    const links = await listAllDocuments<DocumentLink>(databases as StaffDatabases, C.documentLinks, [
+      Query.equal("document", documentId), Query.orderAsc("$id"),
+    ])
+    let allowed = links.some(link => link.entityType === "client" && link.entityId === client.$id)
+    if (!allowed && links.some(link => link.entityType === "project")) {
+      for (const link of links.filter(item => item.entityType === "project")) {
+        try {
+          const project = await databases.getRow({ databaseId, tableId: C.projects, rowId: link.entityId }) as unknown as Project
+          if (relationId(project.client) === client.$id) {
+            allowed = true
+            break
+          }
+        } catch (error) {
+          if (!isNotFoundError(error)) throw error
+        }
+      }
+    }
+    if (!allowed) throw new AppError("not_found")
+    let doc: AMSDocument
+    try {
+      doc = await databases.getRow({ databaseId, tableId: C.documents, rowId: documentId }) as unknown as AMSDocument
+    } catch (error) {
+      if (isNotFoundError(error)) throw new AppError("not_found")
+      throw error
+    }
+    // Mirrors buildFileUrl in storage-actions.ts (duplicated: that file cannot
+    // be imported from an action file without crossing "use server" boundary).
+    if (!Object.values(appwriteConfig.buckets).includes(doc.bucketId as typeof appwriteConfig.buckets[keyof typeof appwriteConfig.buckets])) return null
+    const bucketId = await workspaceBucket(doc.bucketId)
+    const token = await tokens.createFileToken({ bucketId, fileId: doc.fileId, expire: new Date(Date.now() + 300_000).toISOString() })
+    return `${appwriteConfig.endpoint}/storage/buckets/${bucketId}/files/${doc.fileId}/download?project=${appwriteConfig.projectId}&token=${encodeURIComponent(token.secret)}`
+  } catch (error) {
+    throw toActionError(error, "portal document download")
+  }
+}
+
+export async function uploadPortalDocument(formData: FormData) {
+  try {
+    const user = await requireUser()
+    const client = await requirePortalClientWrite()
+    const file = formData.get("file")
+    const id = formData.get("uploadId")
+    const rawProjectId = formData.get("entityProjectId") ?? formData.get("projectId")
+    if (!(file instanceof File) || typeof id !== "string" || !uuidSchema.safeParse(id).success) {
+      throw new AppError("invalid", "Choose a file to upload.")
+    }
+    if (typeof rawProjectId !== "string") throw new AppError("invalid", "Choose a project.")
+    assertInput(idSchema, rawProjectId)
+    const issue = documentUploadError(file)
+    if (issue) throw new AppError("invalid", issue)
+    const rawHash = formData.get("contentHash")
+    const contentHash = typeof rawHash === "string" && /^[a-f0-9]{64}$/.test(rawHash) ? rawHash : null
+
+    const { databases, storage } = await createAdminClient()
+    const databaseId = await workspaceDatabaseId()
+    let project: Project
+    try {
+      project = await databases.getRow({ databaseId, tableId: C.projects, rowId: rawProjectId }) as unknown as Project
+    } catch (error) {
+      if (isNotFoundError(error)) throw new AppError("not_found")
+      throw error
+    }
+    if (relationId(project.client) !== client.$id) throw new AppError("not_found")
+
+    const ensureLink = async (documentId: string) => {
+      const existing = await listAllDocuments<DocumentLink>(databases as StaffDatabases, C.documentLinks, [
+        Query.equal("document", documentId), Query.orderAsc("$id"),
+      ])
+      if (existing.some(link => link.entityType === "project" && link.entityId === rawProjectId)) return
+      await databases.createRow({ databaseId, tableId: C.documentLinks, rowId: ID.unique(), data: {
+        document: documentId,
+        entityType: "project",
+        entityId: rawProjectId,
+      } })
+    }
+
+    const bucketId = await workspaceBucket(appwriteConfig.buckets.documents)
+    const findDocument = async () => {
+      try {
+        const row = await databases.getRow({ databaseId, tableId: C.documents, rowId: id })
+        return plainAppwriteData(row as unknown as AMSDocument)
+      } catch (error) {
+        if (isNotFoundError(error)) return null
+        throw error
+      }
+    }
+    const existing = await findDocument()
+    if (existing) {
+      if (existing.uploadedBy !== user.$id || existing.name !== file.name || existing.size !== file.size) {
+        throw new AppError("conflict")
+      }
+      if (contentHash && existing.contentHash && existing.contentHash !== contentHash) {
+        throw new AppError("conflict", "This file's contents changed since the first upload attempt. Select it again to start a new upload.")
+      }
+      await ensureLink(id)
+      return pickPortalDocument(existing)
+    }
+
+    let uploaded
+    try {
+      uploaded = await storage.createFile({ bucketId, fileId: id, file })
+    } catch (error) {
+      if ((error as { code?: number }).code !== 409) throw error
+      uploaded = await storage.getFile({ bucketId, fileId: id })
+      if (uploaded.name !== file.name || uploaded.sizeOriginal !== file.size || uploaded.chunksUploaded < uploaded.chunksTotal) {
+        throw new AppError("conflict", "The previous upload is incomplete. Select the file again to start a new upload.")
+      }
+    }
+    let doc: AMSDocument
+    try {
+      const created = await databases.createRow({ databaseId, tableId: C.documents, rowId: id, data: {
+        name: uploaded.name,
+        fileId: uploaded.$id,
+        bucketId: appwriteConfig.buckets.documents,
+        mimeType: uploaded.mimeType?.slice(0, 100) || null,
+        size: uploaded.sizeOriginal,
+        uploadedBy: user.$id,
+        contentHash,
+      } })
+      doc = plainAppwriteData(created as unknown as AMSDocument)
+    } catch (error) {
+      const saved = await findDocument()
+      if (saved?.uploadedBy === user.$id && saved.fileId === id) {
+        await ensureLink(id)
+        return pickPortalDocument(saved)
+      }
+      const code = (error as { code?: number }).code
+      if (!saved && code && [400, 401, 403, 404, 422].includes(code)) {
+        try {
+          await storage.deleteFile({ bucketId, fileId: id })
+        } catch (cleanupError) {
+          if (!isNotFoundError(cleanupError)) console.error("[portal documents] upload cleanup failed", { fileId: id })
+        }
+      }
+      throw error
+    }
+    await ensureLink(id)
+    await logActivity("uploaded", uploaded.name, "document", "Document uploaded by client", id, rawProjectId)
+    revalidatePath("/portal/projects")
+    revalidatePath(`/portal/projects/${rawProjectId}`)
+    revalidatePath("/documents")
+    revalidatePath("/projects")
+    return pickPortalDocument(doc)
+  } catch (error) {
+    throw toActionError(error, "upload portal document")
+  }
+}
+
+export async function getProjectComments(projectId: string) {
+  try {
+    await requireStaff()
+    assertInput(idSchema, projectId)
+    const { databases } = await createStaffClient()
+    const rows = await listAllDocuments<PortalCommentRow>(databases, C.clientComments, [
+      Query.equal("projectId", projectId), Query.orderAsc("$createdAt"), Query.orderAsc("$id"),
+    ])
+    return rows.map(pickStaffComment)
+  } catch (error) {
+    throw toActionError(error, "project comments")
+  }
+}
+
+export async function addProjectComment(projectId: string, body: string) {
+  return mutate("add project comment", async () => {
+    const user = await requireStaff()
+    assertInput(idSchema, projectId)
+    const parsed = assertInput(portalCommentBodySchema, body)
+    const { databases } = await createStaffClient()
+    const project = await requireExistingRow(databases, C.projects, projectId, "Project") as unknown as Project
+    const clientId = relationId(project.client)
+    if (!clientId) throw new AppError("invalid", "This project has no client linked, so portal comments are not available on it.")
+    const doc = await databases.createRow({ databaseId: await workspaceDatabaseId(), tableId: C.clientComments, rowId: ID.unique(), data: {
+      projectId,
+      clientId,
+      userId: user.$id,
+      userName: (user.name || user.email).slice(0, 100),
+      authorType: "staff",
+      body: parsed,
+    } })
+    await logActivity("commented", parsed.substring(0, 50), "project", "Staff replied on project", projectId, projectId)
+    revalidatePath("/projects")
+    revalidatePath(`/portal/projects/${projectId}`)
+    return pickStaffComment(plainAppwriteData(doc as unknown as PortalCommentRow))
+  })
+}
+
+export async function getPortalProjectComments(projectId: string) {
+  try {
+    await requireUser()
+    assertInput(idSchema, projectId)
+    const { databases } = await requirePortalProjectRow(projectId)
+    const rows = await listAllDocuments<PortalCommentRow>(databases, C.clientComments, [
+      Query.equal("projectId", projectId), Query.orderAsc("$createdAt"), Query.orderAsc("$id"),
+    ])
+    return rows.map(pickPortalComment)
+  } catch (error) {
+    throw toActionError(error, "portal project comments")
+  }
+}
+
+export async function addPortalProjectComment(projectId: string, body: string) {
+  return mutate("add portal project comment", async () => {
+    const user = await requireUser()
+    assertInput(idSchema, projectId)
+    const parsed = assertInput(portalCommentBodySchema, body)
+    const { client, databases } = await requirePortalProjectRow(projectId, true)
+    const doc = await databases.createRow({ databaseId: await workspaceDatabaseId(), tableId: C.clientComments, rowId: ID.unique(), data: {
+      projectId,
+      clientId: client.$id,
+      userId: user.$id,
+      userName: (user.name || user.email).slice(0, 100),
+      authorType: "client",
+      body: parsed,
+    } })
+    await logActivity("commented", parsed.substring(0, 50), "project", "Client commented on project", projectId, projectId)
+    revalidatePath("/portal/projects")
+    revalidatePath(`/portal/projects/${projectId}`)
+    revalidatePath("/projects")
+    return pickPortalComment(plainAppwriteData(doc as unknown as PortalCommentRow))
   })
 }

@@ -11,6 +11,7 @@ import { utcTodayKey } from "@/lib/dates"
 import { isNotFoundError } from "@/lib/errors"
 import { mapGatewayMethod, type ParsedGatewayPayment } from "./webhook"
 import { sendEmail } from "@/lib/email/send"
+import { buildPaymentReceiptEmail } from "@/lib/email/invoice-mail"
 import { escapeHtml } from "@/lib/email/templates"
 import { relationId } from "@/lib/appwrite/activity-project"
 import type { Invoice, InvoicePayment } from "@/lib/appwrite/types"
@@ -152,6 +153,57 @@ async function notifyAgencyOfGatewayPayment(
 }
 
 /**
+ * Automatic payment receipt to the client for a booked gateway payment.
+ * Shows the booked amount (looked up by the Razorpay reference), not the
+ * gross collected amount, so a capped booking never overstates the receipt.
+ * Best-effort: the payment is already booked when this runs.
+ */
+async function notifyClientOfGatewayPayment(
+  databases: Awaited<ReturnType<typeof createAdminClient>>["databases"],
+  parsed: ParsedGatewayPayment,
+  status: string,
+): Promise<void> {
+  try {
+    const reference = `razorpay:${parsed.providerPaymentId}`
+    const payments = await listAllDocuments<InvoicePayment>(databases, C.invoicePayments, [
+      Query.equal("invoice", parsed.invoiceId), Query.orderAsc("$id"),
+    ])
+    const payment = payments.find(row => row.gatewayReference === reference || row.reference === reference)
+    if (!payment) return
+    const invoice = await databases.getRow({
+      databaseId: await workspaceDatabaseId(), tableId: C.invoices, rowId: parsed.invoiceId,
+    }).catch(() => null) as unknown as Invoice | null
+    if (!invoice) return
+    const clientId = relationId(invoice.client)
+    const clientRow = clientId
+      ? await databases.getRow({ databaseId: await workspaceDatabaseId(), tableId: C.clients, rowId: clientId }).catch(() => null)
+      : null
+    const clientEmail = typeof clientRow?.email === "string" && clientRow.email.trim() ? clientRow.email.trim() : null
+    if (!clientEmail) return
+    const clientName = typeof clientRow?.name === "string" && clientRow.name ? clientRow.name : "there"
+    const tdsAmount = typeof payment.tdsAmount === "number" && payment.tdsAmount > 0 ? payment.tdsAmount : null
+    const balanceAfter = Math.max(0, remainingCents(Number(invoice.total), payments)) / 100
+    const email = buildPaymentReceiptEmail({
+      invoiceNumber: typeof invoice.invoiceNumber === "string" && invoice.invoiceNumber ? invoice.invoiceNumber : parsed.invoiceId,
+      clientName,
+      amount: Number(payment.amount),
+      tdsAmount,
+      paymentDate: payment.paymentDate || parsed.paidAt,
+      paymentMethod: payment.paymentMethod || mapGatewayMethod(parsed.method),
+      reference,
+      balanceAfter,
+      statusLabel: status,
+    })
+    const sent = await sendEmail({ to: clientEmail, subject: email.subject, html: email.html, text: email.text })
+    if (!sent.sent) {
+      console.error("[payments] client gateway receipt email not sent", { invoiceId: parsed.invoiceId, reason: sent.reason })
+    }
+  } catch (error) {
+    console.error("[payments] client gateway receipt email failed", { invoiceId: parsed.invoiceId, error: error instanceof Error ? error.message : "unknown" })
+  }
+}
+
+/**
  * Record a verified gateway payment against its invoice, using the same
  * transactional staging as the staff recordPayment action. Idempotent by
  * provider payment id (stored in the payment `reference`): Razorpay retries
@@ -235,6 +287,7 @@ export async function recordGatewayPayment(parsed: ParsedGatewayPayment): Promis
     })
     if (result.recorded) {
       await notifyAgencyOfGatewayPayment(databases, parsed, result.status)
+      await notifyClientOfGatewayPayment(databases, parsed, result.status)
     }
     return result
   } catch (error) {
