@@ -10,6 +10,7 @@ import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/s
 import {
   LayoutDashboard,
   FolderKanban,
+  CalendarDays,
   FileSignature,
   LayoutTemplate,
   Settings as SettingsIcon,
@@ -46,6 +47,7 @@ const navigation = [
     { name: "Milestones", href: "/milestones", icon: Flag },
     { name: "Tasks", href: "/tasks", icon: CheckSquare },
     { name: "Time logs", href: "/time-logs", icon: Clock },
+    { name: "Timeline", href: "/timeline", icon: CalendarDays },
     { name: "Documents", href: "/documents", icon: File },
   ] },
   { label: "Business", items: [

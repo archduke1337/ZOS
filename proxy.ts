@@ -27,6 +27,7 @@ const protectedRoutes = [
   "/templates",
   "/contracts",
   "/settings",
+  "/timeline",
 ]
 
 function appwriteConnectSrc(): string {
