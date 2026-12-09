@@ -3,7 +3,8 @@
 import { formatDate } from "@/lib/dates"
 import { PageHeading } from "@/components/ui/page-heading"
 
-import { usePortalQuotations } from "@/hooks/use-data"
+import { usePortalQuotations, usePortalClient } from "@/hooks/use-data"
+import { formatCurrency } from "@/lib/finance/money"
 import { respondToQuotation } from "@/lib/appwrite/data-actions"
 import { Button } from "@/components/ui/button"
 import { useToast } from "@/hooks/use-toast"
@@ -22,6 +23,9 @@ const statusVariant: Record<string, StatusVariant> = Object.fromEntries(
 
 export function PortalQuotes() {
   const { quotations, isLoading, mutate } = usePortalQuotations()
+  const { client: portalClient } = usePortalClient()
+  const viewOnly = portalClient?.role === "viewer"
+  const [now] = useState(() => Date.now())
   const [search, setSearch] = useState("")
   const [isPending, startTransition] = useTransition()
   const { toast } = useToast()
@@ -50,8 +54,7 @@ export function PortalQuotes() {
     q.quotationNumber.toLowerCase().includes(search.toLowerCase()),
   )
 
-  const fmt = (n: number) =>
-    n.toLocaleString("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 })
+  const fmt = (n: number) => formatCurrency(n, "INR", "en-IN", 0)
 
   return (
     <PortalLayout>
@@ -96,11 +99,11 @@ export function PortalQuotes() {
                     <TableCell className="text-right">{fmt(q.total)}</TableCell>
                     <TableCell>
                       <Badge variant={statusVariant[q.status] ?? "secondary"}>
-                        {q.status}
+                        {quotationStatusConfig[q.status]?.label ?? q.status}
                       </Badge>
                     </TableCell>
                     <TableCell className="text-right">
-                      {q.status === "sent" ? (
+                      {q.status === "sent" && !viewOnly && !(q.validUntil && new Date(q.validUntil).getTime() < now) ? (
                         <div className="flex justify-end gap-2">
                           <Button size="sm" disabled={isPending} onClick={() => respond(q.$id, q.quotationNumber, "accepted")}>
                             Accept

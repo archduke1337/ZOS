@@ -3,7 +3,7 @@
 import { formatDate } from "@/lib/dates"
 import { PageHeading } from "@/components/ui/page-heading"
 
-import { usePortalInvoices, usePaymentProviders } from "@/hooks/use-data"
+import { usePortalInvoices, usePaymentProviders, usePortalClient } from "@/hooks/use-data"
 import { PaymentOptions } from "@/components/payments/payment-options"
 import { PortalLayout } from "./portal-layout"
 import { Card, CardContent } from "@/components/ui/card"
@@ -25,6 +25,8 @@ const statusVariant: Record<string, StatusVariant> = Object.fromEntries(
 export function PortalInvoices() {
   const { invoices, isLoading } = usePortalInvoices()
   const { providers } = usePaymentProviders()
+  const { client: portalClient } = usePortalClient()
+  const viewOnly = portalClient?.role === "viewer"
   const [search, setSearch] = useState("")
   const [isPending, startTransition] = useTransition()
   const [detail, setDetail] = useState<Awaited<ReturnType<typeof getPortalInvoiceDetail>> | null>(null)
@@ -142,7 +144,7 @@ export function PortalInvoices() {
                 {detail.paid > 0 && detail.balance > 0 && <div className="flex justify-between font-medium"><dt>Balance due</dt><dd>{formatCurrency(detail.balance)}</dd></div>}
               </dl>
               {detail.invoice.notes && <p className="text-muted-foreground">{detail.invoice.notes}</p>}
-              {detail.invoice.status !== "paid" && detail.invoice.status !== "cancelled" && detail.balance > 0 && (
+              {detail.invoice.status !== "paid" && detail.invoice.status !== "cancelled" && detail.balance > 0 && !viewOnly && (
                 <PaymentOptions
                   invoiceNumber={detail.invoice.invoiceNumber}
                   amount={detail.balance}

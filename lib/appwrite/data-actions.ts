@@ -31,6 +31,7 @@ import { revalidatePath } from "next/cache"
 import type {
   Client,
   ClientUser,
+  ClientUserRole,
   Project,
   Role,
   UserRole,
@@ -2481,7 +2482,7 @@ export async function getReportsOverview(range: ReportsRange) {
 // ============================================================================
 
 /** Find the client record linked to the current authenticated user */
-export async function getMyClient(): Promise<Pick<Client, "$id" | "name"> | null> {
+export async function getMyClient(): Promise<Pick<Client, "$id" | "name"> & { role: ClientUserRole } | null> {
   try {
     const user = await requireUser()
     const { databases } = await createAdminClient()
@@ -2494,7 +2495,7 @@ export async function getMyClient(): Promise<Pick<Client, "$id" | "name"> | null
     const clientId = relationId(cu.client)
     if (!clientId) return null
     const client = await databases.getRow({ databaseId: await workspaceDatabaseId(), tableId: C.clients, rowId: clientId, queries: [Query.select(["name"])] })
-    return { $id: client.$id, name: client.name }
+    return { $id: client.$id, name: client.name, role: cu.role ?? "contact" }
   } catch (error) {
     if (isNotFoundError(error)) return null
     throw toActionError(error)
@@ -2540,6 +2541,15 @@ export async function getPortalInvoices(): Promise<Pick<Invoice, "$id" | "invoic
 async function requirePortalClient() {
   const client = await getMyClient()
   if (!client) throw new AppError("forbidden", "This account is not linked to a client.")
+  return client
+}
+
+/** Portal write actions (pay, respond to quotes) are closed to view-only links. */
+async function requirePortalClientWrite() {
+  const client = await requirePortalClient()
+  if (client.role === "viewer") {
+    throw new AppError("forbidden", "Your portal access is view-only. Contact your agency to make payments or respond to quotations.")
+  }
   return client
 }
 
@@ -2636,7 +2646,7 @@ export async function createPortalPaymentLink(invoiceId: string, provider: Gatew
     await requireUser()
     assertInput(idSchema, invoiceId)
     assertInput(gatewayProviderSchema, provider)
-    const client = await requirePortalClient()
+    const client = await requirePortalClientWrite()
     const { databases } = await createAdminClient()
     const databaseId = await workspaceDatabaseId()
     const invoice = await databases.getRow({ databaseId, tableId: C.invoices, rowId: invoiceId }) as unknown as Invoice
@@ -2659,13 +2669,16 @@ export async function respondToQuotation(quotationId: string, decision: "accepte
     await requireUser()
     assertInput(idSchema, quotationId)
     if (decision !== "accepted" && decision !== "rejected") throw new AppError("invalid")
-    const client = await requirePortalClient()
+    const client = await requirePortalClientWrite()
     const { databases } = await createAdminClient()
     const databaseId = await workspaceDatabaseId()
     const quotation = await databases.getRow({ databaseId, tableId: C.quotations, rowId: quotationId })
     if (relationId(quotation.client) !== client.$id) throw new AppError("not_found")
     if (quotation.status !== "sent") {
       throw new AppError("invalid", "This quotation is no longer open for a response.")
+    }
+    if (quotation.validUntil && new Date(quotation.validUntil).getTime() < Date.now()) {
+      throw new AppError("invalid", "This quotation has expired. Contact your agency for a fresh quotation.")
     }
     await databases.updateRow({ databaseId, tableId: C.quotations, rowId: quotationId, data: { status: decision } })
     await logActivity("updated", String(quotation.quotationNumber), "quotation", `Client ${decision} the quotation`, quotationId, quotation.projectId ? String(quotation.projectId) : null)
