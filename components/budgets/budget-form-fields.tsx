@@ -25,11 +25,11 @@ export function BudgetFormFields({ idPrefix, values, onChange }: {
       <div className="grid grid-cols-2 gap-4">
         <div className="grid gap-2">
           <Label htmlFor={id("total-amount")}>Total Amount *</Label>
-          <Input type="number" id={id("total-amount")} value={values.totalAmount} onChange={e => onChange({ totalAmount: e.target.value })} />
+          <Input type="number" id={id("total-amount")} required min={0.01} step={0.01} value={values.totalAmount} onChange={e => onChange({ totalAmount: e.target.value })} />
         </div>
         <div className="grid gap-2">
           <Label htmlFor={id("currency")}>Currency</Label>
-          <Input id={id("currency")} value={values.currency} onChange={e => onChange({ currency: e.target.value })} placeholder="INR" />
+          <Input id={id("currency")} required maxLength={3} value={values.currency} onChange={e => onChange({ currency: e.target.value.toUpperCase().replace(/[^A-Z]/g, "") })} placeholder="INR" />
         </div>
       </div>
       <div className="grid gap-2">

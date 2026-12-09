@@ -8,7 +8,7 @@ import { relationId } from "@/lib/appwrite/activity-project"
 import { formatCurrency } from "@/lib/finance/money"
 import { PageHeading } from "@/components/ui/page-heading"
 
-import { useState, useTransition, useMemo } from "react"
+import { useState, useTransition, useMemo, type FormEvent } from "react"
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -68,6 +68,14 @@ export function BudgetsPage() {
     return { total, paid, pending }
   }, [budgets, installments])
 
+  const budgetAmount = Number(form.totalAmount)
+  const budgetFormValid = Number.isFinite(budgetAmount) && budgetAmount > 0 && /^[A-Z]{3}$/.test(form.currency.trim().toUpperCase())
+  const allocatedInstallments = installments.reduce((s, i) => s + i.amount, 0)
+  const installmentRemaining = selectedBudget ? selectedBudget.totalAmount - allocatedInstallments : 0
+  const installmentAmount = Number(installmentForm.amount)
+  const canAddInstallment = Boolean(selectedBudget && installmentForm.dueDate)
+    && Number.isFinite(installmentAmount) && installmentAmount > 0 && installmentAmount <= installmentRemaining
+
   function openEdit(b: Budget) {
     setEditingBudget(b)
     setForm({
@@ -78,17 +86,22 @@ export function BudgetsPage() {
     })
   }
 
-  function handleCreate() {
-    if (!selectedProject || !form.totalAmount) {
-      toast({ title: "Validation Error", description: "Project and amount are required", variant: "destructive" })
+  function handleCreate(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!selectedProject) {
+      toast({ title: "Validation Error", description: "Select a project first", variant: "destructive" })
+      return
+    }
+    if (!budgetFormValid) {
+      toast({ title: "Validation Error", description: "Enter an amount greater than 0 and a three-letter currency code", variant: "destructive" })
       return
     }
     startTransition(async () => {
       try {
         await createBudget({
           projectId: selectedProject,
-          totalAmount: Number(form.totalAmount),
-          currency: form.currency || "INR",
+          totalAmount: budgetAmount,
+          currency: form.currency.trim().toUpperCase() || "INR",
           notes: form.notes || undefined,
         })
         toast({ title: "Budget created" })
@@ -101,13 +114,14 @@ export function BudgetsPage() {
     })
   }
 
-  function handleUpdate() {
-    if (!editingBudget || !form.totalAmount) return
+  function handleUpdate(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!editingBudget || !budgetFormValid) return
     startTransition(async () => {
       try {
         await updateBudget(editingBudget.$id, {
-          totalAmount: Number(form.totalAmount),
-          currency: form.currency || "INR",
+          totalAmount: budgetAmount,
+          currency: form.currency.trim().toUpperCase() || "INR",
           notes: form.notes || null,
         })
         toast({ title: "Budget updated" })
@@ -134,16 +148,25 @@ export function BudgetsPage() {
     })
   }
 
-  function handleAddInstallment() {
-    if (!selectedBudget || !installmentForm.amount || !installmentForm.dueDate) {
+  function handleAddInstallment(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!selectedBudget || !installmentForm.dueDate) {
       toast({ title: "Validation Error", description: "Amount and due date are required", variant: "destructive" })
+      return
+    }
+    if (!Number.isFinite(installmentAmount) || installmentAmount <= 0) {
+      toast({ title: "Validation Error", description: "Installment amount must be greater than 0", variant: "destructive" })
+      return
+    }
+    if (installmentAmount > installmentRemaining) {
+      toast({ title: "Validation Error", description: `Installment exceeds the remaining budget of ${formatCurrency(Math.max(0, installmentRemaining), selectedBudget.currency)}`, variant: "destructive" })
       return
     }
     startTransition(async () => {
       try {
         await createInstallment({
           budgetId: selectedBudget.$id,
-          amount: Number(installmentForm.amount),
+          amount: installmentAmount,
           dueDate: installmentForm.dueDate,
           notes: installmentForm.notes || undefined,
         })
@@ -211,9 +234,10 @@ export function BudgetsPage() {
                 title="New Budget"
                 description="Add a budget for this project."
                 pending={isPending}
+                submitDisabled={!budgetFormValid}
                 submitLabel="Create"
                 pendingLabel="Creating..."
-                onSubmitClick={handleCreate}
+                onSubmit={handleCreate}
                 trigger={<DialogTrigger asChild><Button><Plus className="h-4 w-4 mr-2" />Add Budget</Button></DialogTrigger>}
               >
                 <div className="space-y-4">
@@ -288,16 +312,18 @@ export function BudgetsPage() {
                       title="Add Installment"
                       description="Add a payment installment to this budget."
                       pending={isPending}
+                      submitDisabled={!canAddInstallment}
                       submitLabel="Add"
                       pendingLabel="Adding..."
-                      onSubmitClick={handleAddInstallment}
+                      onSubmit={handleAddInstallment}
                       trigger={<DialogTrigger asChild><Button size="sm"><Plus className="h-4 w-4 mr-1" />Add</Button></DialogTrigger>}
                     >
                       <div className="space-y-4">
                         <div className="grid grid-cols-2 gap-4">
-                          <div><Label htmlFor="inst-amount">Amount *</Label><Input id="inst-amount" type="number" value={installmentForm.amount} onChange={e => setInstallmentForm(f => ({ ...f, amount: e.target.value }))} /></div>
-                          <div><Label htmlFor="inst-due-date">Due Date *</Label><Input id="inst-due-date" type="date" value={installmentForm.dueDate} onChange={e => setInstallmentForm(f => ({ ...f, dueDate: e.target.value }))} /></div>
+                          <div><Label htmlFor="inst-amount">Amount *</Label><Input id="inst-amount" type="number" required min={0.01} step={0.01} max={Math.max(0, installmentRemaining)} value={installmentForm.amount} onChange={e => setInstallmentForm(f => ({ ...f, amount: e.target.value }))} />{installmentAmount > Math.max(0, installmentRemaining) && <p role="alert" className="text-sm text-destructive">Exceeds the remaining budget.</p>}</div>
+                          <div><Label htmlFor="inst-due-date">Due Date *</Label><Input id="inst-due-date" type="date" required value={installmentForm.dueDate} onChange={e => setInstallmentForm(f => ({ ...f, dueDate: e.target.value }))} /></div>
                         </div>
+                        <p className="text-sm text-muted-foreground">Remaining budget: {formatCurrency(Math.max(0, installmentRemaining), selectedBudget.currency)}</p>
                         <div><Label htmlFor="inst-notes">Notes</Label><Textarea id="inst-notes" value={installmentForm.notes} onChange={e => setInstallmentForm(f => ({ ...f, notes: e.target.value }))} /></div>
                       </div>
                     </FormDialog>
@@ -370,9 +396,10 @@ export function BudgetsPage() {
         title="Edit Budget"
         description="Update budget details."
         pending={isPending}
+        submitDisabled={!budgetFormValid}
         submitLabel="Save"
         pendingLabel="Saving..."
-        onSubmitClick={handleUpdate}
+        onSubmit={handleUpdate}
       >
         <div className="space-y-4">
           <BudgetFormFields idPrefix="budget-edit" values={form} onChange={patch => setForm(f => ({ ...f, ...patch }))} />

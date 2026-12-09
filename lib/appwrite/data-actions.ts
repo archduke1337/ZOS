@@ -1519,7 +1519,10 @@ async function createQuotationImpl(data: {
   const { databases } = await createStaffClient()
   const databaseId = await workspaceDatabaseId()
   await requireExistingRow(databases, C.clients, parsed.clientId, "Client")
-  if (parsed.projectId) await requireExistingRow(databases, C.projects, parsed.projectId, "Project")
+  if (parsed.projectId) {
+    const project = await requireExistingRow(databases, C.projects, parsed.projectId, "Project")
+    assertBelongsTo(project.client, parsed.clientId, "Project does not belong to this client.")
+  }
   for (const serviceId of new Set(parsed.items.map(item => item.serviceId).filter((id): id is string => !!id))) {
     await requireExistingRow(databases, C.services, serviceId, "Service")
   }
@@ -1580,6 +1583,18 @@ async function updateQuotationImpl(id: string, data: Record<string, unknown>) {
     if (touchesAmounts) assertQuotationEditable(String(current.status))
     await assertUpdateRelation(databases, update, "clientId", C.clients, "Client", { transactionId })
     await assertUpdateRelation(databases, update, "projectId", C.projects, "Project", { transactionId })
+    if (clientId !== undefined || update.projectId !== undefined) {
+      const effectiveClientId = typeof clientId === "string" && clientId ? clientId : relationId(current.client)
+      const effectiveProjectId = typeof update.projectId === "string" && update.projectId
+        ? update.projectId
+        : update.projectId === null
+          ? null
+          : (typeof current.projectId === "string" ? current.projectId : null)
+      if (effectiveClientId && effectiveProjectId) {
+        const project = await databases.getRow({ databaseId, tableId: C.projects, rowId: effectiveProjectId, transactionId })
+        assertBelongsTo(project.client, effectiveClientId, "Project does not belong to this client.")
+      }
+    }
     let payload = relationPayload(update, "clientId", "client")
     if (update.taxRate === null) payload = { ...payload, taxRate: 0 }
     if (update.discount === null) payload = { ...payload, discount: 0 }

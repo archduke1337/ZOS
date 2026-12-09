@@ -6,11 +6,11 @@ import { AuditTimestamps } from "@/components/ui/audit-timestamps"
 import { formatLongDate } from "@/lib/dates"
 
 import { FinanceReadOnlyNotice } from "@/components/finance/finance-readonly-notice"
-import { formatDate } from "@/lib/dates"
+import { formatDate, localToday } from "@/lib/dates"
 import { formatCurrency } from "@/lib/finance/money"
 import { PageHeading } from "@/components/ui/page-heading"
 
-import { useState, useTransition } from "react"
+import { useState, useTransition, type FormEvent } from "react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -40,7 +40,9 @@ import { createQuotation, updateQuotation, deleteQuotation } from "@/lib/appwrit
 import { DraftLineItemsEditor, LineItemsEditor as DocumentLineItemsEditor } from "@/components/finance/line-items-editor"
 import type { Quotation } from "@/lib/appwrite/types"
 import { useToast } from "@/hooks/use-toast"
-import { NONE_SELECT_VALUE, NoneSelectItem, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Textarea } from "@/components/ui/textarea"
+import { ClientProjectFields, TaxDiscountFields } from "@/components/finance/document-builder-fields"
+import { FormDialog } from "@/components/ui/form-dialog"
 import {
   Plus,
   MoreHorizontal,
@@ -48,7 +50,6 @@ import {
   Calendar,
   AlertTriangle,
   Trash2,
-  Loader2,
   Eye,
 } from "lucide-react"
 import { confirmDelete } from "@/lib/ui/confirm"
@@ -106,7 +107,15 @@ export function QuotesPage() {
 
   // Preview with the server's own totals (same rounding and rules), falling
   // back to raw sums while the form is still incomplete.
-  const { validItems: previewItems, previewTotals, subtotal: previewSubtotal, tax: previewTax, total: previewTotal } = useDocumentPreview(lineItems, parseFloat(taxRate) || 0, parseFloat(discount) || 0)
+  const taxRateValue = Number.parseFloat(taxRate) || 0
+  const discountValue = Number.parseFloat(discount) || 0
+  const { validItems: previewItems, previewTotals, subtotal: previewSubtotal, tax: previewTax, total: previewTotal } = useDocumentPreview(lineItems, taxRateValue, discountValue)
+  const amountsValid = Number.isFinite(taxRateValue) && taxRateValue >= 0 && taxRateValue <= 100
+    && Number.isFinite(discountValue) && discountValue >= 0
+  const validUntilInPast = Boolean(validUntil && validUntil < localToday())
+  const discountExceedsTotal = Boolean(previewItems.length > 0 && amountsValid && previewTotals === null)
+  const canCreateQuotation = Boolean(selectedClientId) && amountsValid && !validUntilInPast
+    && previewItems.length > 0 && previewTotals !== null && previewTotals.total > 0
 
   const getDaysUntilExpiry = (validUntilDate: string | null) => {
     if (!validUntilDate) return null
@@ -128,35 +137,46 @@ export function QuotesPage() {
     setLineItems([{ description: "", quantity: 1, unitPrice: 0 }])
   }
 
-  const handleCreateQuotation = async () => {
+  const handleCreateQuotation = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
     if (!selectedClientId) {
       toast({ title: "Validation Error", description: "Please select a client", variant: "destructive" })
       return
     }
-
-    const validItems = lineItems.filter((item) => item.description && item.unitPrice > 0)
-    if (validItems.length === 0) {
+    if (previewItems.length === 0) {
       toast({ title: "Validation Error", description: "Please add at least one line item", variant: "destructive" })
       return
     }
+    if (validUntilInPast) {
+      toast({ title: "Validation Error", description: "Valid-until date cannot be in the past", variant: "destructive" })
+      return
+    }
+    if (!amountsValid) {
+      toast({ title: "Validation Error", description: "Tax rate must be 0–100 and discount cannot be negative", variant: "destructive" })
+      return
+    }
+    if (previewTotals === null || previewTotals.total <= 0) {
+      toast({ title: "Validation Error", description: "Discount cannot exceed the subtotal plus tax", variant: "destructive" })
+      return
+    }
 
-    const qNum = quotationNumber || generateQuotationNumber()
+    const qNum = quotationNumber.trim() || generateQuotationNumber()
 
     startTransition(async () => {
       try {
         await createQuotation({
           clientId: selectedClientId,
-          projectId: selectedProjectId && selectedProjectId !== NONE_SELECT_VALUE ? selectedProjectId : undefined,
+          projectId: selectedProjectId || undefined,
           quotationNumber: qNum,
-          items: validItems.map((item) => ({
-            description: item.description,
+          items: previewItems.map((item) => ({
+            description: item.description.trim(),
             quantity: item.quantity,
             unitPrice: item.unitPrice,
           })),
-          taxRate: parseFloat(taxRate) || undefined,
-          discount: parseFloat(discount) || undefined,
+          taxRate: taxRateValue || undefined,
+          discount: discountValue || undefined,
           validUntil: validUntil || undefined,
-          notes: notes || undefined,
+          notes: notes.trim() || undefined,
         })
 
         await mutate()
@@ -214,56 +234,30 @@ export function QuotesPage() {
         <div>
           <PageHeading title="Quotes" description="Client proposals and approval status." />
         </div>
-        <Dialog open={builderOpen} onOpenChange={setBuilderOpen}>
-          <DialogTrigger asChild>
-            <Button
-              className="bg-primary hover:bg-primary/90 text-primary-foreground"
-              onClick={() => setQuotationNumber(generateQuotationNumber())}
-            >
-              <Plus className="h-4 w-4 mr-2" />
-              Create Quotation
-            </Button>
-          </DialogTrigger>
-          <DialogContent className="sm:max-w-[650px] max-h-[90vh] overflow-y-auto">
-            <DialogHeader>
-              <DialogTitle>Quotation Builder</DialogTitle>
-              <DialogDescription>Create a new quotation for your client</DialogDescription>
-            </DialogHeader>
-
+        <FormDialog
+          open={builderOpen}
+          onOpenChange={open => { setBuilderOpen(open); if (!open) resetForm() }}
+          title="Quotation Builder"
+          description="Create a new quotation for your client"
+          pending={isPending}
+          submitDisabled={!canCreateQuotation}
+          submitLabel="Create Quotation"
+          pendingLabel="Creating..."
+          onSubmit={handleCreateQuotation}
+          contentClassName="sm:max-w-[650px] max-h-[90vh] overflow-y-auto"
+          trigger={<DialogTrigger asChild><Button className="bg-primary hover:bg-primary/90 text-primary-foreground" onClick={() => setQuotationNumber(generateQuotationNumber())}><Plus className="h-4 w-4 mr-2" />Create Quotation</Button></DialogTrigger>}
+        >
             <div className="grid gap-5 py-4">
-              {/* Client & Project */}
               <div className="grid grid-cols-2 gap-4">
-                <div className="grid gap-2">
-                  <Label htmlFor="quote-client">Client *</Label>
-                  <Select value={selectedClientId} onValueChange={setSelectedClientId}>
-                    <SelectTrigger id="quote-client">
-                      <SelectValue placeholder="Select client" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {clients.map((client) => (
-                        <SelectItem key={client.$id} value={client.$id}>
-                          {client.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="grid gap-2">
-                  <Label htmlFor="quote-project">Project</Label>
-                  <Select value={selectedProjectId} onValueChange={setSelectedProjectId}>
-                    <SelectTrigger id="quote-project">
-                      <SelectValue placeholder="Optional" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <NoneSelectItem />
-                      {projects.map((p) => (
-                        <SelectItem key={p.$id} value={p.$id}>
-                          {p.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
+                <ClientProjectFields
+                  idPrefix="quote"
+                  clientId={selectedClientId}
+                  projectId={selectedProjectId}
+                  clients={clients}
+                  projects={projects}
+                  onClientChange={v => { setSelectedClientId(v); setSelectedProjectId("") }}
+                  onProjectChange={setSelectedProjectId}
+                />
               </div>
 
               {/* Quotation Number & Valid Until */}
@@ -274,44 +268,26 @@ export function QuotesPage() {
                 </div>
                 <div className="grid gap-2">
                   <Label htmlFor="quote-valid-until">Valid Until</Label>
-                  <Input id="quote-valid-until" type="date" value={validUntil} onChange={(e) => setValidUntil(e.target.value)} />
+                  <Input id="quote-valid-until" type="date" min={localToday()} value={validUntil} onChange={(e) => setValidUntil(e.target.value)} />
                 </div>
               </div>
+              {validUntilInPast && <p role="alert" className="text-sm text-destructive">Valid-until date cannot be in the past.</p>}
 
               {/* Line Items */}
               <DraftLineItemsEditor items={lineItems} onChange={setLineItems} />
 
               {/* Tax & Discount */}
               <div className="grid grid-cols-2 gap-4">
-                <div className="grid gap-2">
-                  <Label htmlFor="quote-tax-rate">Tax Rate (%)</Label>
-                  <Input
-                    id="quote-tax-rate"
-                    type="number"
-                    placeholder="e.g., 18"
-                    value={taxRate}
-                    onChange={(e) => setTaxRate(e.target.value)}
-                  />
-                </div>
-                <div className="grid gap-2">
-                  <Label htmlFor="quote-discount">Discount (₹)</Label>
-                  <Input
-                    id="quote-discount"
-                    type="number"
-                    placeholder="0"
-                    value={discount}
-                    onChange={(e) => setDiscount(e.target.value)}
-                  />
-                </div>
+                <TaxDiscountFields idPrefix="quote" taxRate={taxRate} discount={discount} onTaxRate={setTaxRate} onDiscount={setDiscount} />
               </div>
+              {discountExceedsTotal && <p role="alert" className="text-sm text-destructive">Discount cannot exceed the subtotal plus tax.</p>}
 
               {/* Notes */}
               <div className="grid gap-2">
                 <Label htmlFor="quote-notes">Notes</Label>
-                <textarea
+                <Textarea
                   id="quote-notes"
                   placeholder="Additional notes..."
-                  className="w-full px-3 py-2 border rounded-md text-sm resize-none bg-transparent"
                   rows={2}
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
@@ -324,16 +300,16 @@ export function QuotesPage() {
                   <span>Subtotal</span>
                   <span>{formatCurrency(previewSubtotal)}</span>
                 </div>
-                {(parseFloat(taxRate) || 0) > 0 && (
+                {taxRateValue > 0 && (
                   <div className="flex justify-between text-sm">
                     <span>Tax ({taxRate}%)</span>
                     <span>{formatCurrency(previewTax)}</span>
                   </div>
                 )}
-                {(parseFloat(discount) || 0) > 0 && (
+                {discountValue > 0 && (
                   <div className="flex justify-between text-sm text-destructive">
                     <span>Discount</span>
-                    <span>-{formatCurrency(parseFloat(discount) || 0)}</span>
+                    <span>-{formatCurrency(discountValue)}</span>
                   </div>
                 )}
                 <div className="flex justify-between font-bold text-lg border-t pt-2">
@@ -342,26 +318,7 @@ export function QuotesPage() {
                 </div>
               </div>
             </div>
-
-            <DialogFooter>
-              <Button variant="outline" onClick={() => { setBuilderOpen(false); resetForm() }}>Cancel</Button>
-              <Button
-                className="bg-primary hover:bg-primary/90"
-                onClick={handleCreateQuotation}
-                disabled={isPending || !selectedClientId || previewItems.length === 0 || (previewTotals !== null && previewTotals.total <= 0)}
-              >
-                {isPending ? (
-                  <>
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                    Creating...
-                  </>
-                ) : (
-                  "Create Quotation"
-                )}
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
+        </FormDialog>
       </div>
 
       {quotations.length === 0 ? (
