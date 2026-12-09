@@ -8,6 +8,10 @@
     "appwrite": {
       "type": "remote",
       "url": "https://mcp.appwrite.io/"
+    },
+    "ui-craft": {
+      "type": "local",
+      "command": ["npx", "-y", "ui-craft-mcp@1.0.0"]
     }
   }
 }
