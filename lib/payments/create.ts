@@ -19,6 +19,10 @@ export async function createPaymentLink(
   if (!Number.isFinite(request.amount) || request.amount <= 0) {
     throw new AppError("invalid", "There is no balance left to pay on this invoice.")
   }
+  // Razorpay's per-currency minimum for INR is 100 paise.
+  if (request.amount < 1) {
+    throw new AppError("invalid", "Online payments need an amount of at least ₹1.")
+  }
   const config = readPaymentsConfig()
   if (!isGatewayConfigured(config, provider)) {
     const name = GATEWAY_PROVIDERS.find(entry => entry.id === provider)?.name ?? "Payments"

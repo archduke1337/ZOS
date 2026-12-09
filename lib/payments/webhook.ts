@@ -53,7 +53,7 @@ export function parseRazorpayPaymentLinkPaid(payload: unknown): ParsedGatewayPay
   const invoiceId = typeof notes.invoice_id === "string" && notes.invoice_id
     ? notes.invoice_id
     : typeof link.reference_id === "string" && link.reference_id.startsWith("zus-")
-      ? link.reference_id.slice(4)
+      ? link.reference_id.slice(4).split("-")[0]
       : ""
   const providerPaymentId = typeof payment.id === "string" ? payment.id : ""
   if (!invoiceId || !providerPaymentId) return null

@@ -5,9 +5,13 @@ import { toCents } from "@/lib/finance/invoice-state"
 import type { PaymentsConfig } from "./config"
 import type { CreatedPaymentLink, PaymentLinkRequest } from "./types"
 
-/** Razorpay caps reference_id at 40 characters. */
-export function razorpayReferenceId(invoiceId: string): string {
-  return `zus-${invoiceId}`.slice(0, 40)
+/**
+ * Razorpay caps reference_id at 40 characters and rejects duplicates, so a
+ * second link for the same invoice needs a fresh suffix. The invoice id is
+ * the first segment after the prefix (webhook fallback parsing relies on it).
+ */
+export function razorpayReferenceId(invoiceId: string, uniquePart: string = Math.random().toString(36).slice(2, 8)): string {
+  return `zus-${invoiceId}-${uniquePart}`.slice(0, 40)
 }
 
 export function buildRazorpayPayload(request: PaymentLinkRequest, callbackUrl: string) {

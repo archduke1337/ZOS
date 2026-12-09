@@ -52,6 +52,14 @@ are ignored. Easebuzz reconciliation is not built (provider not connected).
 3. Smoke-test one small invoice end-to-end: create the link from the staff
    invoice view (or portal), pay with a test instrument, and confirm the
    payment row + status sync appear without any manual Record Payment step.
+Notes from the Razorpay docs audit: links are created with
+`accept_partial: false` (so `payment_link.partially_paid` should never fire
+for ours — if partial links are ever enabled, handle that event too);
+amounts below ₹1 are rejected client-side (Razorpay's INR minimum is 100
+paise); each creation gets a unique `reference_id` (Razorpay rejects
+duplicates); and if you rotate the webhook secret, in-flight retries signed
+with the old secret will fail verification until they expire.
+
 4. Easebuzz, when its KYC completes: set `EASEBUZZ_MERCHANT_KEY` /
    `EASEBUZZ_SALT`, start with `EASEBUZZ_ENV=test`, then `production`. Its
    webhook reconciliation is future work (response-hash verification).

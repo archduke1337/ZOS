@@ -38,6 +38,7 @@ test("razorpay payload uses paise, a bounded reference, and the remaining balanc
   assert.equal(payload.callback_method, "get")
   assert.deepEqual(payload.customer, { name: "Acme", email: "a@example.com" })
   assert.equal(razorpayReferenceId("x".repeat(100)).length, 40)
+  assert.notEqual(razorpayReferenceId("invoice123"), razorpayReferenceId("invoice123"))
 
   const bare = buildRazorpayPayload(
     { invoiceId: "inv1", invoiceNumber: "INV-2", amount: 10 },
