@@ -136,9 +136,7 @@ export function PortalInvoices() {
               {detail.invoice.notes && <p className="text-muted-foreground">{detail.invoice.notes}</p>}
               {detail.invoice.status !== "paid" && detail.invoice.status !== "cancelled" && detail.balance > 0 && !viewOnly && (
                 <PaymentOptions
-                  invoiceNumber={detail.invoice.invoiceNumber}
                   amount={detail.balance}
-                  upiId={detail.invoice.upiId}
                   providers={providers}
                   onCreateLink={provider => createPortalPaymentLink(detail.invoice.$id, provider)}
                 />

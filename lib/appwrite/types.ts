@@ -299,7 +299,6 @@ export interface Invoice extends Models.Row {
   dueDate: string;
   notes: string | null;
   internalNotes: string | null;
-  upiId: string | null;
   createdBy: string | null;
   // Relationship FK
   client: string | null; // ID of related Client

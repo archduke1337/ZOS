@@ -1,5 +1,5 @@
 export type GatewayProviderId = "razorpay"
-export type PaymentProviderId = GatewayProviderId | "upi"
+export type PaymentProviderId = GatewayProviderId
 
 export type PaymentLinkRequest = {
   invoiceId: string
@@ -11,9 +11,7 @@ export type PaymentLinkRequest = {
   customerPhone?: string
 }
 
-export type CreatedPaymentLink =
-  | { provider: "razorpay"; url: string; referenceId: string }
-  | { provider: "upi"; url: string }
+export type CreatedPaymentLink = { provider: "razorpay"; url: string; referenceId: string }
 
 export type PublicPaymentProvider = {
   id: PaymentProviderId

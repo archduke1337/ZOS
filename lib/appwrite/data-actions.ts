@@ -1695,7 +1695,6 @@ async function createInvoiceImpl(data: {
   dueDate: string
   notes?: string
   internalNotes?: string
-  upiId?: string
 }) {
   const user = await requireFinanceWrite()
   const parsed = assertInput(createInvoiceSchema, data)
@@ -1728,7 +1727,6 @@ async function createInvoiceImpl(data: {
       dueDate: parsed.dueDate,
       notes: parsed.notes || null,
       internalNotes: parsed.internalNotes || null,
-      upiId: parsed.upiId || null,
       createdBy: user.$id,
     }, permissions: undefined, transactionId })
 
@@ -2594,7 +2592,6 @@ export async function getPortalInvoiceDetail(invoiceId: string) {
         issueDate: invoice.issueDate,
         dueDate: invoice.dueDate,
         notes: invoice.notes,
-        upiId: invoice.upiId,
       },
       items: items.map(({ description, quantity, unitPrice, amount }) => ({ description, quantity, unitPrice, amount })),
       paid: sumPaidCents(payments) / 100,

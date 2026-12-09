@@ -1,15 +1,13 @@
 # Online invoice payments
 
-Status: **Razorpay wired, awaiting keys.** The Razorpay account is activated;
-add `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, and `RAZORPAY_WEBHOOK_SECRET` to
-the deployment environment and gateway buttons enable with no code change.
-UPI deep links on invoices that carry a `upiId` already work today (they need no
-account).
+Status: **Razorpay wired.** The Razorpay account is activated; with
+`RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, and `RAZORPAY_WEBHOOK_SECRET` in the
+deployment environment the gateway button enables with no code change.
+Razorpay is the only online rail (its checkout still offers UPI to payers);
+staff can always record payments received by any means manually.
 
 ## What's wired
 
-- `lib/payments/upi.ts` — UPI deep-link builder (`upi://pay?...`, amount
-  prefilled, invoice number as the reference)
 - `lib/payments/razorpay.ts` — payment-link payload + creation call
   (`POST https://api.razorpay.com/v1/payment_links/`, amount in paise,
   reference derived from the invoice id)

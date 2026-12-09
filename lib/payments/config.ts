@@ -32,7 +32,6 @@ export function readPaymentsConfig(env: Record<string, string | undefined> = pro
 /** Shape safe to send to the browser: provider names and on/off only, never credentials. */
 export function publicPaymentProviders(config: PaymentsConfig): PublicPaymentProvider[] {
   return [
-    { id: "upi", name: "UPI", configured: true },
     { id: "razorpay", name: "Razorpay", configured: config.razorpay.configured },
   ]
 }

@@ -382,7 +382,6 @@ const invoices: CollDef = {
     { key: "notes", type: "string", size: 10000, required: false },
     // 2000 not 10000: cumulative column size per table is capped (see projects).
     { key: "internalNotes", type: "string", size: 2000, required: false },
-    { key: "upiId", type: "string", size: 100, required: false },
     { key: "createdBy", type: "string", size: 36, required: false },
     // 'client' is a relationship → clients
   ],

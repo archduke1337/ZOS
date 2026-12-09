@@ -22,7 +22,6 @@ export const createInvoiceSchema = z.object({
   dueDate: dateTimeSchema,
   notes: z.string().trim().max(10000).optional(),
   internalNotes: z.string().trim().max(2000).optional(),
-  upiId: z.string().trim().max(100).optional(),
 })
 
 export const updateInvoiceSchema = z.object({

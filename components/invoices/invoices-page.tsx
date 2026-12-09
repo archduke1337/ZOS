@@ -85,7 +85,6 @@ interface InvoiceFormState {
   discount: number
   notes: string
   internalNotes: string
-  upiId: string
   items: LineItem[]
 }
 
@@ -99,7 +98,6 @@ const emptyForm: InvoiceFormState = {
   discount: 0,
   notes: "",
   internalNotes: "",
-  upiId: "",
   items: [{ description: "", quantity: 1, unitPrice: 0 }],
 }
 
@@ -178,7 +176,6 @@ export function InvoicesPage() {
           dueDate: form.dueDate,
           notes: form.notes || undefined,
           internalNotes: form.internalNotes || undefined,
-          upiId: form.upiId || undefined,
         })
         toast({ title: "Invoice created", description: `Invoice ${form.invoiceNumber} created successfully` })
         setAddInvoiceOpen(false)
@@ -383,15 +380,6 @@ export function InvoicesPage() {
                     onChange={(e) => setForm({ ...form, internalNotes: e.target.value })}
                     placeholder="Working notes — never shown in the client portal"
                     rows={3}
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="inv-upi">UPI ID</Label>
-                  <Input
-                    value={form.upiId}
-                    onChange={(e) => setForm({ ...form, upiId: e.target.value })}
-                    id="inv-upi"
-                    placeholder="yourname@upi"
                   />
                 </div>
               </div>
@@ -620,18 +608,9 @@ export function InvoicesPage() {
                   <p className="mt-1">{viewInvoice.internalNotes}</p>
                 </div>
               )}
-              {viewInvoice.upiId && (
-                <div className="text-sm">
-                  <span className="text-muted-foreground">UPI ID</span>
-                  <p className="font-mono mt-1">{viewInvoice.upiId}</p>
-                </div>
-              )}
-
               {["sent", "partially_paid", "overdue"].includes(viewInvoice.status) && (
                 <PaymentOptions
-                  invoiceNumber={viewInvoice.invoiceNumber}
                   amount={Math.max(0, remainingCents(viewInvoice.total, payments.filter(p => relationId(p.invoice) === viewInvoice.$id))) / 100}
-                  upiId={viewInvoice.upiId}
                   providers={paymentProviders}
                   showUnconfigured
                   onCreateLink={provider => createStaffPaymentLink(viewInvoice.$id, provider)}
