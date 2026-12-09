@@ -429,8 +429,8 @@ export function ReportsPage() {
           <CardContent>
             {!paymentsError && clientProfit.length > 0 ? (
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[420px]">
-                  <thead>
+                <table className="w-full min-w-[420px] overflow-x-auto">
+                  <thead className="sticky top-0 z-10 bg-card">
                     <tr className="border-b border-border">
                       <th className="py-2 pr-2 text-left text-sm font-medium text-muted-foreground">Client</th>
                       <th className="py-2 px-2 text-right text-sm font-medium text-muted-foreground">Payments</th>

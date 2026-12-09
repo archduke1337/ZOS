@@ -286,7 +286,7 @@ export function DashboardOverview() {
                 <div key={project.$id} className="flex flex-wrap items-center gap-3 rounded-lg border border-border px-3 py-2.5">
                   <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${ragMeta.dot}`} aria-hidden="true" />
                   <div className="min-w-0 flex-1">
-                    <Link href={`/projects?project=${project.$id}`} className="font-medium text-primary hover:underline">{project.name}</Link>
+                    <Link href={`/projects?project=${project.$id}`} className="font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:rounded-sm">{project.name}</Link>
                     <p className="truncate text-xs text-muted-foreground">{project.clientName} · {ragMeta.label}</p>
                   </div>
                   <div className="flex flex-wrap items-center gap-1.5">
@@ -494,9 +494,9 @@ export function DashboardOverview() {
           <CardContent>
             <div className="space-y-4">
               {/* Desktop table */}
-              <div className="hidden md:block overflow-x-auto">
-                <table className="w-full">
-                  <thead>
+              <div className="hidden overflow-x-auto md:block">
+                <table className="w-full min-w-[600px] overflow-x-auto">
+                  <thead className="sticky top-0 z-10 bg-card">
                     <tr className="border-b border-border">
                       <th className="text-left py-3 px-2 text-sm font-medium text-muted-foreground">Project</th>
                       <th className="text-left py-3 px-2 text-sm font-medium text-muted-foreground">Priority</th>

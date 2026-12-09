@@ -107,8 +107,8 @@ export function InvoicePrint({ invoiceId, workspaceName, paymentLinkUrl, paid: p
         </Button>
       </div>
 
-      <article className="border bg-white p-6 text-black shadow-sm sm:p-10 print:border-0 print:p-0 print:shadow-none">
-        <header className="flex flex-wrap items-start justify-between gap-4 border-b-2 border-black pb-6">
+      <article className="invoice-sheet border bg-card p-6 text-foreground shadow-sm sm:p-10 print:border-0 print:p-0 print:shadow-none">
+        <header className="flex flex-wrap items-start justify-between gap-4 border-b-2 border-foreground pb-6">
           <div>
             <p className="text-2xl font-bold">{agencyName}</p>
             <p className="mt-1 text-sm text-foreground">Invoice</p>
@@ -134,9 +134,10 @@ export function InvoicePrint({ invoiceId, workspaceName, paymentLinkUrl, paid: p
           </div>
         </section>
 
-        <table className="w-full border-collapse text-sm">
-          <thead>
-            <tr className="border-b border-black text-left">
+        <div className="overflow-x-auto print:overflow-visible">
+        <table className="w-full border-collapse overflow-x-auto text-sm">
+          <thead className="sticky top-0 z-10 bg-card">
+            <tr className="border-b border-foreground text-left">
               <th scope="col" className="py-2 pr-4 font-semibold">Description</th>
               <th scope="col" className="py-2 pr-4 text-right font-semibold">Qty</th>
               <th scope="col" className="py-2 pr-4 text-right font-semibold">Unit price</th>
@@ -156,6 +157,7 @@ export function InvoicePrint({ invoiceId, workspaceName, paymentLinkUrl, paid: p
             ))}
           </tbody>
         </table>
+        </div>
 
         <section className="ml-auto mt-6 w-full max-w-xs space-y-1 text-sm">
           <div className="flex justify-between"><span className="text-foreground">Subtotal</span><span>{formatCurrency(Number(invoice.subtotal), currency)}</span></div>
@@ -190,7 +192,7 @@ export function InvoicePrint({ invoiceId, workspaceName, paymentLinkUrl, paid: p
 
         <footer className="mt-10 border-t pt-4 text-sm text-foreground">
           {paymentLinkUrl?.trim() && (
-            <p className="mb-2 break-all"><span className="font-medium text-black">Payment link:</span> {paymentLinkUrl.trim()}</p>
+            <p className="mb-2 break-all"><span className="font-medium text-foreground">Payment link:</span> {paymentLinkUrl.trim()}</p>
           )}
           <p>Thank you — {agencyName}</p>
         </footer>
