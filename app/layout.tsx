@@ -44,7 +44,9 @@ export default function RootLayout({
             <DeploymentUpdateHandler />
           </ThemeProvider>
         </ErrorBoundary>
-        <Analytics />
+        {/* Vendor beacon only where it can work: off Vercel the insights
+            endpoint is unreachable and CSP blocks it anyway. */}
+        {process.env.VERCEL ? <Analytics /> : null}
       </body>
     </html>
   )

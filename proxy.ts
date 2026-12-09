@@ -23,6 +23,7 @@ const protectedRoutes = [
   "/activity",
   "/profile",
   "/portal",
+  "/organizations",
 ]
 
 function appwriteConnectSrc(): string {
@@ -75,7 +76,8 @@ export function proxy(request: NextRequest) {
     return new NextResponse("Workspace not found", { status: 404 })
   }
 
-  // Get session cookie (check both possible names)
+  // Presence-only UX gate (real session validation happens in server
+  // actions/guards); a forged value buys a redirect to a login wall, nothing more.
   const sessionCookie = request.cookies.get("zocav-session")
   const isAuthenticated = !!sessionCookie?.value
 

@@ -83,9 +83,14 @@ export async function sendAppwriteEmail(input: { to: string; subject: string; ht
     // Appwrite accepts the message before the provider tries to deliver it,
     // so a 201 alone proved nothing: an unverified sender domain fails
     // asynchronously ~0.5s later while the invite UI claims "emailed".
-    // Poll briefly and report an immediate provider rejection truthfully;
-    // still-processing after the window counts as queued/sent.
+    // Poll briefly and report truthfully: only a confirmed sent/delivered
+    // status counts as sent. Unconfirmed (still processing, or the status
+    // read itself failed) returns sent:false so the caller falls back and
+    // the UI shows the link for manual sharing instead of false success.
+    // A fallback resend may duplicate the same invite link — harmless
+    // compared with an invite that silently never arrives.
     const delay = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
+    let confirmed = false
     for (let attempt = 0; attempt < 3; attempt++) {
       await delay(600)
       const statusRes = await appwriteFetch(conn, `/messaging/messages/${messageId}`).catch(() => null)
@@ -96,7 +101,14 @@ export async function sendAppwriteEmail(input: { to: string; subject: string; ht
         console.error("[email] provider delivery failed", firstError.slice(0, 300))
         return { sent: false, reason: "The email provider rejected the message. Check the sender domain is verified in the provider dashboard." }
       }
-      if (status.status === "sent" || status.status === "delivered") break
+      if (status.status === "sent" || status.status === "delivered") {
+        confirmed = true
+        break
+      }
+    }
+    if (!confirmed) {
+      console.error("[email] Appwrite Messaging did not confirm delivery in time")
+      return { sent: false, reason: "The email provider has not confirmed delivery yet. Share the invitation link manually." }
     }
     return { sent: true }
   } catch (error) {

@@ -2,8 +2,6 @@
 
 import useSWR from "swr"
 import useSWRInfinite from "swr/infinite"
-import { useEffect, useRef } from "react"
-import { Channel, Client as AppwriteClient, Realtime } from "appwrite"
 import { appwriteConfig } from "@/lib/appwrite/config"
 import {
   getClients,
@@ -33,7 +31,6 @@ import {
   getInvoiceStats,
   getClientStats,
   getPaymentProviders,
-  getRealtimeDatabaseId,
   getDocuments,
   getInstallments,
   getDeliverables,
@@ -104,55 +101,17 @@ const OVERVIEW_INTERVAL = REFRESH_INTERVAL === 0 ? 0 : Math.max(REFRESH_INTERVAL
 export const overviewOptions = { ...realtimeOptions, refreshInterval: OVERVIEW_INTERVAL }
 
 /**
- * Realtime row-event subscription for one collection. Rows are written with
- * the API key and no per-row user permissions, so Appwrite may filter some
- * events out for browser subscribers — polling stays on as the fallback and
- * realtime simply makes permitted events instant.
+ * Realtime subscriptions were removed: tables are locked to the server API
+ * key (`permissions: []`), so an unauthenticated browser subscription can
+ * never receive row events — it was silent dead weight (plus a second
+ * Appwrite SDK in the bundle). Polling via `realtimeOptions` above is the
+ * freshness mechanism. `collectionId` stays in the signature so call sites
+ * keep their shape if subscriptions ever become viable.
  */
-let realtimeClient: AppwriteClient | null = null
-let realtimeDatabaseIdPromise: Promise<string> | null = null
-
-function useRealtimeRows(collectionId: string | undefined, onEvent: () => void) {
-  const onEventRef = useRef(onEvent)
-  useEffect(() => {
-    onEventRef.current = onEvent
-  })
-  useEffect(() => {
-    if (!collectionId || !appwriteConfig.endpoint || !appwriteConfig.projectId) return
-    let unsubscribe: (() => void) | undefined
-    let cancelled = false
-    realtimeDatabaseIdPromise ??= getRealtimeDatabaseId().catch(() => { realtimeDatabaseIdPromise = null; return "" })
-    void realtimeDatabaseIdPromise.then(databaseId => {
-      if (cancelled || !databaseId) return
-      realtimeClient ??= new AppwriteClient().setEndpoint(appwriteConfig.endpoint).setProject(appwriteConfig.projectId)
-      try {
-        const realtime = new Realtime(realtimeClient)
-        const subscription = realtime.subscribe(
-          Channel.tablesdb(databaseId).table(collectionId).row(),
-          () => onEventRef.current(),
-        )
-        void Promise.resolve(subscription).then(resolved => {
-          if (cancelled) {
-            void resolved.unsubscribe().catch(() => undefined)
-          } else {
-            unsubscribe = () => { void resolved.unsubscribe().catch(() => undefined) }
-          }
-        }).catch(() => undefined)
-      } catch {
-        unsubscribe = undefined
-      }
-    })
-    return () => {
-      cancelled = true
-      unsubscribe?.()
-    }
-  }, [collectionId])
-}
-
 /** Shared shape behind every list hook: SWR state plus a `refresh` alias for `mutate`. */
 function useList<T>(key: readonly (string | number)[] | null, fetcher: () => Promise<T[]>, options = realtimeOptions, collectionId?: string) {
+  void collectionId
   const { data, error, isLoading, isValidating, mutate } = useSWR<T[]>(key, fetcher, options)
-  useRealtimeRows(collectionId, () => { void mutate() })
   return { data: data || [], isLoading, isValidating, isError: error, mutate, refresh: () => mutate() }
 }
 

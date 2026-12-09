@@ -50,7 +50,9 @@ export function SwiperShowcase({ nonce }: { nonce?: string }) {
   return (
     <>
       <Script
-        src="https://cdn.jsdelivr.net/npm/swiper@11/swiper-bundle.min.js"
+        src="https://cdn.jsdelivr.net/npm/swiper@11.1.14/swiper-bundle.min.js"
+        integrity="sha384-JiF4eFN9V3I2Fry7TzFM3XKdq0P3abiVxpOeHjGz4cwvas+uNg6pFWVmuD6MKXqG"
+        crossOrigin="anonymous"
         strategy="lazyOnload"
         nonce={nonce}
         onLoad={init}

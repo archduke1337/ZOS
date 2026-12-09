@@ -24,10 +24,10 @@ change risk was left alone, on purpose.
 | Docs | The misleading `INVOICE_*` design notes moved to `docs/historical/` with a drift note | `docs/historical/` |
 
 ## Deliberately not changed
-- **CSP.** The current header has no `script-src`, so it does not mitigate XSS.
-  Tightening it requires a browser session to verify that HeroUI/React Aria
-  inline styles and Next's bootstrap scripts still run; without a visual check a
-  wrong policy whites out the app. Treat this as a task, not a one-line edit.
+- **CSP.** _Update (2026-12): shipped._ `proxy.ts` now serves a per-request
+  nonce CSP (`script-src 'nonce-…' 'strict-dynamic'`); styles keep
+  `'unsafe-inline'` for HeroUI/React Aria. Verified live via the Playwright
+  smoke suite's nonce assertion.
 - **`window.confirm` for 14 deletions.** It is accessible by default and
   impossible to get wrong. The real issue is that three destructive idioms
   coexist; picking one per risk class is a product decision, and migrating all

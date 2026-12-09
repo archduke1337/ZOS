@@ -143,7 +143,7 @@ Tests run with Node's built-in test runner through `tsx`:
 npm run test
 ```
 
-They cover pure modules (`lib/errors.ts`, validation helpers/schemas). Server actions depend on Appwrite credentials and are exercised manually.
+They cover pure modules (finance state machines and totals, capabilities, validation, destinations, signup/invite policy, email fallback, Razorpay payload/webhook parsing). Server actions depend on Appwrite credentials and are exercised manually against a staging project.
 
 ## Deployment
 

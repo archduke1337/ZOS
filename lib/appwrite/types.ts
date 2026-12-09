@@ -1,4 +1,4 @@
-import type { Models } from "appwrite";
+import type { Models } from "node-appwrite";
 
 // ============================================================================
 // Enum Types (matching schema.ts enum elements)

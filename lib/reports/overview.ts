@@ -134,11 +134,11 @@ export function buildReportsOverview(input: ReportsOverviewInput, range: Reports
   const filteredPayments = payments.filter(payment => inPeriod(payment.paymentDate))
 
   const totalRevenue = filteredPayments.reduce((sum, payment) => sum + toCents(payment.amount), 0) / 100
-  const totalExpenses = filteredExpenses.reduce((sum, e) => sum + (e.amount || 0), 0)
-  const quotesValue = filteredQuotes.reduce((sum, q) => sum + (q.total || 0), 0)
+  const totalExpenses = filteredExpenses.reduce((sum, e) => sum + toCents(e.amount || 0), 0) / 100
+  const quotesValue = filteredQuotes.reduce((sum, q) => sum + toCents(q.total || 0), 0) / 100
   const acceptedQuotesValue = filteredQuotes
     .filter(q => q.status === "accepted")
-    .reduce((sum, q) => sum + (q.total || 0), 0)
+    .reduce((sum, q) => sum + toCents(q.total || 0), 0) / 100
   const previousPeriodRevenue = period ? payments.reduce((sum, payment) => {
     const date = new Date(payment.paymentDate)
     return date >= period.previousStart && date < period.start ? sum + toCents(payment.amount) : sum
@@ -147,7 +147,7 @@ export function buildReportsOverview(input: ReportsOverviewInput, range: Reports
   const overviewMetrics = {
     totalRevenue,
     totalExpenses,
-    netProfit: totalRevenue - totalExpenses,
+    netProfit: Math.round((totalRevenue - totalExpenses) * 100) / 100,
     profitMargin: totalRevenue > 0 ? ((totalRevenue - totalExpenses) / totalRevenue) * 100 : 0,
     quotesValue,
     acceptedQuotesValue,
@@ -162,9 +162,9 @@ export function buildReportsOverview(input: ReportsOverviewInput, range: Reports
   const categoryTotals = new Map<string, number>()
   for (const expense of filteredExpenses) {
     const category = expense.category || "other"
-    categoryTotals.set(category, (categoryTotals.get(category) ?? 0) + expense.amount)
+    categoryTotals.set(category, (categoryTotals.get(category) ?? 0) + toCents(expense.amount || 0))
   }
-  const expensesByCategory = Array.from(categoryTotals, ([name, value]) => ({ name, value }))
+  const expensesByCategory = Array.from(categoryTotals, ([name, cents]) => ({ name, value: cents / 100 }))
     .sort((a, b) => b.value - a.value)
 
   const revenueByClient = new Map<string, { name: string; revenue: number; projects: number }>()
@@ -175,7 +175,7 @@ export function buildReportsOverview(input: ReportsOverviewInput, range: Reports
     const clientId = relationId(invoiceId ? invoicesById.get(invoiceId)?.client : null)
     if (!clientId) continue
     const existing = revenueByClient.get(clientId) ?? { name: clientNames.get(clientId) ?? "Client unavailable", revenue: 0, projects: 0 }
-    existing.revenue += payment.amount
+    existing.revenue += toCents(payment.amount || 0)
     revenueByClient.set(clientId, existing)
   }
   for (const project of projects) {
@@ -184,7 +184,10 @@ export function buildReportsOverview(input: ReportsOverviewInput, range: Reports
       revenueByClient.get(clientId)!.projects++
     }
   }
-  const clientRevenue = Array.from(revenueByClient.values()).sort((a, b) => b.revenue - a.revenue).slice(0, 5)
+  const clientRevenue = Array.from(revenueByClient.values())
+    .sort((a, b) => b.revenue - a.revenue)
+    .slice(0, 5)
+    .map(row => ({ ...row, revenue: row.revenue / 100 }))
 
   const monthKey = (date: Date) => date.toLocaleDateString("en-US", { month: "short", year: "2-digit", timeZone: "UTC" })
   const months = new Map<string, { month: string; revenue: number; expenses: number; profit: number }>()
@@ -195,17 +198,22 @@ export function buildReportsOverview(input: ReportsOverviewInput, range: Reports
   }
   for (const payment of payments) {
     const bucket = months.get(monthKey(new Date(payment.paymentDate)))
-    if (bucket) bucket.revenue += payment.amount
+    if (bucket) bucket.revenue += toCents(payment.amount || 0)
   }
   for (const expense of expenses) {
     const bucket = months.get(monthKey(new Date(expense.expenseDate || expense.$createdAt || "")))
-    if (bucket) bucket.expenses += expense.amount || 0
+    if (bucket) bucket.expenses += toCents(expense.amount || 0)
   }
-  const monthlyTrend = Array.from(months.values()).map(m => ({ ...m, profit: m.revenue - m.expenses }))
+  const monthlyTrend = Array.from(months.values()).map(m => ({
+    month: m.month,
+    revenue: m.revenue / 100,
+    expenses: m.expenses / 100,
+    profit: (m.revenue - m.expenses) / 100,
+  }))
 
   const invoiceStatus = INVOICE_STATUSES.map(status => {
     const rows = filteredInvoices.filter(invoice => invoice.status === status)
-    return { status, count: rows.length, total: rows.reduce((sum, i) => sum + i.total, 0) }
+    return { status, count: rows.length, total: rows.reduce((sum, i) => sum + toCents(i.total || 0), 0) / 100 }
   }).filter(row => row.count > 0)
 
   const completed = filteredTasks.filter(t => t.status === "done").length
@@ -232,7 +240,9 @@ export function buildReportsOverview(input: ReportsOverviewInput, range: Reports
   const timestamps = [...projects, ...invoices, ...expenses, ...quotations, ...tasks]
     .map(doc => new Date(doc.$updatedAt ?? doc.$createdAt ?? "").getTime())
     .filter(time => Number.isFinite(time))
-  const lastUpdatedMs = timestamps.length > 0 ? Math.max(...timestamps) : null
+  // Loop, not Math.max(...): spreading a row-sized array throws RangeError
+  // around ~200k entries and would wedge the overview permanently.
+  const lastUpdatedMs = timestamps.reduce((max, value) => Math.max(max, value), 0) || null
 
   return {
     range,

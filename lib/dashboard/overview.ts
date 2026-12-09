@@ -1,5 +1,6 @@
 import { relationId } from "@/lib/appwrite/activity-project"
 import { summarizeCollections } from "@/lib/finance/collections"
+import { toCents } from "@/lib/finance/invoice-state"
 import type { Invoice, InvoicePayment } from "@/lib/appwrite/types"
 
 export type OverviewProject = {
@@ -132,8 +133,8 @@ export function buildDashboardOverview(input: DashboardOverviewInput, now = new 
     invoices as unknown as Invoice[],
     payments,
   )
-  const totalExpenses = expenses.reduce((acc, e) => acc + e.amount, 0)
-  const totalBudget = budgets.reduce((sum, budget) => sum + (budget.totalAmount || 0), 0)
+  const totalExpenses = expenses.reduce((acc, e) => acc + toCents(e.amount || 0), 0) / 100
+  const totalBudget = budgets.reduce((sum, budget) => sum + toCents(budget.totalAmount || 0), 0) / 100
 
   const acceptedQuotes = quotations.filter(q => q.status === "accepted").length
   const pendingQuotes = quotations.filter(q => q.status === "sent" || q.status === "draft").length
@@ -142,7 +143,7 @@ export function buildDashboardOverview(input: DashboardOverviewInput, now = new 
   for (const budget of budgets) {
     const projectId = relationId(budget.project)
     if (!projectId) continue
-    budgetByProject.set(projectId, (budgetByProject.get(projectId) ?? 0) + (budget.totalAmount || 0))
+    budgetByProject.set(projectId, (budgetByProject.get(projectId) ?? 0) + toCents(budget.totalAmount || 0))
   }
 
   const trendDays = new Map<string, number>()
@@ -154,10 +155,10 @@ export function buildDashboardOverview(input: DashboardOverviewInput, now = new 
   for (const invoice of invoices) {
     const date = invoice.issueDate?.slice(0, 10)
     if (date && trendDays.has(date) && invoice.status !== "draft" && invoice.status !== "cancelled") {
-      trendDays.set(date, (trendDays.get(date) ?? 0) + invoice.total)
+      trendDays.set(date, (trendDays.get(date) ?? 0) + toCents(invoice.total || 0))
     }
   }
-  const billingTrend = Array.from(trendDays, ([date, billed]) => ({ day: date.slice(5), billed }))
+  const billingTrend = Array.from(trendDays, ([date, billedCents]) => ({ day: date.slice(5), billed: billedCents / 100 }))
 
   const taskCounts = {
     backlog: tasks.filter(t => t.status === "backlog").length,
@@ -185,7 +186,7 @@ export function buildDashboardOverview(input: DashboardOverviewInput, now = new 
     priority: p.priority,
     status: p.status,
     startDate: p.startDate ?? null,
-    budgetTotal: budgetByProject.get(p.$id) ?? null,
+    budgetTotal: budgetByProject.has(p.$id) ? budgetByProject.get(p.$id)! / 100 : null,
   }))
 
   const teamWorkload = staff.slice(0, 4).map(member => ({
@@ -197,7 +198,9 @@ export function buildDashboardOverview(input: DashboardOverviewInput, now = new 
   const timestamps = [...projects, ...tasks, ...invoices, ...expenses, ...quotations]
     .map(doc => new Date(doc.$updatedAt ?? doc.$createdAt ?? "").getTime())
     .filter(time => Number.isFinite(time))
-  const lastUpdatedMs = timestamps.length > 0 ? Math.max(...timestamps) : null
+  // Loop, not Math.max(...): spreading a row-sized array throws RangeError
+  // around ~200k entries and would wedge the overview permanently.
+  const lastUpdatedMs = timestamps.reduce((max, value) => Math.max(max, value), 0) || null
 
   return {
     counts: {
@@ -220,7 +223,7 @@ export function buildDashboardOverview(input: DashboardOverviewInput, now = new 
       totalRevenue,
       pendingRevenue,
       totalExpenses,
-      netProfit: totalRevenue - totalExpenses,
+      netProfit: Math.round((totalRevenue - totalExpenses) * 100) / 100,
       totalBudget,
       totalSpent: totalExpenses,
       budgetUtilization: totalBudget > 0 ? (totalExpenses / totalBudget) * 100 : 0,

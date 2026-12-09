@@ -123,7 +123,18 @@ function queryField(query: string): { method: string; attribute?: string } {
 }
 
 function buildQueries(params?: ListParams): string[] {
-  const q: string[] = params?.queries ? [...params.queries] : []
+  // Caller-supplied limit clauses are clamped too: a crafted limit(100000)
+  // must not bypass the page-size ceiling just by being explicit.
+  const q: string[] = (params?.queries ? [...params.queries] : []).map(query => {
+    if (queryField(query).method !== "limit") return query
+    try {
+      const parsed = JSON.parse(query) as { values?: unknown }
+      const value = Array.isArray(parsed.values) ? Number(parsed.values[0]) : NaN
+      return Query.limit(Number.isFinite(value) ? Math.min(100, Math.max(1, Math.trunc(value))) : 100)
+    } catch {
+      return Query.limit(100)
+    }
+  })
   // Appwrite rejects two clauses of the same type, so never add a second limit.
   // Detect clauses by parsing the query JSON — substring matching misfires
   // when a search term happens to contain "limit"/"orderAsc".
@@ -2589,12 +2600,6 @@ export async function getDashboardOverview() {
 }
 
 const reportsRangeSchema = z.enum(["7d", "30d", "90d", "365d", "all"])
-
-/** Database id for browser realtime subscriptions (workspace slots differ per host). */
-export async function getRealtimeDatabaseId(): Promise<string> {
-  await requireUser()
-  return workspaceDatabaseId()
-}
 
 /**
  * Everything the reports screen renders for one range, aggregated server-side
