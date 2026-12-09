@@ -76,6 +76,15 @@ export function DocumentsPage() {
         const formData = new FormData()
         formData.set("file", selection.file)
         formData.set("uploadId", selection.uploadId)
+        // Content hash so a corrected file with the same name+size can never
+        // be silently swallowed as a retry of the old upload.
+        try {
+          const digest = await crypto.subtle.digest("SHA-256", await selection.file.arrayBuffer())
+          const hash = [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, "0")).join("")
+          formData.set("contentHash", hash)
+        } catch {
+          // Hashing unavailable (very old browser): upload proceeds without it.
+        }
         await uploadDocument(formData)
         toast({ title: "Document uploaded", description: selection.file.name })
         setUploadOpen(false)

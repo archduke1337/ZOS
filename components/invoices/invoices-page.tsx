@@ -135,7 +135,14 @@ export function InvoicesPage() {
   const { payments, isError: paymentsLoadError, refresh: refreshPayments } = useWorkspacePayments()
   const { providers: paymentProviders } = usePaymentProviders()
   const [addInvoiceOpen, setAddInvoiceOpen] = useState(false)
-  const [viewInvoice, setViewInvoice] = useState<Invoice | null>(null)
+  const [viewInvoiceSnapshot, setViewInvoiceSnapshot] = useState<Invoice | null>(null)
+  const setViewInvoice = setViewInvoiceSnapshot
+  // Derive the dialog invoice from the live list by id (like quotes) so
+  // polling/other-tab changes update status and totals instead of showing
+  // the stale snapshot taken when the dialog opened.
+  const viewInvoice = viewInvoiceSnapshot
+    ? (invoices.find(inv => inv.$id === viewInvoiceSnapshot.$id) ?? viewInvoiceSnapshot)
+    : null
   const { items: invoiceLines, isLoading: invoiceLinesLoading, mutate: mutateInvoiceItems } = useInvoiceItems(viewInvoice?.$id)
 
   const openInvoice = (invoice: Invoice) => {
@@ -249,7 +256,7 @@ export function InvoicesPage() {
         toast({ title: "Invoice created", description: `Invoice ${created.invoiceNumber} created successfully` })
         setAddInvoiceOpen(false)
         setForm(emptyInvoiceForm())
-        mutate(); refreshStats(); void globalSWRMutate(["invoices"])
+        mutate(); refreshStats(); void globalSWRMutate(["invoices"]); void globalSWRMutate(["dashboardOverview"])
       } catch (err: unknown) {
         toastActionError(toast, err, "Failed to create invoice")
       }
@@ -261,7 +268,7 @@ export function InvoicesPage() {
       try {
         await updateInvoice(invoice.$id, { status })
         toast({ title: "Status updated", description: `${invoice.invoiceNumber} → ${statusConfig[status]?.label || status}` })
-        mutate(); refreshStats(); void globalSWRMutate(["invoices"])
+        mutate(); refreshStats(); void globalSWRMutate(["invoices"]); void globalSWRMutate(["dashboardOverview"])
       } catch (error) {
         toast({ title: "Error", description: actionErrorMessage(error, "Failed to update status"), variant: "destructive" })
       }
@@ -274,7 +281,7 @@ export function InvoicesPage() {
       try {
         await deleteInvoice(invoice.$id)
         toast({ title: "Deleted", description: `${invoice.invoiceNumber} deleted` })
-        mutate(); refreshStats(); void globalSWRMutate(["invoices"])
+        mutate(); refreshStats(); void globalSWRMutate(["invoices"]); void globalSWRMutate(["dashboardOverview"])
       } catch (error) {
         toast({ title: "Error", description: actionErrorMessage(error, "Failed to delete invoice"), variant: "destructive" })
       }
@@ -312,7 +319,7 @@ export function InvoicesPage() {
         toast({ title: "Payment recorded", description: `${formatCurrency(paymentForm.amount)} recorded for ${paymentDialogInvoice.invoiceNumber}` })
         setPaymentDialogInvoice(null)
         setPaymentForm(freshPaymentForm())
-        mutate(); refreshStats(); void globalSWRMutate(["invoices"])
+        mutate(); refreshStats(); void globalSWRMutate(["invoices"]); void globalSWRMutate(["dashboardOverview"])
         refreshPayments()
       } catch (error) {
         toast({ title: "Error", description: actionErrorMessage(error, "Failed to record payment"), variant: "destructive" })
@@ -599,7 +606,7 @@ export function InvoicesPage() {
 
       {/* View Invoice Dialog */}
       <Dialog open={!!viewInvoice} onOpenChange={(open) => !open && setViewInvoice(null)}>
-        <DialogContent className="max-w-lg">
+        <DialogContent className="max-w-lg max-h-[90dvh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <FileText className="h-5 w-5" />
@@ -638,7 +645,7 @@ export function InvoicesPage() {
                     await mutateInvoiceItems()
                     const fresh = await getInvoice(viewInvoice.$id)
                     setViewInvoice(fresh)
-                    mutate(); refreshStats(); void globalSWRMutate(["invoices"])
+                    mutate(); refreshStats(); void globalSWRMutate(["invoices"]); void globalSWRMutate(["dashboardOverview"])
                   }}
                 />
               )}

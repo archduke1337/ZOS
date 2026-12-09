@@ -389,7 +389,7 @@ export function QuotesPage() {
                               </div>
                               <DropdownMenu>
                                 <DropdownMenuTrigger asChild>
-                                  <Button variant="ghost" size="icon" aria-label={`Actions for ${quotation.quotationNumber}`} className="h-6 w-6">
+                                  <Button variant="ghost" size="icon" aria-label={`Actions for ${quotation.quotationNumber}`} className="h-11 w-11 md:h-9 md:w-9">
                                     <MoreHorizontal className="h-4 w-4" />
                                   </Button>
                                 </DropdownMenuTrigger>

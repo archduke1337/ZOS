@@ -354,6 +354,7 @@ export interface Document extends Models.Row {
   name: string;
   fileId: string;
   bucketId: string;
+  contentHash: string | null;
   mimeType: string | null;
   size: number | null;
   uploadedBy: string | null;

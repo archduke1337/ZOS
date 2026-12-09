@@ -2237,6 +2237,8 @@ export async function uploadDocument(formData: FormData) {
     }
     const issue = documentUploadError(file)
     if (issue) throw new AppError("invalid", issue)
+    const rawHash = formData.get("contentHash")
+    const contentHash = typeof rawHash === "string" && /^[a-f0-9]{64}$/.test(rawHash) ? rawHash : null
 
     const { databases, storage } = await createStaffClient()
     const databaseId = await workspaceDatabaseId()
@@ -2255,6 +2257,11 @@ export async function uploadDocument(formData: FormData) {
     if (existing) {
       if (existing.uploadedBy !== user.$id || existing.name !== file.name || existing.size !== file.size) {
         throw new AppError("conflict")
+      }
+      // Same upload id + name + size but different bytes (a corrected export
+      // re-selected under a reused id) must not silently return the old file.
+      if (contentHash && existing.contentHash && existing.contentHash !== contentHash) {
+        throw new AppError("conflict", "This file's contents changed since the first upload attempt. Select it again to start a new upload.")
       }
       return existing
     }
@@ -2278,6 +2285,7 @@ export async function uploadDocument(formData: FormData) {
         mimeType: uploaded.mimeType?.slice(0, 100) || null,
         size: uploaded.sizeOriginal,
         uploadedBy: user.$id,
+        contentHash,
       } })
     } catch (error) {
       // A lost response can follow a successful write. Check the row before touching the file.

@@ -480,6 +480,9 @@ const documents: CollDef = {
     { key: "mimeType", type: "string", size: 100, required: false },
     { key: "size", type: "integer", required: false, min: 0 },
     { key: "uploadedBy", type: "string", size: 36, required: false },
+    // SHA-256 hex of the file bytes (client-computed): makes upload retries
+    // distinguish "same file again" from "corrected file, same name+size".
+    { key: "contentHash", type: "string", size: 64, required: false },
   ],
 };
 
