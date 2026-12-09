@@ -59,11 +59,11 @@ export function DashboardOverview() {
   const lastUpdated = overview?.lastUpdated ? new Date(overview.lastUpdated) : null
 
   const taskDistribution = overview ? [
-    { name: "Backlog", value: overview.taskCounts.backlog, fill: "#555555" },
-    { name: "To Do", value: overview.taskCounts.todo, fill: "#999999" },
-    { name: "In Progress", value: overview.taskCounts.in_progress, fill: "#777777" },
-    { name: "In Review", value: overview.taskCounts.in_review, fill: "#bbbbbb" },
-    { name: "Done", value: overview.taskCounts.done, fill: "#444444" },
+    { name: "Backlog", value: overview.taskCounts.backlog, fill: "var(--chart-1)" },
+    { name: "To Do", value: overview.taskCounts.todo, fill: "var(--chart-2)" },
+    { name: "In Progress", value: overview.taskCounts.in_progress, fill: "var(--chart-3)" },
+    { name: "In Review", value: overview.taskCounts.in_review, fill: "var(--chart-4)" },
+    { name: "Done", value: overview.taskCounts.done, fill: "var(--chart-5)" },
   ].filter(item => item.value > 0) : []
 
   const getPriorityColor = (priority: string) => {
