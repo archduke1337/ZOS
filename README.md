@@ -87,20 +87,19 @@ sign-up screen says so instead of collecting details that would be rejected.
 | `SIGNUP_MODE` | no | `invite` (default), `open`, or `closed` |
 | `SIGNUP_INVITE_CODE` | invite mode | Required invite code for self-serve sign-up |
 | `NEXT_PUBLIC_SWR_REFRESH_INTERVAL` | no | Polling interval in ms (default `30000`, `0` disables). Search-only consumers never poll |
-| _(none)_ | — | Invitation email goes through Appwrite Messaging; connect a provider in the Console (Messaging → Providers). Without one, invitations still work: the link is displayed for you to deliver by hand |
+| `RESEND_API_KEY` | no (server) | Fallback invitation email via the direct Resend API when Appwrite Messaging fails. Without it, invitations still work: the link is displayed for you to deliver by hand |
 | `ZOS_WORKSPACE_NAME` | no | Agency name used in invitation emails (defaults to "your workspace") |
 
 Collection and bucket IDs default to their schema names; every one can be overridden with `NEXT_PUBLIC_AMS_*_COLLECTION_ID` / `NEXT_PUBLIC_AMS_*_BUCKET_ID` (see `lib/appwrite/config.ts`).
 
 ### Email
 
-Invitations are the only message the app sends itself, through Appwrite
-Messaging (`lib/email/appwrite.ts`) once an email provider is connected in
-the Console (Messaging → Providers — Resend, SMTP, SendGrid, Mailgun, SES or
-Bird; the provider's credentials live there, not in this app's env). The
-server `APPWRITE_API_KEY` needs the messaging scopes for it. The send is
-best-effort: if no provider is connected or it fails, the invitation is still
-created and the admin is shown the link, so nothing is lost.
+Invitations are the only message the app sends itself: Appwrite Messaging
+first (`lib/email/appwrite.ts`, provider connected in the Console), with a
+direct Resend API fallback (`lib/email/resend.ts`, `RESEND_API_KEY` + a
+verified sender domain in the Resend dashboard) via `lib/email/send.ts`.
+The send is best-effort: if both paths fail, the invitation is still created
+and the admin is shown the link, so nothing is lost.
 
 Password recovery links are sent by Appwrite Auth, not by the app, so they
 need the project's SMTP settings filled in (Console → Settings → SMTP).

@@ -7,9 +7,9 @@ import { randomUUID } from "node:crypto"
  *
  * Delivery needs an email provider connected in the Appwrite Console
  * (Messaging → Providers: Resend, SMTP, SendGrid, Mailgun, SES or Bird) —
- * credentials live there, not in this app's env. With no enabled email
- * provider this returns `sent: false` and callers fall back to showing the
- * invite link, so a workspace ships before either exists.
+ * credentials live there, not in this app's env. This is the primary path;
+ * `lib/email/send.ts` falls back to the direct Resend API when this returns
+ * `sent: false`, and callers show the invite link if both fail.
  */
 
 export type EmailResult = { sent: true } | { sent: false; reason: string }
@@ -23,7 +23,7 @@ function connection(): Connection | null {
   return endpoint && projectId && apiKey ? { endpoint, projectId, apiKey } : null
 }
 
-export function emailConfigured(): boolean {
+export function appwriteEmailConfigured(): boolean {
   return Boolean(connection())
 }
 
@@ -49,7 +49,7 @@ function rejectionReason(status: number): EmailResult {
   }
 }
 
-export async function sendEmail(input: { to: string; subject: string; html: string; text: string; replyTo?: string }): Promise<EmailResult> {
+export async function sendAppwriteEmail(input: { to: string; subject: string; html: string; text: string; replyTo?: string }): Promise<EmailResult> {
   const conn = connection()
   if (!conn) return { sent: false, reason: "Email is not configured." }
 
