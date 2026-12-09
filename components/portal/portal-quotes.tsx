@@ -12,7 +12,6 @@ import { formatWholeRupees } from "@/lib/finance/money"
 import { respondToQuotation } from "@/lib/appwrite/data-actions"
 import { Button } from "@/components/ui/button"
 import { useToast } from "@/hooks/use-toast"
-import { PortalLayout } from "./portal-layout"
 import { Card } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -53,7 +52,7 @@ export function PortalQuotes() {
 
 
   return (
-    <PortalLayout>
+    <>
       <div className="space-y-6">
         <div className="flex items-center justify-between">
           <PageHeading title="Quotes" />
@@ -115,6 +114,6 @@ export function PortalQuotes() {
           </Card>
         )}
       </div>
-    </PortalLayout>
+    </>
   )
 }

@@ -10,7 +10,6 @@ import { Badge } from "@/components/ui/badge"
 import { Skeleton } from "@/components/ui/skeleton"
 import { FolderKanban, Receipt, FileText, DollarSign } from "lucide-react"
 import Link from "next/link"
-import { PortalLayout } from "./portal-layout"
 
 export function PortalOverview() {
   const { client, projects, invoices, quotations, financials, isLoading } = usePortalOverview()
@@ -18,7 +17,7 @@ export function PortalOverview() {
 
   if (isLoading) {
     return (
-      <PortalLayout>
+      <>
         <div className="space-y-6">
           <Skeleton className="h-8 w-64" />
           <div className="grid gap-4 md:grid-cols-4">
@@ -27,25 +26,25 @@ export function PortalOverview() {
             ))}
           </div>
         </div>
-      </PortalLayout>
+      </>
     )
   }
 
   if (!client) {
     return (
-      <PortalLayout>
+      <>
         <div className="flex flex-col items-center justify-center py-20 text-center">
           <h2 className="text-xl font-semibold">No client account linked</h2>
           <p className="text-muted-foreground mt-2">
             Your user account is not associated with any client. Contact your agency to get access.
           </p>
         </div>
-      </PortalLayout>
+      </>
     )
   }
 
   return (
-    <PortalLayout>
+    <>
       <div className="space-y-6">
         <div>
           <PageHeading title={client.name} description="Projects, quotes, and invoices for your account." />
@@ -168,6 +167,6 @@ export function PortalOverview() {
           </Card>
         </div>
       </div>
-    </PortalLayout>
+    </>
   )
 }

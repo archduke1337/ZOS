@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation"
 import { getLoggedInUser } from "@/lib/appwrite/server"
 import { getMyClient } from "@/lib/appwrite/data-actions"
+import { PortalLayout } from "@/components/portal/portal-layout"
 
 export default async function PortalAccess({ children }: { children: React.ReactNode }) {
   if (!(await getLoggedInUser())) redirect("/login")
@@ -13,5 +14,5 @@ export default async function PortalAccess({ children }: { children: React.React
     redirect("/access")
   }
   if (!client) redirect("/access")
-  return children
+  return <PortalLayout>{children}</PortalLayout>
 }

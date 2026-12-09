@@ -1,17 +1,9 @@
 "use client"
 
-import { toastActionError } from "@/lib/ui/action-error"
-
 import { initials } from "@/lib/ui/names"
 import { PageHeading } from "@/components/ui/page-heading"
 
-import { useTransition, useEffect } from "react"
 import { useAuth } from "@/components/auth/auth-provider"
-import { useForm } from "react-hook-form"
-import { zodResolver } from "@hookform/resolvers/zod"
-import { z } from "zod"
-import { nameSchema } from "@/lib/validations"
-import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -19,54 +11,15 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
 import { Separator } from "@/components/ui/separator"
 import { useToast } from "@/hooks/use-toast"
-import { updateProfile } from "@/lib/appwrite/auth-actions"
 import { PasswordChangeForm } from "@/components/auth/password-change-form"
-import { User, Mail, Lock, Loader2, CheckCircle2 } from "lucide-react"
-
-const profileSchema = z.object({
-  name: nameSchema,
-})
+import { DisplayNameForm } from "@/components/auth/display-name-form"
+import { User, Mail, Lock, CheckCircle2 } from "lucide-react"
 
 export function ProfilePage() {
   const { user, refresh } = useAuth()
   const { toast } = useToast()
-  const [isPendingProfile, startProfileTransition] = useTransition()
 
   const currentRole = user?.role ?? null
-
-  const profileForm = useForm<z.infer<typeof profileSchema>>({
-    resolver: zodResolver(profileSchema),
-    defaultValues: {
-      name: user?.name || "",
-    },
-  })
-
-  // Update form when user data changes
-  useEffect(() => {
-    if (user?.name) {
-      profileForm.reset({ name: user.name })
-    }
-  }, [user?.name, profileForm])
-
-  const onProfileSubmit = (data: z.infer<typeof profileSchema>) => {
-    startProfileTransition(async () => {
-      try {
-        const formData = new FormData()
-        formData.append("name", data.name)
-        const result = await updateProfile(formData)
-        if (!result.success) {
-          throw new Error(result.error || "Failed to update profile")
-        }
-        await refresh()
-        toast({
-          title: "Profile updated",
-          description: "Your profile has been updated successfully.",
-        })
-      } catch (error) {
-        toastActionError(toast, error, "Failed to update profile")
-      }
-    })
-  }
 
   const userInitials = initials(user?.name)
 
@@ -131,20 +84,12 @@ export function ProfilePage() {
               <CardDescription>Update your personal information.</CardDescription>
             </CardHeader>
             <CardContent>
-              <form onSubmit={profileForm.handleSubmit(onProfileSubmit)} className="space-y-4">
-                <div className="space-y-2">
-                  <Label htmlFor="name">Full Name</Label>
-                  <Input
-                    id="name"
-                    placeholder="Enter your name"
-                    {...profileForm.register("name")}
-                    disabled={isPendingProfile}
-                  />
-                  {profileForm.formState.errors.name && (
-                    <p className="text-sm text-destructive">{profileForm.formState.errors.name.message}</p>
-                  )}
-                </div>
-
+              <DisplayNameForm
+                initialName={user?.name}
+                label="Full Name"
+                submitLabel="Update Profile"
+                successDescription="Your profile has been updated successfully."
+              >
                 <div className="space-y-2">
                   <Label htmlFor="email">Email</Label>
                   <div className="relative">
@@ -153,18 +98,7 @@ export function ProfilePage() {
                   </div>
                   <p className="text-xs text-muted-foreground">Email cannot be changed</p>
                 </div>
-
-                <Button type="submit" disabled={isPendingProfile}>
-                  {isPendingProfile ? (
-                    <>
-                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                      Updating...
-                    </>
-                  ) : (
-                    "Update Profile"
-                  )}
-                </Button>
-              </form>
+              </DisplayNameForm>
             </CardContent>
           </Card>
 

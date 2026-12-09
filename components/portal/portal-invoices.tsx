@@ -8,7 +8,6 @@ import { PageHeading } from "@/components/ui/page-heading"
 
 import { usePortalInvoices, usePaymentProviders, usePortalClient, usePortalInvoiceDetail } from "@/hooks/use-data"
 import { PaymentOptions } from "@/components/payments/payment-options"
-import { PortalLayout } from "./portal-layout"
 import { Card } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -40,7 +39,7 @@ export function PortalInvoices() {
   )
 
   return (
-    <PortalLayout>
+    <>
       <div className="space-y-6">
         <div className="flex items-center justify-between">
           <PageHeading title="Invoices" />
@@ -140,6 +139,6 @@ export function PortalInvoices() {
           )}
         </DialogContent>
       </Dialog>
-    </PortalLayout>
+    </>
   )
 }

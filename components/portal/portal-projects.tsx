@@ -6,7 +6,6 @@ import { formatDate } from "@/lib/dates"
 import { PageHeading } from "@/components/ui/page-heading"
 
 import { usePortalProjects } from "@/hooks/use-data"
-import { PortalLayout } from "./portal-layout"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -23,7 +22,7 @@ export function PortalProjects() {
   )
 
   return (
-    <PortalLayout>
+    <>
       <div className="space-y-6">
         <div className="flex items-center justify-between">
           <PageHeading title="Projects" />
@@ -67,6 +66,6 @@ export function PortalProjects() {
           </div>
         )}
       </div>
-    </PortalLayout>
+    </>
   )
 }
