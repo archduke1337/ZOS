@@ -10,6 +10,9 @@ import { remainingCents, statusAfterPaymentChange } from "@/lib/finance/invoice-
 import { utcTodayKey } from "@/lib/dates"
 import { isNotFoundError } from "@/lib/errors"
 import { mapGatewayMethod, type ParsedGatewayPayment } from "./webhook"
+import { sendEmail } from "@/lib/email/send"
+import { escapeHtml } from "@/lib/email/templates"
+import { relationId } from "@/lib/appwrite/activity-project"
 import type { Invoice, InvoicePayment } from "@/lib/appwrite/types"
 
 const C = appwriteConfig.collections
@@ -112,6 +115,43 @@ export async function recordUnhandledGatewayEvent(eventType: string, payload: un
 }
 
 /**
+ * Payer notifications (link delivery + reminders) go to the client; the
+ * agency learns about money through this alert instead. Best-effort and
+ * env-gated (`ZOS_PAYMENT_ALERT_EMAIL`): a mail failure must never fail the
+ * webhook after the payment is already booked.
+ */
+async function notifyAgencyOfGatewayPayment(
+  databases: Awaited<ReturnType<typeof createAdminClient>>["databases"],
+  parsed: ParsedGatewayPayment,
+  status: string,
+): Promise<void> {
+  const alertEmail = process.env.ZOS_PAYMENT_ALERT_EMAIL?.trim()
+  if (!alertEmail) return
+  try {
+    const invoice = await databases.getRow({
+      databaseId: await workspaceDatabaseId(), tableId: C.invoices, rowId: parsed.invoiceId,
+    }).catch(() => null)
+    const invoiceNumber = typeof invoice?.invoiceNumber === "string" ? invoice.invoiceNumber : parsed.invoiceId
+    const clientId = invoice ? relationId((invoice as unknown as Invoice).client) : null
+    const clientRow = clientId
+      ? await databases.getRow({ databaseId: await workspaceDatabaseId(), tableId: C.clients, rowId: clientId }).catch(() => null)
+      : null
+    const clientName = typeof clientRow?.name === "string" ? clientRow.name : "A client"
+    const amount = `₹${(parsed.amountPaise / 100).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+    const subject = `Payment received — ${invoiceNumber} (${amount})`
+    await sendEmail({
+      to: alertEmail,
+      subject,
+      replyTo: alertEmail,
+      html: `<p><strong>${escapeHtml(clientName)}</strong> paid <strong>${escapeHtml(amount)}</strong> against invoice <strong>${escapeHtml(invoiceNumber)}</strong>.</p><p>Invoice status is now: ${escapeHtml(status)}. Razorpay payment ${escapeHtml(parsed.providerPaymentId)} via ${escapeHtml(mapGatewayMethod(parsed.method))}.</p>`,
+      text: `${clientName} paid ${amount} against invoice ${invoiceNumber}. Status: ${status}. Razorpay payment ${parsed.providerPaymentId}.`,
+    })
+  } catch (error) {
+    console.error("[payments] agency payment alert failed", { error: error instanceof Error ? error.message : "unknown" })
+  }
+}
+
+/**
  * Record a verified gateway payment against its invoice, using the same
  * transactional staging as the staff recordPayment action. Idempotent by
  * provider payment id (stored in the payment `reference`): Razorpay retries
@@ -123,7 +163,7 @@ export async function recordGatewayPayment(parsed: ParsedGatewayPayment): Promis
   const reference = `razorpay:${parsed.providerPaymentId}`
 
   try {
-    return await withTransaction(databases, async transactionId => {
+    const result = await withTransaction(databases, async transactionId => {
       let invoice: Invoice
       try {
         invoice = await stageInvoiceForPayment(databases, parsed.invoiceId, transactionId)
@@ -193,6 +233,10 @@ export async function recordGatewayPayment(parsed: ParsedGatewayPayment): Promis
 
       return { recorded: true, status } satisfies RecordGatewayResult
     })
+    if (result.recorded) {
+      await notifyAgencyOfGatewayPayment(databases, parsed, result.status)
+    }
+    return result
   } catch (error) {
     if (error instanceof TxAbort) {
       const result = error.reason as RecordGatewayResult
