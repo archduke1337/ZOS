@@ -4,7 +4,7 @@ import { useCallback, useRef, useState, type ReactNode } from "react"
 import { SWRConfig } from "swr"
 import { AlertTriangle, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { isMaskedServerError } from "@/lib/ui/action-error"
+import { isMaskedServerError, isStaleDeploymentError, reloadOnceForStaleDeployment } from "@/lib/ui/action-error"
 
 /**
  * Surfaces data-loading failures that would otherwise look like empty data.
@@ -33,6 +33,9 @@ export function DataErrorProvider({ children }: { children: ReactNode }) {
   const lastReportAt = useRef(0)
 
   const report = useCallback((error: unknown) => {
+    // SWR swallows stale-action failures internally, so the global
+    // unhandledrejection listener never sees them: reload from here.
+    if (isStaleDeploymentError(error) && reloadOnceForStaleDeployment(error)) return
     const now = Date.now()
     if (now - lastReportAt.current < DEDUPE_WINDOW_MS) return
     lastReportAt.current = now

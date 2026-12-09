@@ -19,6 +19,12 @@ export function isMaskedServerError(error: unknown): boolean {
 
 export function actionErrorMessage(error: unknown, fallback: string): string {
   if (isMaskedServerError(error)) return fallback
+  if (isStaleDeploymentError(error)) {
+    // Every inline toast site funnels through here; reloading centrally means
+    // no handler can strand the user on a dead action hash.
+    reloadOnceForStaleDeployment(error)
+    return fallback
+  }
   return error instanceof Error && error.message ? error.message : fallback
 }
 
