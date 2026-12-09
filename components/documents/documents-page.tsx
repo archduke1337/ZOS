@@ -18,12 +18,12 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { DocumentLinkDialog } from "./document-link-dialog"
 import { Link2 } from "lucide-react"
 import { TableSkeleton } from "@/components/dashboard/loading-skeleton"
-import { deleteDocument, getDocuments, uploadDocument } from "@/lib/appwrite/data-actions"
+import { deleteDocument, uploadDocument } from "@/lib/appwrite/data-actions"
+import { useDocuments } from "@/hooks/use-data"
 import { getDocumentDownloadUrl } from "@/lib/appwrite/storage-actions"
 import { documentUploadError } from "@/lib/documents/upload"
 import type { Document as AMSDocument } from "@/lib/appwrite/types"
 import { useToast } from "@/hooks/use-toast"
-import useSWR from "swr"
 import { Plus, FileText, Trash2, MoreHorizontal, Download, File, Image, FileSpreadsheet, HardDrive } from "lucide-react"
 
 function formatFileSize(bytes: number | null) {
@@ -41,11 +41,7 @@ function getFileIcon(mimeType: string | null) {
 }
 
 export function DocumentsPage() {
-  const { data: documents, isLoading, error: loadError, mutate } = useSWR<AMSDocument[]>(
-    ["documents"],
-    () => getDocuments(),
-    { revalidateOnFocus: true, refreshInterval: 30000 },
-  )
+  const { documents, isLoading, isError: loadError, mutate } = useDocuments()
   const { toast } = useToast()
 
   const [uploadOpen, setUploadOpen] = useState(false)
@@ -175,7 +171,7 @@ export function DocumentsPage() {
       {/* Table */}
       {isLoading ? (
         <TableSkeleton />
-      ) : loadError && !documents ? (
+      ) : loadError && documents.length === 0 ? (
         <p role="alert">Documents could not be loaded. <Button variant="outline" onClick={() => mutate()}>Retry</Button></p>
       ) : filteredDocs.length === 0 ? (
         <Card><CardContent className="py-12 text-center text-muted-foreground">{searchQuery ? "No matching documents." : "No documents have been uploaded."}</CardContent></Card>

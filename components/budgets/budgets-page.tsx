@@ -21,10 +21,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { TableSkeleton } from "@/components/dashboard/loading-skeleton"
-import { useBudgets, useProjects } from "@/hooks/use-data"
+import { useBudgets, useInstallments, useProjects } from "@/hooks/use-data"
 import {
   createBudget, updateBudget, deleteBudget,
-  getInstallments, createInstallment, updateInstallment, deleteInstallment,
+  createInstallment, updateInstallment, deleteInstallment,
 } from "@/lib/appwrite/data-actions"
 import type { Budget, BudgetInstallment } from "@/lib/appwrite/types"
 import { useToast } from "@/hooks/use-toast"
@@ -63,8 +63,7 @@ export function BudgetsPage() {
 
   // Installments
   const [selectedBudget, setSelectedBudget] = useState<Budget | null>(null)
-  const [installments, setInstallments] = useState<BudgetInstallment[]>([])
-  const [loadingInstallments, setLoadingInstallments] = useState(false)
+  const { installments, isLoading: loadingInstallments, mutate: mutateInstallments } = useInstallments(selectedBudget?.$id)
   const [addInstallmentOpen, setAddInstallmentOpen] = useState(false)
   const [installmentForm, setInstallmentForm] = useState<InstallmentForm>({ ...emptyInstallmentForm })
 
@@ -74,18 +73,6 @@ export function BudgetsPage() {
     const pending = installments.filter(i => i.status === "pending").reduce((s, i) => s + i.amount, 0)
     return { total, paid, pending }
   }, [budgets, installments])
-
-  async function loadInstallments(budget: Budget) {
-    setSelectedBudget(budget)
-    setLoadingInstallments(true)
-    try {
-      const result = await getInstallments(budget.$id)
-      setInstallments(result)
-    } catch {
-      setInstallments([])
-    }
-    setLoadingInstallments(false)
-  }
 
   function openEdit(b: Budget) {
     setEditingBudget(b)
@@ -145,7 +132,7 @@ export function BudgetsPage() {
       try {
         await deleteBudget(id)
         toast({ title: "Deleted", description: "Budget removed" })
-        if (selectedBudget?.$id === id) { setSelectedBudget(null); setInstallments([]) }
+        if (selectedBudget?.$id === id) setSelectedBudget(null)
         mutate()
       } catch (error) {
         toast({ title: "Error", description: actionErrorMessage(error, "Failed to delete budget"), variant: "destructive" })
@@ -169,7 +156,7 @@ export function BudgetsPage() {
         toast({ title: "Installment added" })
         setAddInstallmentOpen(false)
         setInstallmentForm({ ...emptyInstallmentForm })
-        loadInstallments(selectedBudget)
+        mutateInstallments()
       } catch (error) {
         toast({ title: "Error", description: actionErrorMessage(error, "Failed to add installment"), variant: "destructive" })
       }
@@ -181,7 +168,7 @@ export function BudgetsPage() {
       try {
         await updateInstallment(inst.$id, { status: "paid", paidDate: new Date().toISOString() })
         toast({ title: "Marked as paid" })
-        if (selectedBudget) loadInstallments(selectedBudget)
+        if (selectedBudget) mutateInstallments()
       } catch (error) {
         toast({ title: "Error", description: actionErrorMessage(error, "Failed to update installment"), variant: "destructive" })
       }
@@ -194,7 +181,7 @@ export function BudgetsPage() {
       try {
         await deleteInstallment(id)
         toast({ title: "Deleted" })
-        if (selectedBudget) loadInstallments(selectedBudget)
+        if (selectedBudget) mutateInstallments()
       } catch (error) {
         toast({ title: "Error", description: actionErrorMessage(error, "Failed to delete"), variant: "destructive" })
       }
@@ -215,7 +202,7 @@ export function BudgetsPage() {
         <CardContent className="pt-6">
           <div className="flex items-center gap-4">
             <Label htmlFor="budget-project-filter">Project</Label>
-            <Select value={selectedProject} onValueChange={v => { setSelectedProject(v); setSelectedBudget(null); setInstallments([]) }}>
+            <Select value={selectedProject} onValueChange={v => { setSelectedProject(v); setSelectedBudget(null) }}>
               <SelectTrigger id="budget-project-filter" className="w-[300px]">
                 <SelectValue placeholder="Select a project" />
               </SelectTrigger>
@@ -276,7 +263,7 @@ export function BudgetsPage() {
                     {budgets.map(b => (
                       <TableRow key={b.$id} className={selectedBudget?.$id === b.$id ? "bg-muted" : ""}>
                         <TableCell className="font-semibold">
-                          <Button variant="ghost" size="sm" className="-mx-2 font-semibold" onClick={() => loadInstallments(b)} aria-label={`View installments for ${formatCurrency(b.totalAmount, b.currency)}`}>
+                          <Button variant="ghost" size="sm" className="-mx-2 font-semibold" onClick={() => setSelectedBudget(b)} aria-label={`View installments for ${formatCurrency(b.totalAmount, b.currency)}`}>
                             {formatCurrency(b.totalAmount, b.currency)}
                           </Button>
                         </TableCell>

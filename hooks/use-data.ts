@@ -34,6 +34,15 @@ import {
   getClientStats,
   getPaymentProviders,
   getRealtimeDatabaseId,
+  getDocuments,
+  getInstallments,
+  getDeliverables,
+  getTaskComments,
+  getTaskDependencies,
+  getDocumentLinks,
+  getInvoiceItems,
+  getQuotationItems,
+  getPortalInvoiceDetail,
 } from "@/lib/appwrite/data-actions"
 import type { PublicPaymentProvider } from "@/lib/payments/types"
 import type { DashboardOverviewData } from "@/lib/dashboard/overview"
@@ -51,6 +60,14 @@ import type {
   CaseStudy,
   TimeLog,
   Budget,
+  BudgetInstallment,
+  Deliverable,
+  TaskComment,
+  TaskDependency,
+  DocumentLink,
+  InvoiceItem,
+  QuotationItem,
+  Document as AMSDocument,
 } from "@/lib/appwrite/types"
 
 /**
@@ -139,6 +156,32 @@ function useList<T>(key: readonly (string | number)[] | null, fetcher: () => Pro
   return { data: data || [], isLoading, isValidating, isError: error, mutate, refresh: () => mutate() }
 }
 
+/** Shared shape behind single-value hooks (stats, overviews, providers, portal). */
+function useAction<T>(key: readonly (string | number)[] | null, fetcher: () => Promise<T>, options = realtimeOptions) {
+  const { data, error, isLoading, isValidating, mutate } = useSWR<T>(key, fetcher, options)
+  return { data, isLoading, isValidating, isError: error, mutate, refresh: () => mutate() }
+}
+
+/** Shared skeleton behind the paginated infinite lists. */
+function usePagedList<T>(getKey: (index: number) => readonly (string | number)[], fetchPage: (page: number) => Promise<T[]>, pageSize: number, options = realtimeOptions) {
+  const { data, error, isLoading, isValidating, mutate, size, setSize } = useSWRInfinite<T[]>(
+    getKey,
+    (key) => fetchPage(key[key.length - 1] as number),
+    options,
+  )
+  const pages = data ?? []
+  const lastPage = pages[pages.length - 1]
+  return {
+    items: pages.flat(),
+    isLoading,
+    isValidating,
+    isError: error,
+    mutate,
+    loadMore: () => setSize(size + 1),
+    canLoadMore: lastPage ? lastPage.length >= pageSize : false,
+  }
+}
+
 const C = appwriteConfig.collections
 
 // ── Budgets ─────────────────────────────────────────────────────────────
@@ -222,80 +265,44 @@ export function useInvoices(options = realtimeOptions) {
 export const INVOICES_PAGE_SIZE = 25
 
 export function useInvoicesInfinite(status: string, clientId: string) {
-  const { data, error, isLoading, isValidating, mutate, size, setSize } = useSWRInfinite<Invoice[]>(
+  const { items, ...rest } = usePagedList<Invoice>(
     (index) => ["invoicesPage", status, clientId, index],
-    (key) => {
-      const page = key[key.length - 1] as number
-      return getInvoices({
-        limit: INVOICES_PAGE_SIZE,
-        offset: page * INVOICES_PAGE_SIZE,
-        status: status === "all" ? undefined : status,
-        clientId: clientId === "all" ? undefined : clientId,
-      })
-    },
-    realtimeOptions,
+    (page) => getInvoices({
+      limit: INVOICES_PAGE_SIZE,
+      offset: page * INVOICES_PAGE_SIZE,
+      status: status === "all" ? undefined : status,
+      clientId: clientId === "all" ? undefined : clientId,
+    }),
+    INVOICES_PAGE_SIZE,
   )
-  const pages = data ?? []
-  const invoices = pages.flat()
-  const lastPage = pages[pages.length - 1]
-  return {
-    invoices,
-    isLoading,
-    isValidating,
-    isError: error,
-    mutate,
-    loadMore: () => setSize(size + 1),
-    canLoadMore: lastPage ? lastPage.length >= INVOICES_PAGE_SIZE : false,
-  }
+  return { invoices: items, ...rest }
 }
 
 export function useInvoiceStats(options = realtimeOptions) {
-  const { data, error, isLoading, mutate } = useSWR(
-    ["invoiceStats"],
-    () => getInvoiceStats(),
-    options,
-  )
-  return { stats: data, isLoading, isError: error, refresh: () => mutate() }
+  const { data, isLoading, isError, refresh } = useAction(["invoiceStats"], () => getInvoiceStats(), options)
+  return { stats: data, isLoading, isError, refresh }
 }
 
 export const CLIENTS_PAGE_SIZE = 25
 
 export function useClientsInfinite(search: string, sortBy: "name" | "status", sortOrder: "asc" | "desc") {
-  const { data, error, isLoading, isValidating, mutate, size, setSize } = useSWRInfinite<Client[]>(
+  const { items, ...rest } = usePagedList<Client>(
     (index) => ["clientsPage", search, sortBy, sortOrder, index],
-    (key) => {
-      const page = key[key.length - 1] as number
-      return getClients({
-        limit: CLIENTS_PAGE_SIZE,
-        offset: page * CLIENTS_PAGE_SIZE,
-        search: search || undefined,
-        sortBy,
-        sortOrder,
-      })
-    },
-    realtimeOptions,
+    (page) => getClients({
+      limit: CLIENTS_PAGE_SIZE,
+      offset: page * CLIENTS_PAGE_SIZE,
+      search: search || undefined,
+      sortBy,
+      sortOrder,
+    }),
+    CLIENTS_PAGE_SIZE,
   )
-  const pages = data ?? []
-  const clients = pages.flat()
-  const lastPage = pages[pages.length - 1]
-  return {
-    clients,
-    isLoading,
-    isValidating,
-    isError: error,
-    mutate,
-    loadMore: () => setSize(size + 1),
-    canLoadMore: lastPage ? lastPage.length >= CLIENTS_PAGE_SIZE : false,
-  }
+  return { clients: items, ...rest }
 }
 
 export function useClientStats(options = realtimeOptions) {
-  const { data, error, isLoading, mutate } = useSWR(
-    ["clientStats"],
-    () => getClientStats(),
-    options,
-  )
-  return { stats: data, isLoading, isError: error, refresh: () => mutate() }
+  const { data, isLoading, isError, refresh } = useAction(["clientStats"], () => getClientStats(), options)
+  return { stats: data, isLoading, isError, refresh }
 }
 
 export function useActivities(limit = 50) {
@@ -339,6 +346,76 @@ export function useBudgets(projectId: string | undefined) {
   return { budgets: data, ...rest }
 }
 
+// ── Documents & sub-entity lists ────────────────────────────────────────
+
+export function useDocuments(options = realtimeOptions) {
+  const { data, ...rest } = useList<AMSDocument>(["documents"], () => getDocuments(), options, C.documents)
+  return { documents: data, ...rest }
+}
+
+export function useInstallments(budgetId: string | undefined) {
+  const { data, ...rest } = useList<BudgetInstallment>(
+    budgetId ? ["installments", budgetId] : null,
+    () => getInstallments(budgetId!),
+    realtimeOptions, C.budgetInstallments,
+  )
+  return { installments: data, ...rest }
+}
+
+export function useDeliverables(serviceId: string | undefined) {
+  const { data, ...rest } = useList<Deliverable>(
+    serviceId ? ["deliverables", serviceId] : null,
+    () => getDeliverables(serviceId!),
+    realtimeOptions, C.deliverables,
+  )
+  return { deliverables: data, ...rest }
+}
+
+export function useTaskComments(taskId: string | undefined) {
+  const { data, ...rest } = useList<TaskComment>(
+    taskId ? ["taskComments", taskId] : null,
+    () => getTaskComments(taskId!),
+    realtimeOptions, C.taskComments,
+  )
+  return { comments: data, ...rest }
+}
+
+export function useTaskDependencies(taskId: string | undefined) {
+  const { data, ...rest } = useList<TaskDependency>(
+    taskId ? ["taskDependencies", taskId] : null,
+    () => getTaskDependencies(taskId!),
+    realtimeOptions, C.taskDependencies,
+  )
+  return { dependencies: data, ...rest }
+}
+
+export function useInvoiceItems(invoiceId: string | undefined) {
+  const { data, ...rest } = useList<InvoiceItem>(
+    invoiceId ? ["invoiceItems", invoiceId] : null,
+    () => getInvoiceItems(invoiceId!),
+    realtimeOptions, C.invoiceItems,
+  )
+  return { items: data, ...rest }
+}
+
+export function useQuotationItems(quotationId: string | undefined) {
+  const { data, ...rest } = useList<QuotationItem>(
+    quotationId ? ["quotationItems", quotationId] : null,
+    () => getQuotationItems(quotationId!),
+    realtimeOptions, C.quotationItems,
+  )
+  return { items: data, ...rest }
+}
+
+export function useDocumentLinks(entityType: string | undefined, entityId: string | undefined) {
+  const { data, ...rest } = useList<DocumentLink>(
+    entityType && entityId ? ["documentLinks", entityType, entityId] : null,
+    () => getDocumentLinks(entityType!, entityId!),
+    realtimeOptions, C.documentLinks,
+  )
+  return { links: data, ...rest }
+}
+
 // ── Workspace staff (for assignees) ─────────────────────────────────────
 
 export function useWorkspaceStaff(options = realtimeOptions) {
@@ -353,31 +430,19 @@ export function useWorkspaceStaff(options = realtimeOptions) {
 // ── Staff dashboard overview (single aggregated server read) ────────────
 
 export function useDashboardOverview(options = overviewOptions) {
-  const { data, error, isLoading, isValidating, mutate } = useSWR<DashboardOverviewData>(
-    ["dashboardOverview"],
-    () => getDashboardOverview(),
-    options,
-  )
-  return { overview: data, isLoading, isValidating, isError: error, refresh: () => mutate() }
+  const { data, isLoading, isValidating, isError, refresh } = useAction<DashboardOverviewData>(["dashboardOverview"], () => getDashboardOverview(), options)
+  return { overview: data, isLoading, isValidating, isError, refresh }
 }
 
 export function useReportsOverview(range: ReportsRange, options = overviewOptions) {
-  const { data, error, isLoading, isValidating, mutate } = useSWR<ReportsOverviewData>(
-    ["reportsOverview", range],
-    () => getReportsOverview(range),
-    options,
-  )
-  return { overview: data, isLoading, isValidating, isError: error, refresh: () => mutate() }
+  const { data, isLoading, isValidating, isError, refresh } = useAction<ReportsOverviewData>(["reportsOverview", range], () => getReportsOverview(range), options)
+  return { overview: data, isLoading, isValidating, isError, refresh }
 }
 
 // ── Portal (Client-facing) ──────────────────────────────────────────────
 
 export function usePortalOverview() {
-  const { data, error, isLoading, mutate } = useSWR(
-    ["portalOverview"],
-    () => getPortalOverview(),
-    realtimeOptions,
-  )
+  const { data, isLoading, isError: error, mutate } = useAction(["portalOverview"], () => getPortalOverview(), realtimeOptions)
   return {
     client: data?.client ?? null,
     projects: data?.projects ?? [],
@@ -391,58 +456,43 @@ export function usePortalOverview() {
 }
 
 export function usePortalClient() {
-  const { data, error, isLoading, mutate } = useSWR(
-    ["portalClient"],
-    () => getMyClient(),
-    realtimeOptions,
-  )
-  return { client: data ?? null, isLoading, isError: error, mutate }
+  const { data, isLoading, isError, mutate } = useAction(["portalClient"], () => getMyClient(), realtimeOptions)
+  return { client: data ?? null, isLoading, isError, mutate }
 }
 
 export function usePortalProjects() {
-  const { data, error, isLoading, mutate } = useSWR(
-    ["portalProjects"],
-    () => getPortalProjects(),
-    realtimeOptions,
-  )
-  return { projects: data || [], isLoading, isError: error, mutate }
+  const { data, isLoading, isError, mutate } = useAction(["portalProjects"], () => getPortalProjects(), realtimeOptions)
+  return { projects: data || [], isLoading, isError, mutate }
 }
 
 export function usePortalInvoices() {
-  const { data, error, isLoading, mutate } = useSWR(
-    ["portalInvoices"],
-    () => getPortalInvoices(),
-    realtimeOptions,
-  )
-  return { invoices: data || [], isLoading, isError: error, mutate }
+  const { data, isLoading, isError, mutate } = useAction(["portalInvoices"], () => getPortalInvoices(), realtimeOptions)
+  return { invoices: data || [], isLoading, isError, mutate }
 }
 
 export function usePortalQuotations() {
-  const { data, error, isLoading, mutate } = useSWR(
-    ["portalQuotations"],
-    () => getPortalQuotations(),
+  const { data, isLoading, isError, mutate } = useAction(["portalQuotations"], () => getPortalQuotations(), realtimeOptions)
+  return { quotations: data || [], isLoading, isError, mutate }
+}
+
+export function usePortalInvoiceDetail(invoiceId: string | null) {
+  const { data, isLoading, isError, mutate } = useAction(
+    invoiceId ? ["portalInvoiceDetail", invoiceId] : null,
+    () => getPortalInvoiceDetail(invoiceId!),
     realtimeOptions,
   )
-  return { quotations: data || [], isLoading, isError: error, mutate }
+  return { detail: data ?? null, isLoading, isError, mutate }
 }
 
 
 export function usePaymentProviders(options = realtimeOptions) {
-  const { data, error, isLoading, mutate } = useSWR<PublicPaymentProvider[]>(
-    ["paymentProviders"],
-    () => getPaymentProviders(),
-    options,
-  )
-  return { providers: data ?? [], isLoading, isError: error, refresh: () => mutate() }
+  const { data, isLoading, isError, refresh } = useAction<PublicPaymentProvider[]>(["paymentProviders"], () => getPaymentProviders(), options)
+  return { providers: data ?? [], isLoading, isError, refresh }
 }
 
 export const workspacePaymentsKey = ["workspacePayments"] as const
 
 export function useWorkspacePayments(options = realtimeOptions) {
-  const { data, isLoading, isValidating, error, mutate } = useSWR(
-    workspacePaymentsKey,
-    getWorkspacePayments,
-    options,
-  )
-  return { payments: data ?? [], isLoading, isValidating, isError: error, refresh: () => mutate() }
+  const { data, isLoading, isValidating, isError, refresh } = useAction(workspacePaymentsKey, () => getWorkspacePayments(), options)
+  return { payments: data ?? [], isLoading, isValidating, isError, refresh }
 }

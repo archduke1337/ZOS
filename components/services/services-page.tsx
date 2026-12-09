@@ -15,9 +15,9 @@ import {
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { TableSkeleton } from "@/components/dashboard/loading-skeleton"
-import { useServices } from "@/hooks/use-data"
-import { createService, updateService, deleteService, getDeliverables, createDeliverable, deleteDeliverable } from "@/lib/appwrite/data-actions"
-import type { Service, Deliverable } from "@/lib/appwrite/types"
+import { useDeliverables, useServices } from "@/hooks/use-data"
+import { createService, updateService, deleteService, createDeliverable, deleteDeliverable } from "@/lib/appwrite/data-actions"
+import type { Service } from "@/lib/appwrite/types"
 import { useToast } from "@/hooks/use-toast"
 import { formatCurrency } from "@/lib/finance/money"
 import { Plus, Briefcase, Trash2, MoreHorizontal, Pencil, Package, DollarSign, ChevronRight } from "lucide-react"
@@ -50,8 +50,7 @@ export function ServicesPage() {
 
   // Deliverables panel
   const [selectedService, setSelectedService] = useState<Service | null>(null)
-  const [deliverables, setDeliverables] = useState<Deliverable[]>([])
-  const [loadingDeliverables, setLoadingDeliverables] = useState(false)
+  const { deliverables, isLoading: loadingDeliverables, mutate: mutateDeliverables } = useDeliverables(selectedService?.$id)
   const [addDeliverableOpen, setAddDeliverableOpen] = useState(false)
   const [deliverableForm, setDeliverableForm] = useState<DeliverableForm>({ ...emptyDeliverableForm })
 
@@ -61,18 +60,6 @@ export function ServicesPage() {
     const avgPrice = services.length > 0 ? services.reduce((s, svc) => s + (svc.defaultPrice || 0), 0) / services.length : 0
     return { total, active, avgPrice }
   }, [services])
-
-  async function loadDeliverables(service: Service) {
-    setSelectedService(service)
-    setLoadingDeliverables(true)
-    try {
-      const result = await getDeliverables(service.$id)
-      setDeliverables(result)
-    } catch {
-      setDeliverables([])
-    }
-    setLoadingDeliverables(false)
-  }
 
   function openEdit(s: Service) {
     setEditingService(s)
@@ -133,7 +120,7 @@ export function ServicesPage() {
       try {
         await deleteService(id)
         toast({ title: "Deleted", description: "Service removed" })
-        if (selectedService?.$id === id) { setSelectedService(null); setDeliverables([]) }
+        if (selectedService?.$id === id) setSelectedService(null)
         mutate()
       } catch (error) {
         toast({ title: "Error", description: actionErrorMessage(error, "Failed to delete service"), variant: "destructive" })
@@ -157,7 +144,7 @@ export function ServicesPage() {
         toast({ title: "Deliverable added" })
         setAddDeliverableOpen(false)
         setDeliverableForm({ ...emptyDeliverableForm })
-        loadDeliverables(selectedService)
+        mutateDeliverables()
       } catch (error) {
         toast({ title: "Error", description: actionErrorMessage(error, "Failed to add deliverable"), variant: "destructive" })
       }
@@ -170,7 +157,7 @@ export function ServicesPage() {
       try {
         await deleteDeliverable(id)
         toast({ title: "Deleted", description: "Deliverable removed" })
-        if (selectedService) loadDeliverables(selectedService)
+        if (selectedService) mutateDeliverables()
       } catch (error) {
         toast({ title: "Error", description: actionErrorMessage(error, "Failed to delete deliverable"), variant: "destructive" })
       }
@@ -238,7 +225,7 @@ export function ServicesPage() {
                     <TableRow key={s.$id} className={selectedService?.$id === s.$id ? "bg-muted" : ""}>
                       <TableCell>
                         <div className="flex items-center gap-2">
-                          <Button variant="ghost" size="sm" className="-mx-2 font-medium" onClick={() => loadDeliverables(s)} aria-label={`View deliverables for ${s.name}`}>{s.name}</Button>
+                          <Button variant="ghost" size="sm" className="-mx-2 font-medium" onClick={() => setSelectedService(s)} aria-label={`View deliverables for ${s.name}`}>{s.name}</Button>
                           {!s.isActive && <Badge variant="outline">Inactive</Badge>}
                         </div>
                       </TableCell>
