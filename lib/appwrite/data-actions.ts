@@ -206,6 +206,13 @@ function relationPayload(update: Record<string, unknown>, from: string, to: stri
   return value === undefined ? rest : { ...rest, [to]: value || null }
 }
 
+/** Validate an update's FK field: explicit null is rejected when required, a present id must exist. */
+async function assertUpdateRelation(databases: StaffDatabases, update: Record<string, unknown>, field: string, tableId: string, label: string, options: { transactionId?: string; requiredMessage?: string } = {}) {
+  const value = update[field]
+  if (value === null && options.requiredMessage) throw new AppError("invalid", options.requiredMessage)
+  if (typeof value === "string" && value) await requireExistingRow(databases, tableId, value, label, options.transactionId)
+}
+
 /** The simple delete shape: fetch for the log label, delete, log, revalidate. */
 async function deleteWithLog(
   databases: StaffDatabases,
@@ -791,7 +798,7 @@ export async function updateProject(id: string, data: Record<string, unknown>) {
     const update = assertUpdate(projectSchema.extend({ actualEndDate: optionalDateTimeSchema }), data)
     const { databases } = await createStaffClient()
     // The `client` attribute is a relationship; callers pass the friendlier `clientId`.
-    if (typeof update.clientId === "string" && update.clientId) await requireExistingRow(databases, C.clients, update.clientId, "Client")
+    await assertUpdateRelation(databases, update, "clientId", C.clients, "Client")
     const payload = relationPayload(update, "clientId", "client")
     const doc = await databases.updateRow({ databaseId: await workspaceDatabaseId(), tableId: C.projects, rowId: id, data: payload })
     await logActivity("updated", doc.name, "project", update.status ? `Status → ${update.status}` : "Project updated", id)
@@ -858,7 +865,7 @@ export async function updateMilestone(id: string, data: Record<string, unknown>)
     assertInput(idSchema, id)
     const update = assertUpdate(milestoneSchema.extend({ status: milestoneStatusSchema }), data)
     const { databases } = await createStaffClient()
-    if (typeof update.projectId === "string" && update.projectId) await requireExistingRow(databases, C.projects, update.projectId, "Project")
+    await assertUpdateRelation(databases, update, "projectId", C.projects, "Project")
     const payload = relationPayload(update, "projectId", "project")
     const doc = await databases.updateRow({ databaseId: await workspaceDatabaseId(), tableId: C.milestones, rowId: id, data: payload })
     await logActivity("updated", doc.name, "milestone", update.status ? `Status → ${update.status}` : "Milestone updated", id)
@@ -1221,12 +1228,10 @@ export async function updateBudget(id: string, data: Record<string, unknown>) {
     const update = assertUpdate(budgetSchema, data)
     const { databases } = await createStaffClient()
     const databaseId = await workspaceDatabaseId()
-    const { projectId } = update
-    if (projectId === null) throw new AppError("invalid", "Project is required.")
     if (update.totalAmount === null) throw new AppError("invalid", "Total amount is required.")
     const payload = relationPayload(update, "projectId", "project")
     const doc = await withTransaction(databases, async transactionId => {
-      if (typeof projectId === "string" && projectId) await requireExistingRow(databases, C.projects, projectId, "Project", transactionId)
+      await assertUpdateRelation(databases, update, "projectId", C.projects, "Project", { transactionId, requiredMessage: "Project is required." })
       if (typeof update.totalAmount === "number") {
         const allocatedCents = await budgetInstallmentCents(databases, id, transactionId)
         const budget = await requireExistingRow(databases, C.budgets, id, "Budget", transactionId)
@@ -1573,8 +1578,8 @@ async function updateQuotationImpl(id: string, data: Record<string, unknown>) {
     const touchesAmounts = clientId !== undefined || update.projectId !== undefined || update.quotationNumber !== undefined
       || update.taxRate !== undefined || update.discount !== undefined || update.validUntil !== undefined
     if (touchesAmounts) assertQuotationEditable(String(current.status))
-    if (typeof clientId === "string" && clientId) await requireExistingRow(databases, C.clients, clientId, "Client", transactionId)
-    if (typeof update.projectId === "string" && update.projectId) await requireExistingRow(databases, C.projects, update.projectId, "Project", transactionId)
+    await assertUpdateRelation(databases, update, "clientId", C.clients, "Client", { transactionId })
+    await assertUpdateRelation(databases, update, "projectId", C.projects, "Project", { transactionId })
     let payload = relationPayload(update, "clientId", "client")
     if (update.taxRate === null) payload = { ...payload, taxRate: 0 }
     if (update.discount === null) payload = { ...payload, discount: 0 }
@@ -2345,7 +2350,7 @@ export async function updateCaseStudy(id: string, data: Record<string, unknown>)
     assertInput(idSchema, id)
     const update = assertUpdate(caseStudySchema, data)
     const { databases } = await createStaffClient()
-    if (typeof update.projectId === "string" && update.projectId) await requireExistingRow(databases, C.projects, update.projectId, "Project")
+    await assertUpdateRelation(databases, update, "projectId", C.projects, "Project")
     const current = await databases.getRow({ databaseId: await workspaceDatabaseId(), tableId: C.caseStudies, rowId: id })
     const payload = { ...update }
     if (update.status === "published" && current.status !== "published") payload.publishedAt = new Date().toISOString()

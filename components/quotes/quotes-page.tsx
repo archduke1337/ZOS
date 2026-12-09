@@ -36,7 +36,7 @@ import { KanbanSkeleton } from "@/components/dashboard/loading-skeleton"
 import { useQuotations, useClients, useProjects, useQuotationItems } from "@/hooks/use-data"
 import { useDocumentPreview } from "@/components/finance/use-document-preview"
 import { DocumentTotalsSummary } from "@/components/finance/document-totals-summary"
-import { createQuotation, updateQuotation, deleteQuotation, getQuotation } from "@/lib/appwrite/data-actions"
+import { createQuotation, updateQuotation, deleteQuotation } from "@/lib/appwrite/data-actions"
 import { DraftLineItemsEditor, LineItemsEditor as DocumentLineItemsEditor } from "@/components/finance/line-items-editor"
 import type { Quotation } from "@/lib/appwrite/types"
 import { useToast } from "@/hooks/use-toast"
@@ -85,14 +85,13 @@ export function QuotesPage() {
   const { toast } = useToast()
 
   const [builderOpen, setBuilderOpen] = useState(false)
-  const [viewingQuotation, setViewingQuotation] = useState<Quotation | null>(null)
+  const [viewingQuotationId, setViewingQuotationId] = useState<string | null>(null)
+  const viewingQuotation = quotations.find(q => q.$id === viewingQuotationId) ?? null
   const { items: quotationLines, mutate: mutateQuotationItems } = useQuotationItems(viewingQuotation?.$id)
 
   const openQuotation = (quotation: Quotation) => {
-    setViewingQuotation(quotation)
-    setViewModalOpen(true)
+    setViewingQuotationId(quotation.$id)
   }
-  const [viewModalOpen, setViewModalOpen] = useState(false)
   const [isPending, startTransition] = useTransition()
 
   // Create form state
@@ -526,7 +525,7 @@ export function QuotesPage() {
       )}
 
       {/* View Quotation Modal */}
-      <Dialog open={viewModalOpen} onOpenChange={setViewModalOpen}>
+      <Dialog open={!!viewingQuotation} onOpenChange={open => { if (!open) setViewingQuotationId(null) }}>
         <DialogContent className="sm:max-w-[550px] max-h-[90vh] overflow-y-auto">
           {viewingQuotation && (
             <>
@@ -596,8 +595,6 @@ export function QuotesPage() {
                     items={quotationLines}
                     onChanged={async () => {
                       await mutateQuotationItems()
-                      const fresh = await getQuotation(viewingQuotation.$id)
-                      setViewingQuotation(fresh)
                       mutate()
                     }}
                   />
@@ -606,7 +603,7 @@ export function QuotesPage() {
                 <AuditTimestamps createdAt={viewingQuotation.$createdAt} updatedAt={viewingQuotation.$updatedAt} />
               </div>
               <DialogFooter>
-                <Button variant="outline" onClick={() => setViewModalOpen(false)}>Close</Button>
+                <Button variant="outline" onClick={() => setViewingQuotationId(null)}>Close</Button>
               </DialogFooter>
             </>
           )}
