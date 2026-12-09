@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Badge } from "@/components/ui/badge"
 import { AuthErrorBanner } from "./auth-error-banner"
+import { confirmAction } from "@/lib/ui/confirm"
 
 /**
  * Two-factor (TOTP) enrollment for the signed-in account. Requires MFA to
@@ -84,7 +85,7 @@ export function MfaSettings() {
   }
 
   async function disable() {
-    if (!window.confirm("Turn off two-factor authentication? Sign-in will only need your password again.")) return
+    if (!confirmAction("Turn off two-factor authentication? Sign-in will only need your password again.")) return
     setPending(true)
     setError(null)
     try {

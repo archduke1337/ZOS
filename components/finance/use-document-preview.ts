@@ -18,6 +18,9 @@ export function useDocumentPreview<T extends PreviewItem>(items: T[], taxRate: n
   }
   const subtotal = previewTotals?.subtotal ?? rawSubtotal
   const tax = previewTotals?.taxAmount ?? rawSubtotal * ((taxRate || 0) / 100)
-  const total = previewTotals?.total ?? rawSubtotal + tax - (discount || 0)
+  // Clamp the fallback display at zero: when discount exceeds subtotal+tax
+  // the server calculation throws and the raw fallback would show a
+  // negative total next to the explanatory alert.
+  const total = previewTotals?.total ?? Math.max(0, rawSubtotal + tax - (discount || 0))
   return { validItems, rawSubtotal, previewTotals, subtotal, tax, total }
 }

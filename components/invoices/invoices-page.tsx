@@ -43,7 +43,7 @@ import {
   Filter, TrendingUp, Clock, CheckCircle2, AlertTriangle, Eye,
   X, CreditCard,
 } from "lucide-react"
-import { confirmDelete } from "@/lib/ui/confirm"
+import { confirmAction, confirmDelete } from "@/lib/ui/confirm"
 import { clientNameFor, getStatusMeta, invoiceStatusConfig } from "@/lib/ui/status"
 
 // ── Helpers ───────────────────────────────────────────────────────────────
@@ -576,7 +576,7 @@ export function InvoicesPage() {
                               </DropdownMenuItem>
                             )}
                             {inv.status !== "cancelled" && inv.status !== "paid" && (
-                              <DropdownMenuItem onClick={() => { if (window.confirm(`Cancel invoice ${inv.invoiceNumber}? Payments must be reversed and the invoice cannot be reactivated.`)) handleStatusChange(inv, "cancelled") }}>
+                              <DropdownMenuItem onClick={() => { if (confirmAction(`Cancel invoice ${inv.invoiceNumber}? Payments must be reversed and the invoice cannot be reactivated.`)) handleStatusChange(inv, "cancelled") }}>
                                 <X className="h-4 w-4 mr-2" /> Cancel
                               </DropdownMenuItem>
                             )}

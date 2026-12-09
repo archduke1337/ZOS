@@ -1,6 +1,7 @@
 "use client"
 
 import { toastActionError } from "@/lib/ui/action-error"
+import { confirmAction } from "@/lib/ui/confirm"
 
 import { EmptyState } from "@/components/ui/empty-state"
 
@@ -34,7 +35,7 @@ export function PortalQuotes() {
     const question = decision === "accepted"
       ? `Accept quotation ${quotationNumber}? Your agency will be notified on their dashboard.`
       : `Decline quotation ${quotationNumber}? You can still contact your agency to discuss it.`
-    if (!window.confirm(question)) return
+    if (!confirmAction(question)) return
     startTransition(async () => {
       try {
         await respondToQuotation(id, decision)

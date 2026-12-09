@@ -44,11 +44,11 @@ export function Header({ workspaceName }: { workspaceName: string }) {
   const [searchOpen, setSearchOpen] = useState(false)
   const [isPending, startTransition] = useTransition()
 
-  // Ctrl+K / Cmd+K keyboard shortcut
+  // Ctrl+K / Cmd+K toggles the search dialog.
   const handleKeyDown = useCallback((e: KeyboardEvent) => {
     if ((e.metaKey || e.ctrlKey) && e.key === "k") {
       e.preventDefault()
-      setSearchOpen(true)
+      setSearchOpen(open => !open)
     }
   }, [])
 

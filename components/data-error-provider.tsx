@@ -48,7 +48,6 @@ export function DataErrorProvider({ children }: { children: ReactNode }) {
       {message && (
         <div
           role="alert"
-          aria-live="polite"
           className="fixed bottom-4 right-4 z-[100] flex w-[min(24rem,calc(100vw-2rem))] items-start gap-3 rounded-lg border border-destructive/50 bg-destructive/10 p-4 text-sm text-destructive shadow-lg backdrop-blur"
         >
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
@@ -57,8 +56,8 @@ export function DataErrorProvider({ children }: { children: ReactNode }) {
             type="button"
             variant="ghost"
             size="icon"
-            className="h-6 w-6 shrink-0 text-destructive hover:bg-destructive/10"
-            onClick={() => setMessage(null)}
+            className="h-11 w-11 shrink-0 text-destructive hover:bg-destructive/10 md:h-8 md:w-8"
+            onClick={() => { setMessage(null); lastReportAt.current = 0 }}
             aria-label="Dismiss error"
           >
             <X className="h-4 w-4" />

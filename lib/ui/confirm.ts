@@ -14,3 +14,9 @@ export function confirmDelete(subject: string, detail?: string): boolean {
   const consequence = detail ? ` ${detail}` : ""
   return window.confirm(`Delete ${subject}?${consequence} This cannot be undone.`)
 }
+
+/** Non-destructive confirmations (status changes, MFA off) — same single swap point. */
+export function confirmAction(message: string): boolean {
+  if (typeof window === "undefined") return false
+  return window.confirm(message)
+}
