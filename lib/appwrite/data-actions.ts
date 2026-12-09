@@ -12,6 +12,7 @@ import { summarizeCollections } from "@/lib/finance/collections"
 import { buildDashboardOverview } from "@/lib/dashboard/overview"
 import { buildReportsOverview, type ReportsRange } from "@/lib/reports/overview"
 import { calculateDocumentTotals, lineAmount } from "@/lib/finance/documents"
+import { assertQuotationEditable } from "@/lib/finance/quotation-state"
 import {
   assertInvoiceTotalsEditable,
   assertPaymentWithinBalance,
@@ -1206,6 +1207,12 @@ export async function deleteBudget(id: string) {
     const { databases } = await createStaffClient()
     const databaseId = await workspaceDatabaseId()
     const budget = await databases.getRow({ databaseId, tableId: C.budgets, rowId: id })
+    const installments = await listAllDocuments<BudgetInstallment>(databases, C.budgetInstallments, [
+      Query.equal("budget", id), Query.orderAsc("$id"),
+    ])
+    if (installments.some(installment => installment.status === "paid")) {
+      throw new AppError("invalid", "Reverse the paid installments before deleting this budget.")
+    }
     await databases.deleteRow({ databaseId, tableId: C.budgets, rowId: id })
     await logActivity("deleted", `₹${Number(budget.totalAmount).toLocaleString()}`, "budget", "Budget removed", id, relationId(budget.project))
     revalidatePath("/projects")
@@ -1270,6 +1277,12 @@ export async function updateInstallment(id: string, data: Record<string, unknown
     if (update.amount === null) throw new AppError("invalid", "Amount is required.")
     const doc = await withTransaction(databases, async transactionId => {
       const current = await databases.getRow({ databaseId, tableId: C.budgetInstallments, rowId: id, transactionId }) as unknown as BudgetInstallment
+      if (current.status === "paid" && update.status !== "pending" && update.status !== "overdue") {
+        const amountChanges = typeof update.amount === "number" && toCents(update.amount) !== toCents(Number(current.amount))
+        if (amountChanges || budgetId !== undefined) {
+          throw new AppError("invalid", "A paid installment's amount and budget cannot be changed. Mark it pending first.")
+        }
+      }
       const targetBudgetId = typeof budgetId === "string" && budgetId ? budgetId : relationId(current.budget) ?? ""
       const payload: Record<string, unknown> = budgetId === undefined ? { ...fields } : { ...fields, budget: budgetId || null }
       const effectiveStatus = typeof update.status === "string" ? update.status : current.status
@@ -1295,6 +1308,9 @@ export async function deleteInstallment(id: string) {
     assertInput(idSchema, id)
     const { databases } = await createStaffClient()
     const installment = await databases.getRow({ databaseId: await workspaceDatabaseId(), tableId: C.budgetInstallments, rowId: id })
+    if (installment.status === "paid") {
+      throw new AppError("invalid", "Reverse this paid installment (mark it pending) before deleting it.")
+    }
     await databases.deleteRow({ databaseId: await workspaceDatabaseId(), tableId: C.budgetInstallments, rowId: id })
     await logActivity("deleted", `₹${Number(installment.amount).toLocaleString()}`, "budget", "Installment removed", id)
     revalidatePath("/projects")
@@ -1469,6 +1485,7 @@ async function recalculateQuotationTotals(databases: StaffDatabases, id: string,
     databases.getRow({ databaseId, tableId: C.quotations, rowId: id, transactionId }),
     listAllDocuments<QuotationItem>(databases, C.quotationItems, [Query.equal("quotation", id), Query.orderAsc("$id")], transactionId),
   ])
+  assertQuotationEditable(String(quotation.status))
   const totals = calculateDocumentTotals(items, Number(quotation.taxRate || 0), Number(quotation.discount || 0))
   return databases.updateRow({ databaseId, tableId: C.quotations, rowId: id, data: totals, permissions: undefined, transactionId })
 }
@@ -1480,6 +1497,10 @@ export async function updateQuotation(id: string, data: Record<string, unknown>)
   const databaseId = await workspaceDatabaseId()
   const doc = await withTransaction(databases, async transactionId => {
     const { clientId, ...fields } = update
+    const current = await databases.getRow({ databaseId, tableId: C.quotations, rowId: id, transactionId })
+    const touchesAmounts = clientId !== undefined || update.projectId !== undefined || update.quotationNumber !== undefined
+      || update.taxRate !== undefined || update.discount !== undefined || update.validUntil !== undefined
+    if (touchesAmounts) assertQuotationEditable(String(current.status))
     if (typeof clientId === "string" && clientId) await requireExistingRow(databases, C.clients, clientId, "Client", transactionId)
     if (typeof update.projectId === "string" && update.projectId) await requireExistingRow(databases, C.projects, update.projectId, "Project", transactionId)
     let payload = clientId === undefined ? fields : { ...fields, client: clientId || null }
@@ -1500,6 +1521,7 @@ export async function deleteQuotation(id: string) {
     assertInput(idSchema, id)
     const { databases } = await createStaffClient()
     const q = await databases.getRow({ databaseId: await workspaceDatabaseId(), tableId: C.quotations, rowId: id })
+    assertQuotationEditable(String(q.status))
     await databases.deleteRow({ databaseId: await workspaceDatabaseId(), tableId: C.quotations, rowId: id })
     await logActivity("deleted", q.quotationNumber, "quotation", "Quotation removed", id, q.projectId)
     revalidatePath("/quotes")
@@ -1538,6 +1560,8 @@ export async function addQuotationItem(quotationId: string, data: {
     if (data.serviceId) await requireExistingRow(databases, C.services, data.serviceId, "Service")
     const databaseId = await workspaceDatabaseId()
     const doc = await withTransaction(databases, async transactionId => {
+      const quotation = await databases.getRow({ databaseId, tableId: C.quotations, rowId: quotationId, transactionId })
+      assertQuotationEditable(String(quotation.status))
       const item = await databases.createRow({ databaseId, tableId: C.quotationItems, rowId: ID.unique(), data: {
         quotation: quotationId,
         serviceId: data.serviceId || null,
@@ -1565,6 +1589,10 @@ export async function deleteQuotationItem(id: string) {
   await withTransaction(databases, async transactionId => {
     const item = await databases.getRow({ databaseId, tableId: C.quotationItems, rowId: id, transactionId })
     const quotationId = relationId(item.quotation)
+    if (quotationId) {
+      const quotation = await databases.getRow({ databaseId, tableId: C.quotations, rowId: quotationId, transactionId })
+      assertQuotationEditable(String(quotation.status))
+    }
     await databases.deleteRow({ databaseId, tableId: C.quotationItems, rowId: id, transactionId })
     if (quotationId) await recalculateQuotationTotals(databases, quotationId, transactionId)
   })
