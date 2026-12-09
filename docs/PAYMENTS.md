@@ -3,8 +3,7 @@
 Status: **Razorpay wired, awaiting keys.** The Razorpay account is activated;
 add `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, and `RAZORPAY_WEBHOOK_SECRET` to
 the deployment environment and gateway buttons enable with no code change.
-Easebuzz remains scaffold-only (unconfigured renders disabled). UPI deep
-links on invoices that carry a `upiId` already work today (they need no
+UPI deep links on invoices that carry a `upiId` already work today (they need no
 account).
 
 ## What's wired
@@ -14,9 +13,6 @@ account).
 - `lib/payments/razorpay.ts` — payment-link payload + creation call
   (`POST https://api.razorpay.com/v1/payment_links/`, amount in paise,
   reference derived from the invoice id)
-- `lib/payments/easebuzz.ts` — hosted-payment form builder with the SHA-512
-  hash (`key|txnid|amount|productinfo|firstname|email|udf1…udf10|salt`);
-  the browser POSTs the signed form to Easebuzz
 - `lib/payments/config.ts` — server-only env reading; the browser only ever
   receives provider names and configured/not-configured flags
 - Server actions in `lib/appwrite/data-actions.ts`:
@@ -38,7 +34,7 @@ capped at the remaining balance, and syncing invoice status through the
 same pure state machine as staff-recorded payments. Browser callbacks are
 never trusted. Verified live: unsigned/tampered requests get 401, signed
 events for unknown invoices acknowledge without writes, other event types
-are ignored. Easebuzz reconciliation is not built (provider not connected).
+are ignored.
 
 ## To go live
 
@@ -59,7 +55,3 @@ amounts below ₹1 are rejected client-side (Razorpay's INR minimum is 100
 paise); each creation gets a unique `reference_id` (Razorpay rejects
 duplicates); and if you rotate the webhook secret, in-flight retries signed
 with the old secret will fail verification until they expire.
-
-4. Easebuzz, when its KYC completes: set `EASEBUZZ_MERCHANT_KEY` /
-   `EASEBUZZ_SALT`, start with `EASEBUZZ_ENV=test`, then `production`. Its
-   webhook reconciliation is future work (response-hash verification).

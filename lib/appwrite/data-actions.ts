@@ -1873,7 +1873,7 @@ export async function getWorkspacePayments() {
 }
 
 
-const gatewayProviderSchema = z.enum(["razorpay", "easebuzz"])
+const gatewayProviderSchema = z.literal("razorpay")
 
 async function payableInvoiceBalance(databases: StaffDatabases, invoiceId: string) {
   const invoice = await databases.getRow({ databaseId: await workspaceDatabaseId(), tableId: C.invoices, rowId: invoiceId }) as unknown as Invoice
@@ -1902,7 +1902,6 @@ export async function createStaffPaymentLink(invoiceId: string, provider: Gatewa
     const { databases } = await createStaffClient()
     const { invoice, amount } = await payableInvoiceBalance(databases, invoiceId)
     const link = await createPaymentLink(
-      provider,
       { invoiceId, invoiceNumber: invoice.invoiceNumber, amount },
       `${await siteOrigin()}/invoices`,
     )
@@ -2624,7 +2623,6 @@ export async function createPortalPaymentLink(invoiceId: string, provider: Gatew
     }
     const { amount } = await payableInvoiceBalance(databases as StaffDatabases, invoiceId)
     return await createPaymentLink(
-      provider,
       { invoiceId, invoiceNumber: invoice.invoiceNumber, amount },
       `${await siteOrigin()}/portal/invoices`,
     )

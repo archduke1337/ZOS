@@ -8,23 +8,6 @@ import { buildUpiDeepLink, isValidUpiId } from "@/lib/payments/upi"
 import type { CreatedPaymentLink, GatewayProviderId, PublicPaymentProvider } from "@/lib/payments/types"
 import { Check, Copy, CreditCard, Smartphone } from "lucide-react"
 
-/** POST an Easebuzz hosted form the same-origin way a browser redirect would. */
-function submitEasebuzzForm(link: Extract<CreatedPaymentLink, { provider: "easebuzz" }>) {
-  const form = document.createElement("form")
-  form.method = "POST"
-  form.action = link.url
-  for (const [name, value] of Object.entries(link.fields)) {
-    const input = document.createElement("input")
-    input.type = "hidden"
-    input.name = name
-    input.value = value
-    form.appendChild(input)
-  }
-  document.body.appendChild(form)
-  form.submit()
-  form.remove()
-}
-
 export function PaymentOptions({ invoiceNumber, amount, upiId, providers, showUnconfigured = false, onCreateLink }: {
   invoiceNumber: string
   amount: number
@@ -51,8 +34,6 @@ export function PaymentOptions({ invoiceNumber, amount, upiId, providers, showUn
         const link = await onCreateLink(provider)
         if (link.provider === "razorpay") {
           window.open(link.url, "_blank", "noopener,noreferrer")
-        } else if (link.provider === "easebuzz") {
-          submitEasebuzzForm(link)
         }
       } catch (cause) {
         setError(cause instanceof Error ? cause.message : "The payment link could not be created.")

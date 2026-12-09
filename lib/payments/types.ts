@@ -1,4 +1,4 @@
-export type GatewayProviderId = "razorpay" | "easebuzz"
+export type GatewayProviderId = "razorpay"
 export type PaymentProviderId = GatewayProviderId | "upi"
 
 export type PaymentLinkRequest = {
@@ -13,7 +13,6 @@ export type PaymentLinkRequest = {
 
 export type CreatedPaymentLink =
   | { provider: "razorpay"; url: string; referenceId: string }
-  | { provider: "easebuzz"; url: string; fields: Record<string, string> }
   | { provider: "upi"; url: string }
 
 export type PublicPaymentProvider = {
@@ -24,5 +23,4 @@ export type PublicPaymentProvider = {
 
 export const GATEWAY_PROVIDERS: { id: GatewayProviderId; name: string }[] = [
   { id: "razorpay", name: "Razorpay" },
-  { id: "easebuzz", name: "Easebuzz" },
 ]

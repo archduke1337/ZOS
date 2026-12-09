@@ -1,18 +1,15 @@
 import "server-only"
 
 import { AppError } from "@/lib/errors"
-import { isGatewayConfigured, readPaymentsConfig } from "./config"
+import { readPaymentsConfig } from "./config"
 import { createRazorpayPaymentLink } from "./razorpay"
-import { createEasebuzzPayment } from "./easebuzz"
-import { GATEWAY_PROVIDERS, type CreatedPaymentLink, type GatewayProviderId, type PaymentLinkRequest } from "./types"
+import type { CreatedPaymentLink, PaymentLinkRequest } from "./types"
 
 /**
- * Single entry point for gateway links. Until the operator's Razorpay and
- * Easebuzz accounts pass KYC and their keys land in the environment, every
- * gateway reports unconfigured and this throws instead of half-working.
+ * Single entry point for gateway links. Until the Razorpay keys land in the
+ * environment this throws instead of half-working.
  */
 export async function createPaymentLink(
-  provider: GatewayProviderId,
   request: PaymentLinkRequest,
   callbackUrl: string,
 ): Promise<CreatedPaymentLink> {
@@ -24,11 +21,8 @@ export async function createPaymentLink(
     throw new AppError("invalid", "Online payments need an amount of at least ₹1.")
   }
   const config = readPaymentsConfig()
-  if (!isGatewayConfigured(config, provider)) {
-    const name = GATEWAY_PROVIDERS.find(entry => entry.id === provider)?.name ?? "Payments"
-    throw new AppError("unavailable", `${name} is not connected yet. Online payments open once the provider account is set up.`)
+  if (!config.razorpay.configured) {
+    throw new AppError("unavailable", "Razorpay is not connected yet. Online payments open once the provider account is set up.")
   }
-  return provider === "razorpay"
-    ? createRazorpayPaymentLink(request, callbackUrl, config)
-    : createEasebuzzPayment(request, { surl: callbackUrl, furl: callbackUrl }, config)
+  return createRazorpayPaymentLink(request, callbackUrl, config)
 }

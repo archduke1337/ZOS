@@ -3,8 +3,6 @@ import test from "node:test"
 import { buildUpiDeepLink, isValidUpiId } from "../lib/payments/upi"
 import { publicPaymentProviders, readPaymentsConfig } from "../lib/payments/config"
 import { buildRazorpayPayload, razorpayReferenceId } from "../lib/payments/razorpay"
-import { buildEasebuzzHash, easebuzzTxnId } from "../lib/payments/easebuzz"
-import { createHash } from "node:crypto"
 
 test("UPI deep links prefill amount and invoice reference", () => {
   const link = buildUpiDeepLink({ upiId: "agency@okaxis", amount: 1500.5, invoiceNumber: "INV-26-01", payeeName: "Zocav Studios" })
@@ -47,30 +45,11 @@ test("razorpay payload uses paise, a bounded reference, and the remaining balanc
   assert.equal("customer" in bare, false)
 })
 
-test("easebuzz hash follows the documented pipe sequence", () => {
-  const expected = createHash("sha512")
-    .update(["MERCHANT", "txn123", "100.00", "Invoice INV-1", "Ada", "ada@example.com", "", "", "", "", "", "", "", "", "", "", "SALTVALUE"].join("|"))
-    .digest("hex")
-  const hash = buildEasebuzzHash({
-    key: "MERCHANT", txnid: "txn123", amount: 100, productinfo: "Invoice INV-1", firstname: "Ada", email: "ada@example.com", salt: "SALTVALUE",
-  })
-  assert.equal(hash, expected)
-  assert.match(hash, /^[0-9a-f]{128}$/)
-})
-
-test("easebuzz txnid is unique per call and bounded", () => {
-  const a = easebuzzTxnId("665f1a2b3c4d5e6f7a8b", new Date(1000))
-  const b = easebuzzTxnId("665f1a2b3c4d5e6f7a8b", new Date(2000))
-  assert.notEqual(a, b)
-  assert.ok(a.length <= 25)
-})
-
 test("gateway config is off until both credentials exist, and never leaks secrets", () => {
   const off = readPaymentsConfig({})
   assert.deepEqual(publicPaymentProviders(off), [
     { id: "upi", name: "UPI", configured: true },
     { id: "razorpay", name: "Razorpay", configured: false },
-    { id: "easebuzz", name: "Easebuzz", configured: false },
   ])
 
   const partial = readPaymentsConfig({ RAZORPAY_KEY_ID: "rzp_test_x" })
@@ -78,12 +57,8 @@ test("gateway config is off until both credentials exist, and never leaks secret
 
   const on = readPaymentsConfig({
     RAZORPAY_KEY_ID: "rzp_test_x", RAZORPAY_KEY_SECRET: "secret-value",
-    EASEBUZZ_MERCHANT_KEY: "mk", EASEBUZZ_SALT: "salt-value", EASEBUZZ_ENV: "production",
   })
   assert.equal(on.razorpay.configured, true)
-  assert.equal(on.easebuzz.configured, true)
-  assert.equal(on.easebuzz.testMode, false)
   const serialized = JSON.stringify(publicPaymentProviders(on))
   assert.equal(serialized.includes("secret-value"), false)
-  assert.equal(serialized.includes("salt-value"), false)
 })
