@@ -71,9 +71,13 @@ test("without an enabled email provider it reports that, without sending", async
 
 test("sends through Appwrite Messaging to the raw email address", async () => {
   configure()
-  const calls = stubFetch(async (url) => url.includes("/messaging/providers") ? providerOk() : okJson({}))
+  const calls = stubFetch(async (url) => {
+    if (url.includes("/messaging/providers")) return providerOk()
+    if (url.includes("/messaging/messages/")) return okJson({ $id: "mail-test", status: "sent" })
+    return okJson({ $id: "mail-test", status: "processing" })
+  })
   assert.deepEqual(await sendEmail({ ...message, replyTo: "reply@example.com" }), { sent: true })
-  assert.equal(calls.length, 2)
+  assert.equal(calls.length, 3)
   const post = calls[1]
   assert.match(post.url, /\/messaging\/messages\/email$/)
   assert.equal(post.init.method, "POST")
@@ -87,6 +91,18 @@ test("sends through Appwrite Messaging to the raw email address", async () => {
   assert.equal(body.html, true)
   assert.equal(body.draft, false)
   assert.equal(body.replyToEmail, "reply@example.com")
+})
+
+test("an accepted message the provider then fails is reported as not sent", async () => {
+  configure()
+  stubFetch(async (url) => {
+    if (url.includes("/messaging/providers")) return providerOk()
+    if (url.includes("/messaging/messages/")) return okJson({ $id: "mail-test", status: "failed", deliveryErrors: ["The domain is not verified."] })
+    return okJson({ $id: "mail-test", status: "processing" })
+  })
+  const result = await sendEmail(message)
+  assert.equal(result.sent, false)
+  if (!result.sent) assert.match(result.reason, /sender domain is verified/)
 })
 
 test("provider rejections and network failures map to plain reasons", async () => {

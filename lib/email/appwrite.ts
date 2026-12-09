@@ -62,10 +62,11 @@ export async function sendEmail(input: { to: string; subject: string; html: stri
       return { sent: false, reason: "No email provider is configured in Appwrite (Messaging → Providers)." }
     }
 
+    const messageId = `mail-${randomUUID().replace(/-/g, "").slice(0, 24)}`
     const response = await appwriteFetch(conn, "/messaging/messages/email", {
       method: "POST",
       body: JSON.stringify({
-        messageId: `mail-${randomUUID().replace(/-/g, "").slice(0, 24)}`,
+        messageId,
         subject: input.subject,
         content: input.html,
         emails: [input.to],
@@ -77,6 +78,25 @@ export async function sendEmail(input: { to: string; subject: string; html: stri
     if (!response.ok) {
       console.error("[email] Appwrite Messaging rejected the message", response.status, (await response.text().catch(() => "")).slice(0, 300))
       return rejectionReason(response.status)
+    }
+
+    // Appwrite accepts the message before the provider tries to deliver it,
+    // so a 201 alone proved nothing: an unverified sender domain fails
+    // asynchronously ~0.5s later while the invite UI claims "emailed".
+    // Poll briefly and report an immediate provider rejection truthfully;
+    // still-processing after the window counts as queued/sent.
+    const delay = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
+    for (let attempt = 0; attempt < 3; attempt++) {
+      await delay(600)
+      const statusRes = await appwriteFetch(conn, `/messaging/messages/${messageId}`).catch(() => null)
+      if (!statusRes?.ok) break
+      const status = (await statusRes.json().catch(() => ({}))) as { status?: unknown; deliveryErrors?: unknown }
+      if (status.status === "failed") {
+        const firstError = Array.isArray(status.deliveryErrors) ? String(status.deliveryErrors[0] ?? "") : ""
+        console.error("[email] provider delivery failed", firstError.slice(0, 300))
+        return { sent: false, reason: "The email provider rejected the message. Check the sender domain is verified in the provider dashboard." }
+      }
+      if (status.status === "sent" || status.status === "delivered") break
     }
     return { sent: true }
   } catch (error) {
