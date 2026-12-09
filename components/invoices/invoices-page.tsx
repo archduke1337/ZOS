@@ -6,7 +6,7 @@ import { formatDate, localDateKey, localToday, parseDateValue } from "@/lib/date
 import { relationId } from "@/lib/appwrite/activity-project"
 import { PageHeading } from "@/components/ui/page-heading"
 
-import { useState, useTransition, type FormEvent } from "react"
+import { useRef, useState, useTransition, type FormEvent } from "react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -176,8 +176,17 @@ export function InvoicesPage() {
   const canRecordPayment = Boolean(paymentDialogInvoice && paymentForm.paymentDate && paymentForm.paymentMethod)
     && Number.isFinite(paymentForm.amount) && paymentForm.amount > 0 && paymentForm.amount <= paymentRemaining
 
+  // One idempotency key per dialog session: retrying after a lost response
+  // replays the same key so the server returns the original payment.
+  const paymentIdempotencyKeyRef = useRef<string | null>(null)
+  function paymentIdempotencyKey() {
+    paymentIdempotencyKeyRef.current ??= crypto.randomUUID()
+    return paymentIdempotencyKeyRef.current
+  }
+
   function openPaymentDialog(invoice: Invoice) {
     const remaining = remainingCents(invoice.total, payments.filter(p => relationId(p.invoice) === invoice.$id)) / 100
+    paymentIdempotencyKeyRef.current = null
     setPaymentDialogInvoice(invoice)
     setPaymentForm(freshPaymentForm(Math.max(0, remaining)))
   }
@@ -293,7 +302,9 @@ export function InvoicesPage() {
           paymentMethod: paymentForm.paymentMethod,
           reference: paymentForm.reference.trim() || undefined,
           notes: paymentForm.notes.trim() || undefined,
+          idempotencyKey: paymentIdempotencyKey(),
         })
+        paymentIdempotencyKeyRef.current = null
         toast({ title: "Payment recorded", description: `${formatCurrency(paymentForm.amount)} recorded for ${paymentDialogInvoice.invoiceNumber}` })
         setPaymentDialogInvoice(null)
         setPaymentForm(freshPaymentForm())

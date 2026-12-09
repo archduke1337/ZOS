@@ -45,5 +45,9 @@ export const paymentSchema = z.object({
   paymentMethod: z.enum(["bank_transfer", "upi", "cash", "cheque", "card", "other"]),
   reference: z.string().trim().max(200).optional(),
   notes: z.string().trim().max(500).optional(),
+  // Client-generated per dialog submission: a retry after a lost response
+  // replays the same key and returns the original payment instead of
+  // booking a second one.
+  idempotencyKey: z.string().trim().min(8).max(64).optional(),
 })
 
