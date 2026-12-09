@@ -3,7 +3,8 @@
 import { useState } from "react"
 import { actionErrorMessage, reloadOnceForStaleDeployment } from "@/lib/ui/action-error"
 
-type AuthAction = (formData: FormData) => Promise<{ success: boolean; error?: string }>
+type AuthActionResult = { success: boolean; error?: string; mfaRequired?: boolean; pendingFactor?: string }
+type AuthAction = (formData: FormData) => Promise<AuthActionResult>
 
 /**
  * Submit plumbing shared by the auth forms: build the FormData payload,
@@ -12,7 +13,7 @@ type AuthAction = (formData: FormData) => Promise<{ success: boolean; error?: st
  * must never escape: before this guard, a rejected sign-in left the
  * submit button spinning forever with no feedback.
  */
-export function useAuthSubmit(action: AuthAction, fallback: string, onSuccess: () => void) {
+export function useAuthSubmit(action: AuthAction, fallback: string, onSuccess: () => void, onResult?: (result: AuthActionResult) => void) {
   const [error, setError] = useState<string | null>(null)
 
   async function submit(build: (formData: FormData) => void) {
@@ -22,7 +23,11 @@ export function useAuthSubmit(action: AuthAction, fallback: string, onSuccess: (
     try {
       const result = await action(formData)
       if (result.success) onSuccess()
-      else setError(result.error || fallback)
+      else {
+        onResult?.(result)
+        // MFA step has no error text by design; the form swaps to the OTP step.
+        if (!result.mfaRequired) setError(result.error || fallback)
+      }
     } catch (error) {
       if (!reloadOnceForStaleDeployment(error)) setError(actionErrorMessage(error, fallback))
     }

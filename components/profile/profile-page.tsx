@@ -13,8 +13,9 @@ import { Separator } from "@/components/ui/separator"
 import { useToast } from "@/hooks/use-toast"
 import { ProfileSkeleton } from "@/components/dashboard/loading-skeleton"
 import { PasswordChangeForm } from "@/components/auth/password-change-form"
+import { MfaSettings } from "@/components/auth/mfa-settings"
 import { DisplayNameForm } from "@/components/auth/display-name-form"
-import { User, Mail, Lock, CheckCircle2 } from "lucide-react"
+import { User, Mail, Lock, ShieldCheck, CheckCircle2 } from "lucide-react"
 
 export function ProfilePage() {
   const { user, loading, refresh } = useAuth()
@@ -115,6 +116,19 @@ export function ProfilePage() {
             </CardHeader>
             <CardContent>
               <PasswordChangeForm idPrefix="profile-password" onSuccess={() => { void refresh(); toast({ title: "Password updated", description: "Your password has been changed successfully." }) }} />
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <ShieldCheck className="h-5 w-5" />
+                Two-Factor Authentication
+              </CardTitle>
+              <CardDescription>Require an authenticator code in addition to your password</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <MfaSettings />
             </CardContent>
           </Card>
         </div>

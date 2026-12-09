@@ -1,14 +1,18 @@
 "use server"
 
 import { logActionEvent } from "@/lib/action-events"
-import { ID } from "node-appwrite"
+import { AuthenticationFactor, AuthenticatorType, ID } from "node-appwrite"
 import {
   createAdminClient,
+  createClientWithSession,
   createPublicClient,
   createSessionClient,
   setSessionCookie,
   deleteSessionCookie,
+  deletePendingMfaCookie,
   getLoggedInUser,
+  getPendingMfaCookie,
+  setPendingMfaCookie,
   siteOrigin,
 } from "./server"
 import { redirect } from "next/navigation"
@@ -24,6 +28,9 @@ import { firstIssue, loginSchema, nameSchema, signupSchema, emailSchema, passwor
 export interface AuthResult {
   success: boolean
   error?: string
+  /** Password accepted, but an MFA challenge must be completed first. */
+  mfaRequired?: boolean
+  pendingFactor?: string
 }
 
 
@@ -110,10 +117,26 @@ export async function signIn(formData: FormData): Promise<AuthResult> {
 
   try {
     await deleteSessionCookie()
+    await deletePendingMfaCookie()
 
     if (await currentSlot()) await workspaceDatabaseId()
     const { account } = await createAdminClient()
     const session = await account.createEmailPasswordSession({ email: parsed.data.email, password: parsed.data.password })
+
+    // MFA gate: password alone must never mint the app session for an
+    // MFA-enrolled account. Park the password session in the pending
+    // cookie and make the client complete a challenge (verifyMfaChallenge).
+    // Detection fails closed: if we cannot establish that this account has
+    // no MFA requirement, sign-in stops instead of issuing a session.
+    const mfaOutcome = await beginMfaChallengeIfRequired(session.secret)
+    if (mfaOutcome === "unavailable") {
+      return { success: false, error: "Unable to sign in right now. Please try again." }
+    }
+    if (mfaOutcome) {
+      logActionEvent("sign_in", startedAt, "success")
+      return { success: false, mfaRequired: true, pendingFactor: mfaOutcome }
+    }
+
     await setSessionCookie(session.secret)
 
     logActionEvent("sign_in", startedAt, "success")
@@ -129,6 +152,138 @@ export async function signIn(formData: FormData): Promise<AuthResult> {
   }
 }
 
+type MfaFactor = "totp" | "recoveryCode" | "email" | "phone" | "custom"
+
+/**
+ * After password auth: if the account has MFA enabled, start a challenge and
+ * park the session in the pending cookie. Returns the factor name when a
+ * challenge was started, null when no MFA is required, or "unavailable"
+ * when the requirement could not be established (fail closed).
+ */
+async function beginMfaChallengeIfRequired(sessionSecret: string): Promise<MfaFactor | null | "unavailable"> {
+  try {
+    const { account: sessionAccount } = await createClientWithSession(sessionSecret)
+    const user = await sessionAccount.get().catch(() => null)
+    if (user && user.mfa !== true) return null
+    const factors = await sessionAccount.listMFAFactors().catch(() => null)
+    if (!factors) return user ? null : "unavailable"
+    const factor: MfaFactor | null = factors.totp
+      ? "totp"
+      : factors.recoveryCode
+        ? "recoveryCode"
+        : factors.email
+          ? "email"
+          : factors.phone
+            ? "phone"
+            : null
+    const sdkFactor = factor === "totp"
+      ? AuthenticationFactor.Totp
+      : factor === "recoveryCode"
+        ? AuthenticationFactor.Recoverycode
+        : factor === "email"
+          ? AuthenticationFactor.Email
+          : factor === "phone"
+            ? AuthenticationFactor.Phone
+            : null
+    // MFA switched on but no usable factor: fail closed rather than log in
+    // without the second factor.
+    if (!factor || !sdkFactor) return user?.mfa === true ? "unavailable" : null
+    const challenge = await sessionAccount.createMFAChallenge({ factor: sdkFactor })
+    await setPendingMfaCookie(sessionSecret, challenge.$id, factor)
+    return factor
+  } catch (error) {
+    console.error("[auth] MFA challenge could not be started", error)
+    return "unavailable"
+  }
+}
+
+/** Complete sign-in: verify the OTP against the parked challenge. */
+export async function verifyMfaChallenge(formData: FormData): Promise<AuthResult> {
+  const otp = formData.get("otp")
+  if (typeof otp !== "string" || !/^\S{6,64}$/.test(otp.trim())) {
+    return { success: false, error: "Enter the 6-digit code from your authenticator app (or a recovery code)." }
+  }
+  const pending = await getPendingMfaCookie()
+  if (!pending) {
+    return { success: false, error: "Your sign-in session has expired. Please sign in again." }
+  }
+  try {
+    const { account } = await createClientWithSession(pending.secret)
+    const session = await account.updateMFAChallenge({ challengeId: pending.challengeId, otp: otp.trim() })
+    await deletePendingMfaCookie()
+    await setSessionCookie(session.secret || pending.secret)
+    return { success: true }
+  } catch (error) {
+    console.error("[auth] MFA challenge failed", error)
+    return { success: false, error: "That code is not valid. Check your authenticator app and try again." }
+  }
+}
+
+export interface MfaStatus {
+  enabled: boolean
+  totpEnrolled: boolean
+  recoveryCodeAvailable: boolean
+}
+
+export async function getMfaStatus(): Promise<{ success: boolean; status?: MfaStatus; error?: string }> {
+  try {
+    const { account } = await createSessionClient()
+    const user = await account.get()
+    const factors = await account.listMFAFactors().catch(() => null)
+    return {
+      success: true,
+      status: {
+        enabled: user.mfa === true,
+        totpEnrolled: factors?.totp === true,
+        recoveryCodeAvailable: factors?.recoveryCode === true,
+      },
+    }
+  } catch (error) {
+    console.error("[auth] MFA status failed", error)
+    return { success: false, error: "Could not load two-factor settings." }
+  }
+}
+
+export async function startMfaEnrollment(): Promise<{ success: boolean; secret?: string; uri?: string; error?: string }> {
+  try {
+    const { account } = await createSessionClient()
+    const authenticator = await account.createMFAAuthenticator({ type: AuthenticatorType.Totp })
+    return { success: true, secret: authenticator.secret, uri: authenticator.uri }
+  } catch (error) {
+    console.error("[auth] MFA enrollment start failed", error)
+    return { success: false, error: "Two-factor could not be started. It may not be enabled for this project in the Appwrite Console (Auth → MFA)." }
+  }
+}
+
+export async function confirmMfaEnrollment(formData: FormData): Promise<{ success: boolean; recoveryCodes?: string[]; error?: string }> {
+  const otp = formData.get("otp")
+  if (typeof otp !== "string" || !/^\d{6}$/.test(otp.trim())) {
+    return { success: false, error: "Enter the 6-digit code from your authenticator app." }
+  }
+  try {
+    const { account } = await createSessionClient()
+    await account.updateMFAAuthenticator({ type: AuthenticatorType.Totp, otp: otp.trim() })
+    const codes = await account.createMFARecoveryCodes().catch(() => null)
+    await account.updateMFA(true)
+    return { success: true, recoveryCodes: codes?.recoveryCodes }
+  } catch (error) {
+    console.error("[auth] MFA enrollment confirm failed", error)
+    return { success: false, error: "That code is not valid. Add the secret to your app again and confirm with a fresh code." }
+  }
+}
+
+export async function disableMfa(): Promise<{ success: boolean; error?: string }> {
+  try {
+    const { account } = await createSessionClient()
+    await account.updateMFA(false)
+    await account.deleteMFAAuthenticator({ type: AuthenticatorType.Totp }).catch(() => undefined)
+    return { success: true }
+  } catch (error) {
+    console.error("[auth] MFA disable failed", error)
+    return { success: false, error: "Two-factor could not be turned off. Try again." }
+  }
+}
+
 // ============================================================================
 // SIGN OUT
 // ============================================================================
@@ -141,6 +296,7 @@ export async function signOut(): Promise<void> {
     // Session might already be invalid
   }
   await deleteSessionCookie()
+  await deletePendingMfaCookie()
   redirect("/login")
 }
 

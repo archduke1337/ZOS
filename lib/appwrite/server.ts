@@ -125,6 +125,54 @@ export const getLoggedInUser = cache(async () => {
   }
 })
 
+/** Client bound to an explicit session secret (MFA challenge handling). */
+export async function createClientWithSession(secret: string) {
+  const client = new Client().setEndpoint(appwriteConfig.endpoint).setProject(appwriteConfig.projectId)
+  client.setSession(secret)
+  return {
+    get account() {
+      return new Account(client)
+    },
+  }
+}
+
+const PENDING_MFA_COOKIE = "zocav-mfa-pending"
+
+/**
+ * Holds the just-password-authenticated session + challenge id between the
+ * password step and the OTP step of sign-in. The real session cookie is
+ * only issued after the challenge succeeds, so a pending cookie alone can
+ * never reach guarded actions (they read `zocav-session`).
+ */
+export async function setPendingMfaCookie(secret: string, challengeId: string, factor: string) {
+  const cookieStore = await cookies()
+  cookieStore.set(PENDING_MFA_COOKIE, encodeURIComponent(JSON.stringify({ secret, challengeId, factor })), {
+    path: "/",
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    maxAge: 600,
+  })
+}
+
+export async function getPendingMfaCookie(): Promise<{ secret: string; challengeId: string; factor: string } | null> {
+  const cookieStore = await cookies()
+  const raw = cookieStore.get(PENDING_MFA_COOKIE)?.value
+  if (!raw) return null
+  try {
+    const parsed = JSON.parse(decodeURIComponent(raw)) as { secret?: unknown; challengeId?: unknown; factor?: unknown }
+    if (typeof parsed.secret !== "string" || typeof parsed.challengeId !== "string") return null
+    return { secret: parsed.secret, challengeId: parsed.challengeId, factor: typeof parsed.factor === "string" ? parsed.factor : "totp" }
+  } catch {
+    return null
+  }
+}
+
+export async function deletePendingMfaCookie() {
+  const cookieStore = await cookies()
+  cookieStore.delete(PENDING_MFA_COOKIE)
+}
+
 // Set session cookie
 export async function setSessionCookie(secret: string) {
   const cookieStore = await cookies()

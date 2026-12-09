@@ -3,7 +3,9 @@
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import Link from "next/link"
-import { signIn } from "@/lib/appwrite/auth-actions"
+import { useState } from "react"
+import { signIn, verifyMfaChallenge } from "@/lib/appwrite/auth-actions"
+import { Button } from "@/components/ui/button"
 import { loginSchema, type LoginInput } from "@/lib/validations/auth"
 import { authHref, postAuthDestination } from "@/lib/auth/destination"
 import { Input } from "@/components/ui/input"
@@ -23,9 +25,15 @@ export function LoginForm({ createOrganization, invitation, signInIssues, redire
   } = useForm<LoginInput>({
     resolver: zodResolver(loginSchema),
   })
-  const { error, submit } = useAuthSubmit(signIn, "Failed to sign in", () => {
+  const [mfaFactor, setMfaFactor] = useState<string | null>(null)
+  const [otp, setOtp] = useState("")
+  const goToDestination = () => {
     window.location.replace(postAuthDestination({ invitation, createOrganization, redirectPath, origin: window.location.origin, fallback: "/access" }))
+  }
+  const { error, submit } = useAuthSubmit(signIn, "Failed to sign in", goToDestination, result => {
+    if (result.mfaRequired) setMfaFactor(result.pendingFactor ?? "totp")
   })
+  const { error: mfaError, submit: submitMfa } = useAuthSubmit(verifyMfaChallenge, "Verification failed", goToDestination)
 
   async function onSubmit(data: LoginInput) {
     await submit(formData => {
@@ -34,10 +42,17 @@ export function LoginForm({ createOrganization, invitation, signInIssues, redire
     })
   }
 
+  async function onVerifyOtp(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    await submitMfa(formData => {
+      formData.append("otp", otp.trim())
+    })
+  }
+
   return (
     <Card className="w-full max-w-md border bg-card">
       <CardHeader className="space-y-2">
-        <h1 className="text-4xl font-normal">Sign in</h1>
+        <h1 className="text-4xl font-normal">{mfaFactor ? "Two-factor verification" : "Sign in"}</h1>
       </CardHeader>
       <CardContent>
         {!signInAvailable && (
@@ -60,6 +75,36 @@ export function LoginForm({ createOrganization, invitation, signInIssues, redire
           </div>
         )}
 
+        {mfaFactor ? (
+          <form onSubmit={onVerifyOtp} className="space-y-4">
+            <AuthErrorBanner error={mfaError} />
+            <p className="text-sm text-muted-foreground">
+              {mfaFactor === "recoveryCode"
+                ? "Enter one of your recovery codes."
+                : mfaFactor === "email"
+                  ? "Enter the code sent to your email."
+                  : "Enter the 6-digit code from your authenticator app."}
+            </p>
+            <AuthField id="otp" label={mfaFactor === "recoveryCode" ? "Recovery code" : "Verification code"}>
+              <Input
+                id="otp"
+                inputMode={mfaFactor === "recoveryCode" ? "text" : "numeric"}
+                autoComplete="one-time-code"
+                placeholder={mfaFactor === "recoveryCode" ? "Recovery code" : "123456"}
+                value={otp}
+                onChange={event => setOtp(event.target.value)}
+              />
+            </AuthField>
+            <Button type="submit" className="w-full" disabled={otp.trim().length < 6}>
+              Verify and sign in
+            </Button>
+            <p className="text-center text-sm">
+              <button type="button" className="text-muted-foreground hover:text-foreground hover:underline" onClick={() => setMfaFactor(null)}>
+                Back to sign in
+              </button>
+            </p>
+          </form>
+        ) : (
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
           <AuthErrorBanner error={error} />
           <AuthField id="email" label="Email" error={errors.email?.message}>
@@ -81,6 +126,7 @@ export function LoginForm({ createOrganization, invitation, signInIssues, redire
           </p>
           <AuthSubmitButton pending={isSubmitting} disabled={!signInAvailable} label="Sign in" pendingLabel="Signing in..." />
         </form>
+        )}
         <p className="mt-4 text-center text-sm text-muted-foreground">
           {"Don't have an account? "}
           <Link href={authHref("/signup", { invitation, createOrganization, redirectPath })} className="text-primary hover:underline">
