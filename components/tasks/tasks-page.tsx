@@ -68,17 +68,17 @@ type TaskStatusType = "backlog" | "todo" | "in_progress" | "in_review" | "done" 
 
 const statusColumns: { id: TaskStatusType; title: string; color: string }[] = [
   { id: "backlog", title: "Backlog", color: "bg-muted" },
-  { id: "todo", title: "To Do", color: "bg-neutral-500" },
-  { id: "in_progress", title: "In Progress", color: "bg-neutral-500" },
-  { id: "in_review", title: "In Review", color: "bg-neutral-500" },
-  { id: "done", title: "Done", color: "bg-neutral-500" },
-  { id: "cancelled", title: "Cancelled", color: "bg-neutral-500" },
+  { id: "todo", title: "To Do", color: "bg-muted-foreground" },
+  { id: "in_progress", title: "In Progress", color: "bg-muted-foreground" },
+  { id: "in_review", title: "In Review", color: "bg-muted-foreground" },
+  { id: "done", title: "Done", color: "bg-muted-foreground" },
+  { id: "cancelled", title: "Cancelled", color: "bg-muted-foreground" },
 ]
 
 const priorityColors: Record<string, string> = {
   urgent: "bg-destructive",
   high: "bg-destructive",
-  medium: "bg-neutral-500",
+  medium: "bg-muted-foreground",
   low: "bg-muted-foreground",
 }
 
@@ -147,6 +147,10 @@ export function TasksPage() {
       const found = tasks.find(task => task.$id === taskId)
       if (found) setViewingTask(found)
       else toast({ title: "Task not found", description: "The linked task is not in the loaded list." })
+      const params = new URLSearchParams(window.location.search)
+      params.delete("task")
+      const qs = params.toString()
+      window.history.replaceState(null, "", qs ? `?${qs}` : window.location.pathname)
     })()
     return () => {
       cancelled = true
@@ -193,27 +197,27 @@ export function TasksPage() {
     startTransition(async () => {
       try {
         await createTask(data)
-        await mutate()
-
-        setFormData({
-          projectId: "",
-          name: "",
-          description: "",
-          assigneeId: "",
-          dueDate: "",
-          startDate: "",
-          priority: "medium",
-          estimatedHours: "",
-        })
-        setCreateDialogOpen(false)
-
-        toast({
-          title: "Success",
-          description: "Task created successfully",
-        })
       } catch (error) {
         toastActionError(toast, error, "Failed to create task")
+        return
       }
+      void mutate()
+      setFormData({
+        projectId: "",
+        name: "",
+        description: "",
+        assigneeId: "",
+        dueDate: "",
+        startDate: "",
+        priority: "medium",
+        estimatedHours: "",
+      })
+      setCreateDialogOpen(false)
+
+      toast({
+        title: "Success",
+        description: "Task created successfully",
+      })
     })
   }
 
@@ -222,15 +226,16 @@ export function TasksPage() {
     startTransition(async () => {
       try {
         await deleteTask(taskId)
-        await mutate()
-        toast({ title: "Task deleted" })
       } catch (error) {
         toast({
           title: "Error",
           description: actionErrorMessage(error, "Failed to delete task"),
           variant: "destructive",
         })
+        return
       }
+      toast({ title: "Task deleted" })
+      void mutate()
     })
   }
 
@@ -333,12 +338,13 @@ export function TasksPage() {
           priority: editFormData.priority,
           estimatedHours: editFormData.estimatedHours ? parseFloat(editFormData.estimatedHours) : null,
         })
-        await mutate()
-        setEditingTask(null)
-        toast({ title: "Task updated" })
       } catch (error) {
         toastActionError(toast, error, "Failed to update task")
+        return
       }
+      setEditingTask(null)
+      toast({ title: "Task updated" })
+      void mutate()
     })
   }
 
@@ -566,7 +572,7 @@ export function TasksPage() {
                 <div className="flex items-center gap-2">
                   <Badge
                     variant={viewingTask.status === "done" ? "default" : "outline"}
-                    className={viewingTask.status === "done" ? "bg-neutral-500" : viewingTask.status === "in_progress" ? "bg-neutral-500 text-white" : ""}
+                    className={viewingTask.status === "in_progress" ? "bg-muted-foreground text-background" : ""}
                   >
                     {humanizeStatus(viewingTask.status)}
                   </Badge>
@@ -575,9 +581,7 @@ export function TasksPage() {
                     className={
                       viewingTask.priority === "high" || viewingTask.priority === "urgent"
                         ? "border-destructive text-destructive"
-                        : viewingTask.priority === "medium"
-                          ? "border-neutral-500 text-neutral-600"
-                          : "border-neutral-500 text-neutral-600"
+                        : "border-muted-foreground text-foreground"
                     }
                   >
                     {viewingTask.priority?.toUpperCase()} Priority

@@ -157,8 +157,8 @@ export function CaseStudiesPage() {
 
       {/* Stats */}
       <div className="grid grid-cols-3 gap-4">
-        <StatCard icon={BookOpen} label="Total" value={stats.total} iconClassName="h-5 w-5 text-neutral-500" />
-        <StatCard icon={Globe} label="Published" value={stats.published} iconClassName="h-5 w-5 text-neutral-500" />
+        <StatCard icon={BookOpen} label="Total" value={stats.total} iconClassName="h-5 w-5 text-muted-foreground" />
+        <StatCard icon={Globe} label="Published" value={stats.published} iconClassName="h-5 w-5 text-muted-foreground" />
         <StatCard icon={Pencil} label="Drafts" value={stats.draft} />
       </div>
 

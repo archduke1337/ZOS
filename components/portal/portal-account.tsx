@@ -29,11 +29,12 @@ export function PortalAccount({ name, email }: { name?: string; email?: string }
         `Generated at,${csvCell(statement.generatedAt)}`,
         "",
         "Invoices",
-        "Invoice Number,Date,Total,Status",
+        "Invoice Number,Date,Total,Currency,Status",
         ...statement.invoices.map(invoice => [
           csvCell(invoice.number),
           csvCell(invoice.date),
           csvCell(invoice.total),
+          csvCell(invoice.currency),
           csvCell(invoice.status),
         ].join(",")),
         "",
@@ -45,6 +46,15 @@ export function PortalAccount({ name, email }: { name?: string; email?: string }
           csvCell(payment.tdsAmount),
           csvCell(payment.method),
           csvCell(payment.invoiceNumber),
+        ].join(",")),
+        "",
+        "Credit Notes",
+        "Date,Amount,Reason,Invoice Number",
+        ...(statement.credits ?? []).map(credit => [
+          csvCell(credit.date),
+          csvCell(credit.amount),
+          csvCell(credit.reason),
+          csvCell(credit.invoiceNumber),
         ].join(",")),
       ]
       const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8" })

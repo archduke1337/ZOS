@@ -135,28 +135,27 @@ export function ClientsPage() {
   }
 
   // ?client= deep link: open the detail dialog once the linked client is in
-  // the loaded (first) page; best-effort — it may need Load more first.
+  // the loaded pages; retries as more pages load, cleans the param on open.
   const clientDeepLinkHandledRef = useRef(false)
   useEffect(() => {
     if (clientDeepLinkHandledRef.current) return
     const clientId = new URLSearchParams(window.location.search).get("client")
     if (!clientId || isLoading) return
-    clientDeepLinkHandledRef.current = true
+    const found = clients.find(client => client.$id === clientId)
+    if (!found) return
     let cancelled = false
-    let settled = false
     void (async () => {
       await Promise.resolve()
-      if (cancelled) return
-      settled = true
-      const found = clients.find(client => client.$id === clientId)
-      if (found) setSelectedClient(found)
-      else toast({ title: "Client not in loaded list", description: "The linked client is not on this page of results. Search or load more clients to find it." })
+      if (cancelled || clientDeepLinkHandledRef.current) return
+      clientDeepLinkHandledRef.current = true
+      setSelectedClient(found)
+      const params = new URLSearchParams(window.location.search)
+      params.delete("client")
+      const qs = params.toString()
+      window.history.replaceState(null, "", qs ? `?${qs}` : window.location.pathname)
     })()
-    return () => {
-      cancelled = true
-      if (!settled) clientDeepLinkHandledRef.current = false
-    }
-  }, [clients, isLoading, toast])
+    return () => { cancelled = true }
+  }, [clients, isLoading])
 
   const leadStageOptions = [
     { value: "all", label: "All" },
@@ -209,17 +208,18 @@ export function ClientsPage() {
     startTransition(async () => {
       try {
         await createClient(data)
-        await mutate(); refreshStats()
-        setAddDialogOpen(false)
-        form.reset()
-        toast({ title: "Client added" })
       } catch (error) {
         toast({
           title: "Error",
           description: actionErrorMessage(error, "Failed to add client"),
           variant: "destructive",
         })
+        return
       }
+      setAddDialogOpen(false)
+      form.reset()
+      toast({ title: "Client added" })
+      void mutate(); refreshStats()
     })
   }
 
@@ -228,15 +228,16 @@ export function ClientsPage() {
     startTransition(async () => {
       try {
         await deleteClient(id)
-        await mutate(); refreshStats()
-        toast({ title: "Client deleted" })
       } catch (error) {
         toast({
           title: "Error",
           description: actionErrorMessage(error, "Failed to delete client"),
           variant: "destructive",
         })
+        return
       }
+      toast({ title: "Client deleted" })
+      void mutate(); refreshStats()
     })
   }
 
@@ -272,16 +273,17 @@ export function ClientsPage() {
           status: data.status,
           leadStage: data.leadStage ?? null,
         })
-        await mutate(); refreshStats()
-        setEditingClient(null)
-        toast({ title: "Client updated" })
       } catch (error) {
         toast({
           title: "Error",
           description: actionErrorMessage(error, "Failed to update client"),
           variant: "destructive",
         })
+        return
       }
+      setEditingClient(null)
+      toast({ title: "Client updated" })
+      void mutate(); refreshStats()
     })
   }
 
@@ -343,7 +345,7 @@ export function ClientsPage() {
 
       {/* Stats Dashboard */}
       <div className="grid gap-4 md:grid-cols-4">
-        <Card className="border-l-4 border-l-blue-500">
+        <Card className="border-l-4 border-l-chart-1">
           <CardHeader className="pb-3">
             <CardTitle className="text-sm font-medium text-muted-foreground">Total Clients</CardTitle>
           </CardHeader>
@@ -351,7 +353,7 @@ export function ClientsPage() {
             <div className="text-2xl font-bold">{clientStats?.total ?? clients.length}</div>
           </CardContent>
         </Card>
-        <Card className="border-l-4 border-l-green-500">
+        <Card className="border-l-4 border-l-success">
           <CardHeader className="pb-3">
             <CardTitle className="text-sm font-medium text-muted-foreground">Active</CardTitle>
           </CardHeader>
@@ -418,6 +420,7 @@ export function ClientsPage() {
             key={option.value}
             type="button"
             size="sm"
+            aria-pressed={leadStageFilter === option.value}
             variant={leadStageFilter === option.value ? "default" : "outline"}
             onClick={() => setLeadStageFilter(option.value)}
           >
@@ -427,7 +430,20 @@ export function ClientsPage() {
         <span className="text-xs text-muted-foreground">Lead stage filter applies to loaded clients</span>
       </div>
 
-      {clients.length === 0 ? (
+      {clients.length > 0 && leadStageFilter !== "all" && filteredClients.length === 0 ? (
+        <Card className="p-12 text-center">
+          <h3 className="text-lg font-semibold mb-2">No loaded clients in this stage</h3>
+          <p className="text-muted-foreground mb-4">
+            The stage filter only applies to clients already loaded on this page. Load more clients or clear the filter.
+          </p>
+          <div className="flex flex-wrap justify-center gap-2">
+            <Button type="button" variant="outline" onClick={() => setLeadStageFilter("all")}>Show all stages</Button>
+            {canLoadMore && (
+              <Button type="button" onClick={() => loadMore()}>Load more clients</Button>
+            )}
+          </div>
+        </Card>
+      ) : clients.length === 0 ? (
         <Card className="p-12 text-center">
           <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-primary/10">
             <Building2 className="h-6 w-6 text-primary" />
@@ -667,7 +683,7 @@ export function ClientsPage() {
                             variant="outline"
                             className={
                               project.status === "completed"
-                                ? "bg-neutral-500/10 text-neutral-500 border-neutral-500/20"
+                                ? "bg-muted-foreground/10 text-muted-foreground border-muted-foreground/20"
                                 : project.status === "active"
                                   ? "bg-primary/10 text-primary border-primary/20"
                                   : "bg-muted text-muted-foreground"

@@ -57,7 +57,9 @@ function TextField({ id, label, value, onChange, placeholder, type, maxLength, h
 }
 
 export function WorkspaceSettingsPage() {
-  const { data: profile, isLoading, error } = useSWR<WorkspaceProfile>(["workspace-profile"], () => getWorkspaceProfile())
+  // No focus revalidation: a background refetch remounts the form by key
+  // and would silently destroy unsaved edits when the admin alt-tabs back.
+  const { data: profile, isLoading, error } = useSWR<WorkspaceProfile>(["workspace-profile"], () => getWorkspaceProfile(), { revalidateOnFocus: false })
 
   if (isLoading) return <ProfileSkeleton />
 
@@ -101,11 +103,12 @@ function ProfileForm({ initial }: { initial: WorkspaceProfile | null }) {
           payload[field] = value ? (field === "gstin" ? value.toUpperCase() : value) : null
         }
         await updateWorkspaceProfile(payload)
-        toast({ title: "Settings saved", description: "Workspace profile updated." })
-        await globalMutate(["workspace-profile"])
       } catch (saveError) {
         toastActionError(toast, saveError, "Failed to save settings")
+        return
       }
+      toast({ title: "Settings saved", description: "Workspace profile updated." })
+      void globalMutate(["workspace-profile"])
     })
   }
 

@@ -3,6 +3,7 @@
 import { useTransition } from "react"
 import { useRouter } from "next/navigation"
 import { acceptMyTerms } from "@/lib/appwrite/data-actions"
+import { signOut } from "@/lib/appwrite/auth-actions"
 import { PRIVACY_VERSION, TERMS_SECTIONS, TERMS_VERSION } from "@/lib/legal/content"
 import { actionErrorMessage } from "@/lib/ui/action-error"
 import { useToast } from "@/hooks/use-toast"
@@ -51,9 +52,16 @@ export function TermsGate() {
             {" "}and{" "}
             <a href="/privacy" target="_blank" rel="noreferrer" className="text-primary hover:underline">Privacy Policy</a>.
           </p>
-          <Button onClick={accept} disabled={isPending} className="w-full sm:w-auto">
-            {isPending ? "Accepting..." : "Accept and continue"}
-          </Button>
+          <div className="flex flex-wrap items-center gap-3">
+            <Button onClick={accept} disabled={isPending} className="w-full sm:w-auto">
+              {isPending ? "Accepting..." : "Accept and continue"}
+            </Button>
+            {/* Wrong-account escape: nobody should have to accept another
+                person's client terms just to leave this screen. */}
+            <form action={signOut}>
+              <Button type="submit" variant="ghost">Sign out</Button>
+            </form>
+          </div>
         </CardContent>
       </Card>
     </main>

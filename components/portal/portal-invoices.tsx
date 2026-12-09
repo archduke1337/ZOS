@@ -155,7 +155,7 @@ export function PortalInvoices() {
                   <p className="font-medium">{detail.invoice.dueDate.slice(0, 10) < localToday() ? "Payment overdue" : "Payment pending"}</p>
                   <p className="text-muted-foreground">
                     {formatCurrency(detail.balance, detailCurrency)} due by {formatDate(detail.invoice.dueDate)}
-                    {detail.paid > 0 || detail.tds > 0 ? ` · ${formatCurrency(detail.paid, detailCurrency)} already paid${detail.tds > 0 ? ` (incl. ${formatCurrency(detail.tds, detailCurrency)} TDS)` : ""}` : ""}
+                    {detail.paid > 0 || detail.tds > 0 || detail.creditsTotal > 0 ? ` · ${formatCurrency(detail.paid, detailCurrency)} paid${detail.tds > 0 ? ` + ${formatCurrency(detail.tds, detailCurrency)} TDS` : ""}${detail.creditsTotal > 0 ? ` + ${formatCurrency(detail.creditsTotal, detailCurrency)} credit` : ""}` : ""}
                   </p>
                 </div>
               ) : detail.invoice.status === "paid" ? (

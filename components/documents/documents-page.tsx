@@ -95,14 +95,15 @@ export function DocumentsPage() {
           // Hashing unavailable (very old browser): upload proceeds without it.
         }
         await uploadDocument(formData)
-        toast({ title: "Document uploaded", description: selection.file.name })
-        setUploadOpen(false)
-        setSelection(null)
-        setReplacesId("")
-        await mutate()
       } catch (error) {
         toast({ title: "Upload failed", description: actionErrorMessage(error, "Retry the upload or select the file again."), variant: "destructive" })
+        return
       }
+      toast({ title: "Document uploaded", description: selection.file.name })
+      setUploadOpen(false)
+      setSelection(null)
+      setReplacesId("")
+      void mutate()
     })
   }
 
@@ -111,12 +112,13 @@ export function DocumentsPage() {
     startTransition(async () => {
       try {
         await deleteDocument(deleteTarget.$id)
-        setDeleteTarget(null)
-        await mutate()
-        toast({ title: "Document removed" })
       } catch (error) {
         toast({ title: "Could not remove document", description: actionErrorMessage(error, "Retry to finish removing this file."), variant: "destructive" })
+        return
       }
+      setDeleteTarget(null)
+      toast({ title: "Document removed" })
+      void mutate()
     })
   }
 
@@ -197,7 +199,7 @@ export function DocumentsPage() {
 
       {/* Stats */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <StatCard icon={FileText} label="Documents" value={stats.total} iconClassName="h-5 w-5 text-neutral-500" />
+        <StatCard icon={FileText} label="Documents" value={stats.total} iconClassName="h-5 w-5 text-muted-foreground" />
         <StatCard icon={HardDrive} label="Total Size" value={formatFileSize(stats.totalSize)} />
       </div>
 

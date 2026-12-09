@@ -48,18 +48,18 @@ const actionIcons: Record<string, React.ReactNode> = {
 
 const targetTypeColors: Record<string, string> = {
   project: "bg-primary/10 text-primary border-primary/20",
-  task: "bg-neutral-500/10 text-neutral-500 border-neutral-500/20",
-  client: "bg-neutral-500/10 text-neutral-500 border-neutral-500/20",
-  quotation: "bg-neutral-500/10 text-neutral-500 border-neutral-500/20",
-  invoice: "bg-neutral-500/10 text-neutral-500 border-neutral-500/20",
-  expense: "bg-neutral-500/10 text-neutral-500 border-neutral-500/20",
-  document: "bg-neutral-500/10 text-neutral-500 border-neutral-500/20",
-  time_log: "bg-neutral-500/10 text-neutral-500 border-neutral-500/20",
-  team: "bg-neutral-500/10 text-neutral-500 border-neutral-500/20",
-  milestone: "bg-neutral-500/10 text-neutral-500 border-neutral-500/20",
-  case_study: "bg-neutral-500/10 text-neutral-500 border-neutral-500/20",
-  budget: "bg-neutral-500/10 text-neutral-500 border-neutral-500/20",
-  service: "bg-neutral-500/10 text-neutral-500 border-neutral-500/20",
+  task: "bg-muted-foreground/10 text-muted-foreground border-muted-foreground/20",
+  client: "bg-muted-foreground/10 text-muted-foreground border-muted-foreground/20",
+  quotation: "bg-muted-foreground/10 text-muted-foreground border-muted-foreground/20",
+  invoice: "bg-muted-foreground/10 text-muted-foreground border-muted-foreground/20",
+  expense: "bg-muted-foreground/10 text-muted-foreground border-muted-foreground/20",
+  document: "bg-muted-foreground/10 text-muted-foreground border-muted-foreground/20",
+  time_log: "bg-muted-foreground/10 text-muted-foreground border-muted-foreground/20",
+  team: "bg-muted-foreground/10 text-muted-foreground border-muted-foreground/20",
+  milestone: "bg-muted-foreground/10 text-muted-foreground border-muted-foreground/20",
+  case_study: "bg-muted-foreground/10 text-muted-foreground border-muted-foreground/20",
+  budget: "bg-muted-foreground/10 text-muted-foreground border-muted-foreground/20",
+  service: "bg-muted-foreground/10 text-muted-foreground border-muted-foreground/20",
 }
 
 export function ActivityPage() {

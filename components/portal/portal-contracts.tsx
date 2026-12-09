@@ -15,6 +15,7 @@ import { Card, CardContent } from "@/components/ui/card"
 import { DataLoadError } from "@/components/ui/data-load-error"
 import { EmptyState } from "@/components/ui/empty-state"
 import { Input } from "@/components/ui/input"
+import { Checkbox } from "@/components/ui/checkbox"
 import { Label } from "@/components/ui/label"
 import { PageHeading } from "@/components/ui/page-heading"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -87,12 +88,13 @@ export function PortalContracts() {
           signerPhone: form.signerPhone.trim() || undefined,
           signatureText: form.signatureText.trim(),
         })
-        toast({ title: "Contract signed", description: "Thank you — your signed copy has been filed." })
-        await mutate()
-        await mutateDetail()
       } catch (caught) {
         toastActionError(toast, caught, "Could not sign this contract. Please try again.", "Signing failed")
+        return
       }
+      toast({ title: "Contract signed", description: "Thank you — your acceptance has been recorded." })
+      void mutate()
+      void mutateDetail()
     })
   }
 
@@ -131,7 +133,7 @@ export function PortalContracts() {
               <Card>
                 <CardContent className="space-y-3 pt-6">
                   <div className="flex items-center gap-2 font-medium">
-                    <CheckCircle2 className="h-5 w-5 text-green-600" aria-hidden />
+                    <CheckCircle2 className="h-5 w-5 text-success" aria-hidden />
                     Signed by {detail.acceptance.signerName}
                   </div>
                   <dl className="grid grid-cols-1 gap-x-4 gap-y-2 text-sm sm:grid-cols-2">
@@ -148,7 +150,11 @@ export function PortalContracts() {
                       <dd className="break-all font-mono text-xs" title={detail.acceptance.bodyHash}>{shortHash(detail.acceptance.bodyHash)}</dd>
                     </div>
                   </dl>
-                  <p className="text-xs text-muted-foreground">A signed copy of this contract is filed with your documents.</p>
+                  <p className="text-xs text-muted-foreground">
+                    {detail.acceptance.signedCopyDocumentId
+                      ? "A signed copy of this contract is filed with your documents."
+                      : "Your acceptance is recorded above. A signed-copy file could not be filed automatically — contact your agency if you need a copy."}
+                  </p>
                 </CardContent>
               </Card>
             ) : detail.contract.status === "sent" && (viewOnly || !detail.canSign) ? (
@@ -190,15 +196,12 @@ export function PortalContracts() {
                         <Input id="signer-signature" required maxLength={200} value={form.signatureText} onChange={e => setForm(f => ({ ...f, signatureText: e.target.value }))} placeholder="Type your full name" className="font-medium" />
                       </div>
                     </div>
-                    <label className="flex items-start gap-2 text-sm">
-                      <input
-                        type="checkbox"
-                        className="mt-0.5 h-4 w-4 shrink-0"
-                        checked={form.agreed}
-                        onChange={e => setForm(f => ({ ...f, agreed: e.target.checked }))}
-                      />
-                      <span>I have read and agree to this contract.</span>
-                    </label>
+                    <Checkbox
+                      isSelected={form.agreed}
+                      onChange={checked => setForm(f => ({ ...f, agreed: checked }))}
+                    >
+                      <span className="text-sm">I have read and agree to this contract.</span>
+                    </Checkbox>
                     <Button type="submit" disabled={!formValid || isPending}>
                       {isPending ? "Signing…" : "Accept & sign contract"}
                     </Button>
@@ -265,7 +268,7 @@ export function PortalContracts() {
                   <Card key={contract.$id}>
                     <CardContent className="space-y-3 pt-6">
                       <div className="flex items-start gap-2">
-                        <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-green-600" aria-hidden />
+                        <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-success" aria-hidden />
                         <div className="min-w-0 space-y-1">
                           <p className="font-medium">{contract.title}</p>
                           <p className="text-sm text-muted-foreground">

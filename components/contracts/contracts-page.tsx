@@ -30,6 +30,7 @@ import { DropdownMenuItem } from "@/components/ui/dropdown-menu"
 import { EmptyState } from "@/components/ui/empty-state"
 import { FormDialog } from "@/components/ui/form-dialog"
 import { Input } from "@/components/ui/input"
+import { Checkbox } from "@/components/ui/checkbox"
 import { Label } from "@/components/ui/label"
 import { PageHeading } from "@/components/ui/page-heading"
 import { RowActionsMenu } from "@/components/ui/row-actions-menu"
@@ -210,7 +211,7 @@ export function ContractsPage() {
             label="Template *"
             name="contract-template"
             value={form.templateId}
-            onValueChange={value => setForm(f => ({ ...f, templateId: value }))}
+            onValueChange={value => setForm(f => ({ ...f, templateId: value, variables: {} }))}
             options={templates.map(template => ({ value: template.$id, label: template.name }))}
           />
           <SelectField
@@ -252,15 +253,12 @@ export function ContractsPage() {
             </div>
           )}
 
-          <label className="flex items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              className="h-4 w-4 shrink-0"
-              checked={form.sendImmediately}
-              onChange={e => setForm(f => ({ ...f, sendImmediately: e.target.checked }))}
-            />
-            Send for signature immediately after saving
-          </label>
+          <Checkbox
+            isSelected={form.sendImmediately}
+            onChange={checked => setForm(f => ({ ...f, sendImmediately: checked }))}
+          >
+            <span className="text-sm">Send for signature immediately after saving</span>
+          </Checkbox>
           {templates.length === 0 && (
             <p className="text-sm text-muted-foreground">No contract templates yet. Add one under Templates with kind “Contract” first.</p>
           )}
@@ -404,7 +402,11 @@ export function ContractsPage() {
                       <dd className="break-all font-mono text-xs">{detail.acceptance.bodyHash}</dd>
                     </div>
                   </dl>
-                  <p className="text-xs text-muted-foreground">A signed copy of this contract is filed under Documents, linked to this client.</p>
+                  <p className="text-xs text-muted-foreground">
+                    {detail.acceptance.signedCopyDocumentId
+                      ? "A signed copy of this contract is filed under Documents, linked to this client."
+                      : "No signed-copy file was filed automatically (the acceptance record above is still authoritative)."}
+                  </p>
                 </div>
               ) : (
                 <p className="text-sm text-muted-foreground">

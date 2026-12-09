@@ -14,6 +14,7 @@ import { formatDate, formatDateTime } from "@/lib/dates"
 import { documentUploadError } from "@/lib/documents/upload"
 import { useToast } from "@/hooks/use-toast"
 import { toastActionError } from "@/lib/ui/action-error"
+import { confirmAction } from "@/lib/ui/confirm"
 import { getStatusMeta, milestoneStatusConfig, projectStatusConfig } from "@/lib/ui/status"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -37,8 +38,10 @@ function formatFileSize(bytes: number | null) {
 export function PortalProjectDetail({ projectId }: { projectId: string }) {
   const { detail, isLoading, isError, mutate } = usePortalProjectDetail(projectId)
   const { comments, isLoading: commentsLoading, isError: commentsError, mutate: mutateComments } = usePortalProjectComments(projectId)
-  const { client: portalClient } = usePortalClient()
-  const canWrite = portalClient?.role !== "viewer" && portalClient !== null
+  const { client: portalClient, isLoading: clientLoading } = usePortalClient()
+  // While the portal client is still loading, role is unknown — treat as
+  // not-yet-writable instead of flashing "view-only" at writers.
+  const canWrite = !clientLoading && portalClient?.role !== "viewer" && portalClient !== null
   const { toast } = useToast()
   const [isPending, startTransition] = useTransition()
   const [approvingId, setApprovingId] = useState<string | null>(null)
@@ -48,18 +51,20 @@ export function PortalProjectDetail({ projectId }: { projectId: string }) {
   const selectedFile = selection?.file
   const uploadIssue = selectedFile ? documentUploadError(selectedFile) : null
 
-  function handleApprove(milestoneId: string) {
+  function handleApprove(milestoneId: string, milestoneName: string) {
+    if (!confirmAction(`Approve "${milestoneName}"? This records your acceptance of this milestone and cannot be undone here.`)) return
     setApprovingId(milestoneId)
     startTransition(async () => {
       try {
         await approvePortalMilestone(milestoneId)
-        await mutate()
-        toast({ title: "Milestone approved" })
       } catch (error) {
         toastActionError(toast, error, "Could not approve this milestone. Try again.")
-      } finally {
         setApprovingId(null)
+        return
       }
+      setApprovingId(null)
+      toast({ title: "Milestone approved" })
+      void mutate()
     })
   }
 
@@ -68,7 +73,10 @@ export function PortalProjectDetail({ projectId }: { projectId: string }) {
     try {
       const url = await createPortalDocumentDownloadUrl(documentId)
       if (!url) throw new Error("Download unavailable")
-      window.open(url, "_blank", "noopener,noreferrer")
+      const opened = window.open(url, "_blank", "noopener,noreferrer")
+      if (!opened) {
+        toast({ title: "Popup blocked", description: "Your browser blocked the download. Allow popups for this site, then tap Download again.", variant: "destructive" })
+      }
     } catch (error) {
       toastActionError(toast, error, "Download unavailable. Refresh and try again.")
     } finally {
@@ -95,13 +103,14 @@ export function PortalProjectDetail({ projectId }: { projectId: string }) {
           // Hashing unavailable (very old browser): upload proceeds without it.
         }
         await uploadPortalDocument(formData)
-        toast({ title: "Document uploaded", description: uploadSelection.file.name })
-        setSelection(null)
-        form.reset()
-        await mutate()
       } catch (error) {
         toastActionError(toast, error, "Upload failed. Retry or select the file again.")
+        return
       }
+      toast({ title: "Document uploaded", description: uploadSelection.file.name })
+      setSelection(null)
+      form.reset()
+      void mutate()
     })
   }
 
@@ -112,11 +121,12 @@ export function PortalProjectDetail({ projectId }: { projectId: string }) {
     startTransition(async () => {
       try {
         await addPortalProjectComment(projectId, body)
-        setCommentBody("")
-        await mutateComments()
       } catch (error) {
         toastActionError(toast, error, "Could not post your comment. Try again.")
+        return
       }
+      setCommentBody("")
+      void mutateComments()
     })
   }
 
@@ -207,7 +217,7 @@ export function PortalProjectDetail({ projectId }: { projectId: string }) {
                             size="sm"
                             className="min-h-11 sm:min-h-8"
                             disabled={isPending || approvingId === milestone.$id}
-                            onClick={() => handleApprove(milestone.$id)}
+                            onClick={() => handleApprove(milestone.$id, milestone.name)}
                           >
                             {approvingId === milestone.$id ? "Approving…" : "Approve milestone"}
                           </Button>

@@ -49,11 +49,12 @@ export function DisplayNameForm({ initialName, label = "Display name", submitLab
         formData.append("name", data.name)
         const result = await updateProfile(formData)
         if (!result.success) throw new Error(result.error || "Failed to update profile")
-        await refresh()
-        toast({ title: successTitle, description: successDescription })
       } catch (error) {
         toastActionError(toast, error, "Failed to update profile")
+        return
       }
+      toast({ title: successTitle, description: successDescription })
+      void refresh()
     })
   }
 

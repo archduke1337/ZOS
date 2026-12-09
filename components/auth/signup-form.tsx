@@ -1,6 +1,6 @@
 "use client"
 
-import { useForm } from "react-hook-form"
+import { Controller, useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { z } from "zod"
 import Link from "next/link"
@@ -8,6 +8,7 @@ import { signUp } from "@/lib/appwrite/auth-actions"
 import { signupSchema } from "@/lib/validations/auth"
 import { authHref, postAuthDestination } from "@/lib/auth/destination"
 import { Input } from "@/components/ui/input"
+import { Checkbox } from "@/components/ui/checkbox"
 import { Card, CardContent, CardHeader } from "@/components/ui/card"
 import { AuthErrorBanner } from "./auth-error-banner"
 import { AuthField } from "./auth-field"
@@ -23,6 +24,7 @@ type SignupFormInput = z.infer<typeof signupFormSchema>
 export function SignupForm({ inviteRequired, createOrganization, invitation, invitedEmail, redirectPath }: { inviteRequired: boolean; createOrganization: boolean; invitation?: string; invitedEmail?: string; redirectPath?: string }) {
   const {
     register,
+    control,
     handleSubmit,
     formState: { errors, isSubmitting },
   } = useForm<SignupFormInput>({
@@ -39,6 +41,7 @@ export function SignupForm({ inviteRequired, createOrganization, invitation, inv
       formData.append("email", data.email)
       formData.append("password", data.password)
       formData.append("inviteCode", data.inviteCode ?? "")
+      formData.append("agreeTerms", data.agreeTerms ? "true" : "false")
       if (invitation) formData.set("workspaceInvite", invitation)
     })
   }
@@ -79,14 +82,22 @@ export function SignupForm({ inviteRequired, createOrganization, invitation, inv
           )}
           <div className="space-y-2">
             <div className="flex items-start gap-3">
-              <input
-                id="agreeTerms"
-                type="checkbox"
-                className="mt-0.5 h-4 w-4 shrink-0 accent-primary"
-                {...register("agreeTerms")}
+              <Controller
+                name="agreeTerms"
+                control={control}
+                render={({ field }) => (
+                  <Checkbox
+                    id="agreeTerms"
+                    className="mt-0.5 shrink-0"
+                    aria-label="I agree to the Terms of Service and Privacy Policy"
+                    isSelected={field.value === true}
+                    onChange={field.onChange}
+                    onBlur={field.onBlur}
+                  />
+                )}
               />
               <p className="text-sm leading-relaxed">
-                <label htmlFor="agreeTerms" className="cursor-pointer">I agree to the </label>
+                I agree to the{" "}
                 <Link href="/terms" target="_blank" rel="noreferrer" className="text-primary hover:underline">
                   Terms of Service
                 </Link>

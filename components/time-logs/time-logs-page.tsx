@@ -10,6 +10,7 @@ import { useState, useTransition, useMemo, type FormEvent } from "react"
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { Checkbox } from "@/components/ui/checkbox"
 import { Label } from "@/components/ui/label"
 import { Badge } from "@/components/ui/badge"
 import { Textarea } from "@/components/ui/textarea"
@@ -170,16 +171,13 @@ export function TimeLogsPage() {
                 <div><Label>Date</Label><Input type="date" value={form.logDate} onChange={e => setForm(f => ({ ...f, logDate: e.target.value }))} /></div>
               </div>
             <div><Label>Description</Label><Textarea value={form.description} onChange={e => setForm(f => ({ ...f, description: e.target.value }))} placeholder="What did you work on?" /></div>
-              <label htmlFor="tl-billable" className="flex cursor-pointer items-center gap-3">
-                <input
-                  id="tl-billable"
-                  type="checkbox"
-                  className="h-4 w-4 shrink-0 accent-primary"
-                  checked={form.billable}
-                  onChange={e => setForm(f => ({ ...f, billable: e.target.checked }))}
-                />
+              <Checkbox
+                id="tl-billable"
+                isSelected={form.billable}
+                onChange={checked => setForm(f => ({ ...f, billable: checked }))}
+              >
                 <span className="text-sm">Billable — include in time-to-invoice</span>
-              </label>
+              </Checkbox>
           </div>
         </FormDialog>
       </div>
@@ -207,8 +205,8 @@ export function TimeLogsPage() {
       {/* Stats */}
       {selectedTask && (
         <div className="grid grid-cols-3 gap-4">
-          <StatCard icon={Clock} label="Total Logged" value={formatHours(stats.total)} iconClassName="h-5 w-5 text-neutral-500" />
-          <StatCard icon={Timer} label="Today" value={formatHours(stats.today)} iconClassName="h-5 w-5 text-neutral-500" />
+          <StatCard icon={Clock} label="Total Logged" value={formatHours(stats.total)} iconClassName="h-5 w-5 text-muted-foreground" />
+          <StatCard icon={Timer} label="Today" value={formatHours(stats.today)} iconClassName="h-5 w-5 text-muted-foreground" />
           <StatCard icon={TrendingUp} label="Entries" value={stats.entries} />
         </div>
       )}
@@ -249,12 +247,10 @@ export function TimeLogsPage() {
               {timeLogs.map(log => (
                 <TableRow key={log.$id}>
                   <TableCell>
-                    <input
-                      type="checkbox"
+                    <Checkbox
                       aria-label={`Select time log from ${localDateKey(log.logDate) || "unknown date"}`}
-                      className="h-4 w-4 accent-primary"
-                      checked={selectedIds.includes(log.$id)}
-                      onChange={e => toggleSelected(log.$id, e.target.checked)}
+                      isSelected={selectedIds.includes(log.$id)}
+                      onChange={checked => toggleSelected(log.$id, checked)}
                     />
                   </TableCell>
                   <TableCell><div className="flex items-center gap-2"><Calendar className="h-4 w-4 text-muted-foreground" />{localDateKey(log.logDate) || "—"}</div></TableCell>

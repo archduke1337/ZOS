@@ -4,6 +4,7 @@ import { useActionState, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { SelectField } from "@/components/ui/select"
 import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
 import { createWorkspaceInvite, resendWorkspaceInvite, revokeWorkspaceInvite } from "@/lib/workspaces/invite-actions"
 import { actionErrorMessage, reloadOnceForStaleDeployment } from "@/lib/ui/action-error"
 
@@ -56,7 +57,7 @@ export function WorkspaceInvitations({ staffRole, clients, invitations }: {
       <h2 className="text-2xl">Workspace invitations</h2>
       <p>Send a single-use invitation link to a staff member or client contact. Links expire in seven days.</p>
       <form action={create} className="grid max-w-3xl items-end gap-4 sm:grid-cols-3">
-        <label>Email<Input type="email" name="email" autoComplete="off" required /></label>
+        <div className="grid gap-2"><Label htmlFor="invite-email">Email</Label><Input id="invite-email" type="email" name="email" autoComplete="off" required /></div>
         <SelectField label="Workspace access" name="access" isRequired options={[
           ...(staffRole ? [{ value: `staff:${staffRole}`, label: "Staff member" }] : []),
           ...clients.map(client => ({ value: `client:${client.id}`, label: `${client.name} · Client portal` })),
@@ -66,9 +67,9 @@ export function WorkspaceInvitations({ staffRole, clients, invitations }: {
       {result.error && <p role="alert">{result.error}</p>}
       {result.sentTo && <p role="status">Invitation emailed to {result.sentTo}.</p>}
       {result.emailError && <p className="text-muted-foreground">Not emailed ({result.emailError}) — send this link yourself.</p>}
-      {result.link && <label className="block space-y-2">{result.sentTo ? "Invitation link" : "Copy this link and send it to your invitee"}
-        <Input readOnly value={result.link} onFocus={event => event.currentTarget.select()} />
-      </label>}
+      {result.link && <div className="grid max-w-3xl gap-2"><Label htmlFor="invite-link">{result.sentTo ? "Invitation link" : "Copy this link and send it to your invitee"}</Label>
+        <Input id="invite-link" readOnly value={result.link} onFocus={event => event.currentTarget.select()} />
+      </div>}
       {invitations.length > 0 && <ul aria-label="Pending invitations" className="divide-y">
         {invitations.map(invite => <li key={invite.id} className="py-3">
           <div className="flex items-center justify-between gap-4">

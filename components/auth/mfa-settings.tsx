@@ -73,7 +73,7 @@ export function MfaSettings() {
         setEnrollSecret(null)
         setOtp("")
         setRecoveryCodes(result.recoveryCodes ?? [])
-        await refresh()
+        void refresh()
       } else {
         setError(result.error ?? "That code is not valid.")
       }
@@ -91,7 +91,7 @@ export function MfaSettings() {
     try {
       const result = await disableMfa()
       if (result.success) {
-        await refresh()
+        void refresh()
       } else {
         setError(result.error ?? "Could not turn off two-factor.")
       }

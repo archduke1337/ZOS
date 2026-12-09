@@ -5,6 +5,7 @@ import { assignUserRole, addClientUser } from "@/lib/appwrite/data-actions"
 import { Button } from "@/components/ui/button"
 import { SelectField } from "@/components/ui/select"
 import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
 import { actionErrorMessage } from "@/lib/ui/action-error"
 
 type Option = { id: string; name: string }
@@ -35,7 +36,7 @@ export function WorkspaceAccess({ roles, clients }: { roles: Option[]; clients: 
     <h2 className="text-2xl">Workspace access</h2>
     <p className="my-3 text-sm">Enter the account holder&apos;s email, or the ID on their access page. Invitations grant staff member access; administrator roles are assigned here.</p>
     <form onSubmit={submit} className="grid max-w-3xl items-end gap-4 sm:grid-cols-2">
-      <label>Account email or ID<Input name="account" required maxLength={254} /></label>
+      <div className="grid gap-2"><Label htmlFor="access-account">Account email or ID</Label><Input id="access-account" name="account" required maxLength={254} /></div>
       <SelectField label="Access type" value={kind} onValueChange={value => { setKind(value); setMessage("") }}
         options={[{ value: "staff", label: "Staff" }, { value: "client", label: "Client portal" }]} />
       <SelectField key={kind} label={kind === "staff" ? "Staff role" : "Client"} name="target" isRequired

@@ -56,7 +56,7 @@ import {
   Eye,
   Pencil,
 } from "lucide-react"
-import { confirmDelete } from "@/lib/ui/confirm"
+import { confirmAction, confirmDelete } from "@/lib/ui/confirm"
 import { ProjectFormFields, emptyProjectForm, type ProjectFormData } from "@/components/projects/project-form-fields"
 import { clientNameFor, humanizeStatus } from "@/lib/ui/status"
 
@@ -65,9 +65,9 @@ type ProjectStatus = "draft" | "active" | "on_hold" | "completed" | "cancelled"
 const statusColumns: { id: ProjectStatus; title: string; color: string }[] = [
   { id: "draft", title: "Draft", color: "bg-muted" },
   { id: "active", title: "Active", color: "bg-primary" },
-  { id: "on_hold", title: "On Hold", color: "bg-neutral-500" },
-  { id: "completed", title: "Completed", color: "bg-neutral-500" },
-  { id: "cancelled", title: "Cancelled", color: "bg-neutral-500" },
+  { id: "on_hold", title: "On Hold", color: "bg-muted-foreground" },
+  { id: "completed", title: "Completed", color: "bg-muted-foreground" },
+  { id: "cancelled", title: "Cancelled", color: "bg-muted-foreground" },
 ]
 
 function ProjectCommentsSection({ projectId }: { projectId: string }) {
@@ -75,6 +75,13 @@ function ProjectCommentsSection({ projectId }: { projectId: string }) {
   const { toast } = useToast()
   const [commentBody, setCommentBody] = useState("")
   const [isPending, startTransition] = useTransition()
+  const listRef = useRef<HTMLDivElement>(null)
+
+  // Keep the newest reply (including your own just-posted one) in view.
+  useEffect(() => {
+    const el = listRef.current
+    if (el) el.scrollTop = el.scrollHeight
+  }, [comments.length])
 
   function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -83,11 +90,12 @@ function ProjectCommentsSection({ projectId }: { projectId: string }) {
     startTransition(async () => {
       try {
         await addProjectComment(projectId, body)
-        setCommentBody("")
-        await mutate()
       } catch (error) {
         toastActionError(toast, error, "Could not post your reply. Try again.")
+        return
       }
+      setCommentBody("")
+      void mutate()
     })
   }
 
@@ -104,7 +112,7 @@ function ProjectCommentsSection({ projectId }: { projectId: string }) {
       ) : comments.length === 0 ? (
         <p className="text-sm text-muted-foreground">No comments yet. The client will see your reply in their portal.</p>
       ) : (
-        <div className="max-h-64 space-y-2 overflow-y-auto pr-1">
+        <div ref={listRef} className="max-h-64 space-y-2 overflow-y-auto pr-1">
           {comments.map(comment => {
             const isStaff = comment.authorType === "staff"
             return (
@@ -192,6 +200,10 @@ export function ProjectsPage() {
       const found = projects.find(project => project.$id === projectId)
       if (found) setViewingProject(found)
       else toast({ title: "Project not found", description: "The linked project is not in the loaded list." })
+      const params = new URLSearchParams(window.location.search)
+      params.delete("project")
+      const qs = params.toString()
+      window.history.replaceState(null, "", qs ? `?${qs}` : window.location.pathname)
     })()
     return () => {
       cancelled = true
@@ -241,13 +253,14 @@ export function ProjectsPage() {
     startTransition(async () => {
       try {
         await createProject(data)
-        await mutateProjects()
-        setAddDialogOpen(false)
-        setCreateFormState(emptyProjectForm)
-        toast({ title: "Project created" })
       } catch (error) {
         toastActionError(toast, error, "Failed to create project")
+        return
       }
+      setAddDialogOpen(false)
+      setCreateFormState(emptyProjectForm)
+      toast({ title: "Project created" })
+      void mutateProjects()
     })
   }
 
@@ -256,25 +269,28 @@ export function ProjectsPage() {
     startTransition(async () => {
       try {
         await deleteProject(id)
-        await mutateProjects()
-        toast({ title: "Project deleted" })
       } catch (error) {
         toastActionError(toast, error, "Failed to delete project")
+        return
       }
+      toast({ title: "Project deleted" })
+      void mutateProjects()
     })
   }
 
   const handleArchiveToggle = (project: Project) => {
     const archiving = !project.archivedAt
+    if (archiving && !confirmAction(`Archive "${project.name}"? It will be hidden from project lists until restored.`)) return
     startTransition(async () => {
       try {
         if (archiving) await archiveProject(project.$id)
         else await restoreProject(project.$id)
-        await mutateProjects()
-        toast({ title: archiving ? "Project archived" : "Project restored" })
       } catch (error) {
         toastActionError(toast, error, archiving ? "Failed to archive project" : "Failed to restore project")
+        return
       }
+      toast({ title: archiving ? "Project archived" : "Project restored" })
+      void mutateProjects()
     })
   }
 
@@ -310,12 +326,13 @@ export function ProjectsPage() {
           startDate: editFormState.startDate || null,
           expectedEndDate: editFormState.expectedEndDate || null,
         })
-        await mutateProjects()
-        setEditingProject(null)
-        toast({ title: "Project updated" })
       } catch (error) {
         toastActionError(toast, error, "Failed to update project")
+        return
       }
+      setEditingProject(null)
+      toast({ title: "Project updated" })
+      void mutateProjects()
     })
   }
 
@@ -428,7 +445,7 @@ export function ProjectsPage() {
           variant={showArchived ? "default" : "outline"}
           onClick={() => setShowArchived(current => !current)}
         >
-          Show archived
+          Show archived ({projects.filter(p => p.archivedAt).length})
         </Button>
       </div>
 
@@ -486,14 +503,15 @@ export function ProjectsPage() {
                               <div className="flex items-center gap-2 mb-1">
                                 <GripVertical className="h-4 w-4 text-muted-foreground/50" />
                                 <span className="font-medium text-foreground text-sm flex-1">{project.name}</span>
+                                {project.archivedAt && <Badge variant="secondary" className="text-[10px]">Archived</Badge>}
                                 <Badge
                                   variant="outline"
                                   className={`text-[10px] ${
                                     project.priority === "urgent" || project.priority === "high"
                                       ? "border-destructive text-destructive"
                                       : project.priority === "medium"
-                                        ? "border-neutral-500 text-neutral-600"
-                                        : "border-neutral-500 text-neutral-600"
+                                        ? "border-muted-foreground text-foreground"
+                                        : "border-muted-foreground text-foreground"
                                   }`}
                                 >
                                   {project.priority?.toUpperCase() || "MEDIUM"}
@@ -564,7 +582,7 @@ export function ProjectsPage() {
                                         task.priority === "high" || task.priority === "urgent"
                                           ? "bg-destructive"
                                           : task.priority === "medium"
-                                            ? "bg-neutral-500"
+                                            ? "bg-muted-foreground"
                                             : "bg-muted-foreground"
                                       }`}
                                     />
@@ -651,7 +669,7 @@ export function ProjectsPage() {
                 <div className="flex items-center gap-2">
                   <Badge
                     variant={viewingProject.status === "completed" ? "default" : viewingProject.status === "active" ? "secondary" : "outline"}
-                    className={viewingProject.status === "completed" ? "bg-neutral-500" : viewingProject.status === "active" ? "bg-primary" : ""}
+                    className={viewingProject.status === "completed" ? "bg-muted-foreground" : viewingProject.status === "active" ? "bg-primary" : ""}
                   >
                     {humanizeStatus(viewingProject.status)}
                   </Badge>
@@ -661,8 +679,8 @@ export function ProjectsPage() {
                       viewingProject.priority === "high" || viewingProject.priority === "urgent"
                         ? "border-destructive text-destructive"
                         : viewingProject.priority === "medium"
-                          ? "border-neutral-500 text-neutral-600"
-                          : "border-neutral-500 text-neutral-600"
+                          ? "border-muted-foreground text-foreground"
+                          : "border-muted-foreground text-foreground"
                     }
                   >
                     {viewingProject.priority?.toUpperCase()} Priority

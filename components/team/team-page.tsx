@@ -87,14 +87,14 @@ export function TeamPage() {
 
   const getLoadColor = (load: number) => {
     if (load > 85) return "text-destructive"
-    if (load > 70) return "text-neutral-500"
-    return "text-neutral-500"
+    if (load > 70) return "text-muted-foreground"
+    return "text-muted-foreground"
   }
 
   const getLoadBg = (load: number) => {
     if (load > 85) return "[&>div]:bg-destructive"
-    if (load > 70) return "[&>div]:bg-neutral-500"
-    return "[&>div]:bg-neutral-500"
+    if (load > 70) return "[&>div]:bg-muted-foreground"
+    return "[&>div]:bg-muted-foreground"
   }
 
   async function reassignTask(task: Task, userId: string) {
@@ -219,7 +219,7 @@ export function TeamPage() {
                             >
                               <div className="h-6 bg-secondary rounded overflow-hidden">
                                 <div
-                                  className={`h-full transition-all ${isDayOverloaded ? "bg-destructive" : dayLoad > 70 ? "bg-neutral-500" : "bg-neutral-500"}`}
+                                  className={`h-full transition-all ${isDayOverloaded ? "bg-destructive" : dayLoad > 70 ? "bg-muted-foreground" : "bg-muted-foreground"}`}
                                   style={{ width: `${dayLoad}%` }}
                                 />
                               </div>
@@ -324,7 +324,7 @@ export function TeamPage() {
                                 task.priority === "high" || task.priority === "urgent"
                                   ? "bg-destructive"
                                   : task.priority === "medium"
-                                    ? "bg-neutral-500"
+                                    ? "bg-muted-foreground"
                                     : "bg-muted-foreground"
                               }`}
                             />

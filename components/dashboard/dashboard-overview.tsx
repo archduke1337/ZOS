@@ -69,9 +69,9 @@ export function DashboardOverview() {
 
   const getPriorityColor = (priority: string) => {
     switch (priority) {
-      case "high": return "text-neutral-500"
-      case "medium": return "text-neutral-500"
-      default: return "text-neutral-500"
+      case "high": return "text-muted-foreground"
+      case "medium": return "text-muted-foreground"
+      default: return "text-muted-foreground"
     }
   }
 
@@ -183,31 +183,31 @@ export function DashboardOverview() {
       {/* Primary KPI Cards */}
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
         {/* Revenue Card */}
-        <Card className="relative overflow-hidden border-neutral-500/20">
-          <div className="absolute top-0 right-0 w-24 h-24 bg-gradient-to-br from-neutral-500/20 to-transparent rounded-bl-full" />
+        <Card className="relative overflow-hidden border-muted-foreground/20">
+          <div className="absolute top-0 right-0 w-24 h-24 bg-gradient-to-br from-muted-foreground/20 to-transparent rounded-bl-full" />
           <CardHeader className="flex flex-row items-center justify-between pb-2">
             <CardTitle className="text-sm font-medium text-muted-foreground">Payments received</CardTitle>
-            <DollarSign className="h-4 w-4 text-neutral-500" />
+            <DollarSign className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold text-foreground">{paymentsError ? "Unavailable" : formatCompactCurrency(stats.totalRevenue)}</div>
             <div className="flex items-center gap-1 text-xs mt-1">
-              <ArrowUpRight className="h-3 w-3 text-neutral-500" />
-              <span className="text-neutral-500">{paymentsError ? "—" : formatCompactCurrency(stats.pendingRevenue)}</span>
+              <ArrowUpRight className="h-3 w-3 text-muted-foreground" />
+              <span className="text-muted-foreground">{paymentsError ? "—" : formatCompactCurrency(stats.pendingRevenue)}</span>
               <span className="text-muted-foreground">pending</span>
             </div>
           </CardContent>
         </Card>
 
         {/* Payments less expenses Card */}
-        <Card className="relative overflow-hidden border-neutral-500/20">
-          <div className="absolute top-0 right-0 w-24 h-24 bg-gradient-to-br from-neutral-500/20 to-transparent rounded-bl-full" />
+        <Card className="relative overflow-hidden border-muted-foreground/20">
+          <div className="absolute top-0 right-0 w-24 h-24 bg-gradient-to-br from-muted-foreground/20 to-transparent rounded-bl-full" />
           <CardHeader className="flex flex-row items-center justify-between pb-2">
             <CardTitle className="text-sm font-medium text-muted-foreground">Payments less expenses</CardTitle>
-            <TrendingUp className="h-4 w-4 text-neutral-500" />
+            <TrendingUp className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className={`text-2xl font-bold ${stats.netProfit >= 0 ? "text-neutral-500" : "text-neutral-500"}`}>
+            <div className={`text-2xl font-bold ${stats.netProfit >= 0 ? "text-muted-foreground" : "text-muted-foreground"}`}>
               {paymentsError ? "Unavailable" : formatCompactCurrency(stats.netProfit)}
             </div>
             <div className="flex items-center gap-2 mt-1">
@@ -223,34 +223,34 @@ export function DashboardOverview() {
         </Card>
 
         {/* Active Projects Card */}
-        <Card className="relative overflow-hidden border-neutral-500/20">
-          <div className="absolute top-0 right-0 w-24 h-24 bg-gradient-to-br from-neutral-500/20 to-transparent rounded-bl-full" />
+        <Card className="relative overflow-hidden border-muted-foreground/20">
+          <div className="absolute top-0 right-0 w-24 h-24 bg-gradient-to-br from-muted-foreground/20 to-transparent rounded-bl-full" />
           <CardHeader className="flex flex-row items-center justify-between pb-2">
             <CardTitle className="text-sm font-medium text-muted-foreground">Active Projects</CardTitle>
-            <FolderKanban className="h-4 w-4 text-neutral-500" />
+            <FolderKanban className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold text-foreground">{stats.activeProjects}</div>
             <div className="flex items-center gap-1 text-xs mt-1">
-              <CheckCircle2 className="h-3 w-3 text-neutral-500" />
-              <span className="text-neutral-500">{stats.completedProjects}</span>
+              <CheckCircle2 className="h-3 w-3 text-muted-foreground" />
+              <span className="text-muted-foreground">{stats.completedProjects}</span>
               <span className="text-muted-foreground">completed</span>
             </div>
           </CardContent>
         </Card>
 
         {/* Tasks Card */}
-        <Card className="relative overflow-hidden border-neutral-500/20">
-          <div className="absolute top-0 right-0 w-24 h-24 bg-gradient-to-br from-neutral-500/20 to-transparent rounded-bl-full" />
+        <Card className="relative overflow-hidden border-muted-foreground/20">
+          <div className="absolute top-0 right-0 w-24 h-24 bg-gradient-to-br from-muted-foreground/20 to-transparent rounded-bl-full" />
           <CardHeader className="flex flex-row items-center justify-between pb-2">
             <CardTitle className="text-sm font-medium text-muted-foreground">Task Completion</CardTitle>
-            <Target className="h-4 w-4 text-neutral-500" />
+            <Target className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold text-foreground">{stats.taskCompletion.toFixed(0)}%</div>
             <div className="flex items-center gap-2 mt-1">
               {stats.overdueTasks > 0 && (
-                <Badge variant="outline" className="text-xs bg-neutral-500/10 text-neutral-500 border-neutral-500/20">
+                <Badge variant="outline" className="text-xs bg-muted-foreground/10 text-muted-foreground border-muted-foreground/20">
                   <AlertTriangle className="h-3 w-3 mr-1" />
                   {stats.overdueTasks} overdue
                 </Badge>
@@ -278,15 +278,15 @@ export function DashboardOverview() {
           <CardContent className="space-y-3">
             {projectHealth.map(project => {
               const ragMeta = {
-                "at-risk": { label: "At risk", dot: "bg-red-500" },
-                warning: { label: "Warning", dot: "bg-amber-500" },
-                ok: { label: "OK", dot: "bg-emerald-500" },
+                "at-risk": { label: "At risk", dot: "bg-destructive" },
+                warning: { label: "Warning", dot: "bg-warning" },
+                ok: { label: "OK", dot: "bg-success" },
               }[project.rag]
               return (
                 <div key={project.$id} className="flex flex-wrap items-center gap-3 rounded-lg border border-border px-3 py-2.5">
                   <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${ragMeta.dot}`} aria-hidden="true" />
                   <div className="min-w-0 flex-1">
-                    <Link href="/projects" className="font-medium text-primary hover:underline">{project.name}</Link>
+                    <Link href={`/projects?project=${project.$id}`} className="font-medium text-primary hover:underline">{project.name}</Link>
                     <p className="truncate text-xs text-muted-foreground">{project.clientName} · {ragMeta.label}</p>
                   </div>
                   <div className="flex flex-wrap items-center gap-1.5">
@@ -314,8 +314,8 @@ export function DashboardOverview() {
           <CardContent className="p-4">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-3">
-                <div className="p-2 rounded-lg bg-neutral-500/10">
-                  <Wallet className="h-4 w-4 text-neutral-500" />
+                <div className="p-2 rounded-lg bg-muted-foreground/10">
+                  <Wallet className="h-4 w-4 text-muted-foreground" />
                 </div>
                 <div>
                   <p className="text-sm text-muted-foreground">Expense Ratio</p>
@@ -336,8 +336,8 @@ export function DashboardOverview() {
           <CardContent className="p-4">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-3">
-                <div className="p-2 rounded-lg bg-neutral-500/10">
-                  <FileText className="h-4 w-4 text-neutral-500" />
+                <div className="p-2 rounded-lg bg-muted-foreground/10">
+                  <FileText className="h-4 w-4 text-muted-foreground" />
                 </div>
                 <div>
                   <p className="text-sm text-muted-foreground">Quote Conversion</p>
@@ -361,8 +361,8 @@ export function DashboardOverview() {
           <CardContent className="p-4">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-3">
-                <div className="p-2 rounded-lg bg-neutral-500/10">
-                  <Users className="h-4 w-4 text-neutral-500" />
+                <div className="p-2 rounded-lg bg-muted-foreground/10">
+                  <Users className="h-4 w-4 text-muted-foreground" />
                 </div>
                 <div>
                   <p className="text-sm text-muted-foreground">Total Clients</p>
@@ -512,7 +512,7 @@ export function DashboardOverview() {
                           <div className="text-xs text-muted-foreground">{project.clientName}</div>
                         </td>
                         <td className="py-3 px-2">
-                          <Badge variant="outline" className={`${project.priority === 'urgent' ? 'text-neutral-500' : project.priority === 'high' ? 'text-neutral-500' : project.priority === 'medium' ? 'text-neutral-500' : 'text-neutral-500'}`}>
+                          <Badge variant="outline" className={`${project.priority === 'urgent' ? 'text-muted-foreground' : project.priority === 'high' ? 'text-muted-foreground' : project.priority === 'medium' ? 'text-muted-foreground' : 'text-muted-foreground'}`}>
                             {project.priority}
                           </Badge>
                         </td>
@@ -587,9 +587,9 @@ export function DashboardOverview() {
                     </div>
                     <Badge
                       variant="outline"
-                      className={`ml-2 ${project.daysLeft <= 2 ? "bg-neutral-500/10 text-neutral-500 border-neutral-500/20" :
-                        project.daysLeft <= 7 ? "bg-neutral-500/10 text-neutral-500 border-neutral-500/20" :
-                          "bg-neutral-500/10 text-neutral-500 border-neutral-500/20"
+                      className={`ml-2 ${project.daysLeft <= 2 ? "bg-muted-foreground/10 text-muted-foreground border-muted-foreground/20" :
+                        project.daysLeft <= 7 ? "bg-muted-foreground/10 text-muted-foreground border-muted-foreground/20" :
+                          "bg-muted-foreground/10 text-muted-foreground border-muted-foreground/20"
                         }`}
                     >
                       {project.daysLeft === 0 ? "Today" : project.daysLeft === 1 ? "Tomorrow" : `${project.daysLeft}d`}
@@ -749,7 +749,7 @@ function NeedsAttentionSection() {
                 <li key={event.id} className="flex flex-wrap items-center gap-x-2 gap-y-1">
                   <span>{GATEWAY_EVENT_LABELS[event.reason ?? ""] ?? event.eventType}</span>
                   {event.invoiceNumber
-                    ? <Link href="/invoices" className="font-medium text-primary hover:underline">{event.invoiceNumber}</Link>
+                    ? <Link href={event.invoiceId ? `/invoices?invoice=${event.invoiceId}` : "/invoices"} className="font-medium text-primary hover:underline">{event.invoiceNumber}</Link>
                     : <span className="text-muted-foreground">(invoice not found)</span>}
                   {event.amountCents != null && <span className="text-muted-foreground">{formatCurrency(event.amountCents / 100)}</span>}
                   <span className="text-xs text-muted-foreground">{formatDate(event.createdAt)}</span>
@@ -765,7 +765,7 @@ function NeedsAttentionSection() {
               {attention.expiredLinks.map(link => (
                 <li key={link.id} className="flex flex-wrap items-center gap-x-2 gap-y-1">
                   {link.invoiceNumber
-                    ? <Link href="/invoices" className="font-medium text-primary hover:underline">{link.invoiceNumber}</Link>
+                    ? <Link href={`/invoices?invoice=${link.invoiceId}`} className="font-medium text-primary hover:underline">{link.invoiceNumber}</Link>
                     : <span className="text-muted-foreground">Invoice</span>}
                   <span>{formatCurrency(link.amount)} link expired {formatDate(link.expiredAt ?? "")} — re-issue from the invoice if still due.</span>
                 </li>
@@ -779,7 +779,7 @@ function NeedsAttentionSection() {
             <ul className="space-y-1">
               {attention.overdue.map(row => (
                 <li key={row.invoiceId} className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                  <Link href="/invoices" className="font-medium text-primary hover:underline">{row.invoiceNumber}</Link>
+                  <Link href={`/invoices?invoice=${row.invoiceId}`} className="font-medium text-primary hover:underline">{row.invoiceNumber}</Link>
                   <span>{formatCurrency(row.balance)} due since {formatDate(row.dueDate)}</span>
                   <Badge variant="destructive">Overdue</Badge>
                 </li>

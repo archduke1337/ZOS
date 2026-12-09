@@ -321,8 +321,8 @@ export function ExpensesPage() {
         </Card>
         <Card>
           <CardContent className="p-4 flex items-center gap-4">
-            <div className="h-12 w-12 rounded-lg bg-neutral-500/10 flex items-center justify-center">
-              <TrendingUp className="h-6 w-6 text-neutral-500" />
+            <div className="h-12 w-12 rounded-lg bg-muted-foreground/10 flex items-center justify-center">
+              <TrendingUp className="h-6 w-6 text-muted-foreground" />
             </div>
             <div>
               <p className="text-sm text-muted-foreground">This Month</p>
@@ -332,8 +332,8 @@ export function ExpensesPage() {
         </Card>
         <Card>
           <CardContent className="p-4 flex items-center gap-4">
-            <div className="h-12 w-12 rounded-lg bg-neutral-500/10 flex items-center justify-center">
-              <Wallet className="h-6 w-6 text-neutral-500" />
+            <div className="h-12 w-12 rounded-lg bg-muted-foreground/10 flex items-center justify-center">
+              <Wallet className="h-6 w-6 text-muted-foreground" />
             </div>
             <div>
               <p className="text-sm text-muted-foreground">Total Records</p>

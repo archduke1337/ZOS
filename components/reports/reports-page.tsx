@@ -152,10 +152,10 @@ export function ReportsPage() {
       {/* Key Metrics */}
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
         <Card className="relative overflow-hidden">
-          <div className="absolute top-0 right-0 w-32 h-32 bg-gradient-to-br from-neutral-500/20 to-transparent rounded-bl-full" />
+          <div className="absolute top-0 right-0 w-32 h-32 bg-gradient-to-br from-muted-foreground/20 to-transparent rounded-bl-full" />
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-2">
-              <DollarSign className="h-4 w-4 text-neutral-500" /> Payments received
+              <DollarSign className="h-4 w-4 text-muted-foreground" /> Payments received
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -169,14 +169,14 @@ export function ReportsPage() {
         </Card>
 
         <Card className="relative overflow-hidden">
-          <div className="absolute top-0 right-0 w-32 h-32 bg-gradient-to-br from-neutral-500/20 to-transparent rounded-bl-full" />
+          <div className="absolute top-0 right-0 w-32 h-32 bg-gradient-to-br from-muted-foreground/20 to-transparent rounded-bl-full" />
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-2">
-              <TrendingUp className="h-4 w-4 text-neutral-500" /> Payments less expenses
+              <TrendingUp className="h-4 w-4 text-muted-foreground" /> Payments less expenses
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className={`text-2xl font-bold ${overviewMetrics.netProfit >= 0 ? "text-neutral-500" : "text-neutral-500"}`}>
+            <div className={`text-2xl font-bold ${overviewMetrics.netProfit >= 0 ? "text-muted-foreground" : "text-muted-foreground"}`}>
               {paymentsError ? "Unavailable" : formatCurrency(overviewMetrics.netProfit)}
             </div>
             <div className="flex items-center gap-2 mt-1">
@@ -187,10 +187,10 @@ export function ReportsPage() {
         </Card>
 
         <Card className="relative overflow-hidden">
-          <div className="absolute top-0 right-0 w-32 h-32 bg-gradient-to-br from-neutral-500/20 to-transparent rounded-bl-full" />
+          <div className="absolute top-0 right-0 w-32 h-32 bg-gradient-to-br from-muted-foreground/20 to-transparent rounded-bl-full" />
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-2">
-              <Wallet className="h-4 w-4 text-neutral-500" /> Total Expenses
+              <Wallet className="h-4 w-4 text-muted-foreground" /> Total Expenses
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -200,14 +200,14 @@ export function ReportsPage() {
         </Card>
 
         <Card className="relative overflow-hidden">
-          <div className="absolute top-0 right-0 w-32 h-32 bg-gradient-to-br from-neutral-500/20 to-transparent rounded-bl-full" />
+          <div className="absolute top-0 right-0 w-32 h-32 bg-gradient-to-br from-muted-foreground/20 to-transparent rounded-bl-full" />
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-2">
-              <Target className="h-4 w-4 text-neutral-500" /> Quote Conversion
+              <Target className="h-4 w-4 text-muted-foreground" /> Quote Conversion
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold text-neutral-500">{overviewMetrics.conversionRate.toFixed(0)}%</div>
+            <div className="text-2xl font-bold text-muted-foreground">{overviewMetrics.conversionRate.toFixed(0)}%</div>
             <p className="text-xs text-muted-foreground mt-1">
               {formatCompactCurrency(overviewMetrics.acceptedQuotesValue)} of {formatCompactCurrency(overviewMetrics.quotesValue)}
             </p>
@@ -215,10 +215,10 @@ export function ReportsPage() {
         </Card>
 
         <Card className="relative overflow-hidden">
-          <div className="absolute top-0 right-0 w-32 h-32 bg-gradient-to-br from-neutral-500/20 to-transparent rounded-bl-full" />
+          <div className="absolute top-0 right-0 w-32 h-32 bg-gradient-to-br from-muted-foreground/20 to-transparent rounded-bl-full" />
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-2">
-              <Clock className="h-4 w-4 text-neutral-500" /> Billable hours
+              <Clock className="h-4 w-4 text-muted-foreground" /> Billable hours
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -228,10 +228,10 @@ export function ReportsPage() {
         </Card>
 
         <Card className="relative overflow-hidden">
-          <div className="absolute top-0 right-0 w-32 h-32 bg-gradient-to-br from-neutral-500/20 to-transparent rounded-bl-full" />
+          <div className="absolute top-0 right-0 w-32 h-32 bg-gradient-to-br from-muted-foreground/20 to-transparent rounded-bl-full" />
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-2">
-              <Receipt className="h-4 w-4 text-neutral-500" /> Expense GST
+              <Receipt className="h-4 w-4 text-muted-foreground" /> Expense GST
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -366,8 +366,8 @@ export function ReportsPage() {
             <div className="space-y-3">
               {invoiceStatus.map(({ status, count, total }) => {
                 const colors: Record<string, string> = {
-                  paid: "bg-neutral-500", sent: "bg-neutral-500", partially_paid: "bg-neutral-500",
-                  overdue: "bg-neutral-500", draft: "bg-gray-400", cancelled: "bg-gray-300",
+                  paid: "bg-muted-foreground", sent: "bg-muted-foreground", partially_paid: "bg-muted-foreground",
+                  overdue: "bg-muted-foreground", draft: "bg-muted-foreground/50", cancelled: "bg-muted-foreground/30",
                 }
                 return (
                   <div key={status} className="flex items-center justify-between text-sm">
@@ -468,22 +468,22 @@ export function ReportsPage() {
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-2 p-4 rounded-lg bg-neutral-500/10">
+              <div className="space-y-2 p-4 rounded-lg bg-muted-foreground/10">
                 <p className="text-sm text-muted-foreground">Completed</p>
-                <p className="text-2xl font-bold text-neutral-500">{taskMetrics.completed}</p>
-                <Progress value={taskMetrics.completionRate} className="h-1.5 [&>div]:bg-neutral-500" />
+                <p className="text-2xl font-bold text-muted-foreground">{taskMetrics.completed}</p>
+                <Progress value={taskMetrics.completionRate} className="h-1.5 [&>div]:bg-muted-foreground" />
               </div>
-              <div className="space-y-2 p-4 rounded-lg bg-neutral-500/10">
+              <div className="space-y-2 p-4 rounded-lg bg-muted-foreground/10">
                 <p className="text-sm text-muted-foreground">In Progress</p>
-                <p className="text-2xl font-bold text-neutral-500">{taskMetrics.inProgress}</p>
+                <p className="text-2xl font-bold text-muted-foreground">{taskMetrics.inProgress}</p>
               </div>
-              <div className="space-y-2 p-4 rounded-lg bg-neutral-500/10">
+              <div className="space-y-2 p-4 rounded-lg bg-muted-foreground/10">
                 <p className="text-sm text-muted-foreground">To Do</p>
-                <p className="text-2xl font-bold text-neutral-500">{taskMetrics.todo}</p>
+                <p className="text-2xl font-bold text-muted-foreground">{taskMetrics.todo}</p>
               </div>
-              <div className="space-y-2 p-4 rounded-lg bg-neutral-500/10">
+              <div className="space-y-2 p-4 rounded-lg bg-muted-foreground/10">
                 <p className="text-sm text-muted-foreground">Overdue</p>
-                <p className="text-2xl font-bold text-neutral-500">{taskMetrics.overdue}</p>
+                <p className="text-2xl font-bold text-muted-foreground">{taskMetrics.overdue}</p>
               </div>
             </div>
           </CardContent>
@@ -508,14 +508,14 @@ export function ReportsPage() {
                       </div>
                       <div className="text-right">
                         <p className="font-medium">{member.total} tasks</p>
-                        <p className="text-xs text-neutral-500">{member.completed} completed</p>
+                        <p className="text-xs text-muted-foreground">{member.completed} completed</p>
                       </div>
                     </div>
                     <div className="flex gap-1 h-2">
                       {member.total > 0 && (
                         <>
-                          <div className="bg-neutral-500 rounded-l" style={{ width: `${(member.completed / member.total) * 100}%` }} />
-                          <div className="bg-neutral-500 rounded-r" style={{ width: `${(member.inProgress / member.total) * 100}%` }} />
+                          <div className="bg-muted-foreground rounded-l" style={{ width: `${(member.completed / member.total) * 100}%` }} />
+                          <div className="bg-muted-foreground rounded-r" style={{ width: `${(member.inProgress / member.total) * 100}%` }} />
                         </>
                       )}
                     </div>
@@ -542,16 +542,16 @@ export function ReportsPage() {
               <p className="text-3xl font-bold text-primary">{overview.projectsTotal}</p>
               <p className="text-sm text-muted-foreground">Total Projects</p>
             </div>
-            <div className="text-center p-4 rounded-lg bg-neutral-500/10">
-              <p className="text-3xl font-bold text-neutral-500">{overviewMetrics.activeProjects}</p>
+            <div className="text-center p-4 rounded-lg bg-muted-foreground/10">
+              <p className="text-3xl font-bold text-muted-foreground">{overviewMetrics.activeProjects}</p>
               <p className="text-sm text-muted-foreground">Active</p>
             </div>
-            <div className="text-center p-4 rounded-lg bg-neutral-500/10">
-              <p className="text-3xl font-bold text-neutral-500">{overviewMetrics.completedProjects}</p>
+            <div className="text-center p-4 rounded-lg bg-muted-foreground/10">
+              <p className="text-3xl font-bold text-muted-foreground">{overviewMetrics.completedProjects}</p>
               <p className="text-sm text-muted-foreground">Completed</p>
             </div>
-            <div className="text-center p-4 rounded-lg bg-neutral-500/10">
-              <p className="text-3xl font-bold text-neutral-500">{overview.clientsTotal}</p>
+            <div className="text-center p-4 rounded-lg bg-muted-foreground/10">
+              <p className="text-3xl font-bold text-muted-foreground">{overview.clientsTotal}</p>
               <p className="text-sm text-muted-foreground">Total Clients</p>
             </div>
           </div>

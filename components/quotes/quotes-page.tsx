@@ -64,10 +64,10 @@ type QuotationStatusType = "draft" | "sent" | "accepted" | "rejected" | "expired
 
 const statusColumns: { id: QuotationStatusType; title: string; color: string }[] = [
   { id: "draft", title: "Draft", color: "bg-muted" },
-  { id: "sent", title: "Sent", color: "bg-neutral-500" },
-  { id: "accepted", title: "Accepted", color: "bg-neutral-500" },
+  { id: "sent", title: "Sent", color: "bg-muted-foreground" },
+  { id: "accepted", title: "Accepted", color: "bg-muted-foreground" },
   { id: "rejected", title: "Rejected", color: "bg-destructive" },
-  { id: "expired", title: "Expired", color: "bg-neutral-500" },
+  { id: "expired", title: "Expired", color: "bg-muted-foreground" },
 ]
 
 interface LineItem {
@@ -101,7 +101,9 @@ export function QuotesPage() {
 
   // ?quote= deep link: store the id once on mount; viewingQuotation derives
   // from the loaded list, so the dialog opens as soon as the quote arrives.
+  // The param is stripped immediately; a miss toasts once the list loaded.
   const quoteDeepLinkHandledRef = useRef(false)
+  const [quoteParamId, setQuoteParamId] = useState<string | null>(null)
   useEffect(() => {
     if (quoteDeepLinkHandledRef.current) return
     const quoteId = new URLSearchParams(window.location.search).get("quote")
@@ -114,12 +116,25 @@ export function QuotesPage() {
       if (cancelled) return
       settled = true
       setViewingQuotationId(quoteId)
+      setQuoteParamId(quoteId)
+      const params = new URLSearchParams(window.location.search)
+      params.delete("quote")
+      const qs = params.toString()
+      window.history.replaceState(null, "", qs ? `?${qs}` : window.location.pathname)
     })()
     return () => {
       cancelled = true
       if (!settled) quoteDeepLinkHandledRef.current = false
     }
   }, [])
+  const quoteMissToastedRef = useRef(false)
+  useEffect(() => {
+    if (!quoteParamId || isLoading || quoteMissToastedRef.current) return
+    if (!quotations.some(q => q.$id === quoteParamId)) {
+      quoteMissToastedRef.current = true
+      toast({ title: "Quotation not found", description: "The linked quotation could not be found.", variant: "destructive" })
+    }
+  }, [quoteParamId, quotations, isLoading, toast])
   const [isPending, startTransition] = useTransition()
 
   // Create form state
@@ -426,7 +441,7 @@ export function QuotesPage() {
                       return (
                         <Card
                           key={quotation.$id}
-                          className={expiringSoon && quotation.status === "sent" ? "border-neutral-500/50" : ""}
+                          className={expiringSoon && quotation.status === "sent" ? "border-muted-foreground/50" : ""}
                         >
                           <CardContent className="p-4">
                             <div className="flex items-start justify-between mb-2">
@@ -505,7 +520,7 @@ export function QuotesPage() {
                               </span>
                               {quotation.status === "sent" && daysLeft !== null && (
                                 <div
-                                  className={`flex items-center gap-1 text-xs ${daysLeft <= 0 ? "font-medium text-destructive" : daysLeft <= 7 ? "text-neutral-500" : "text-muted-foreground"}`}
+                                  className={`flex items-center gap-1 text-xs ${daysLeft <= 0 ? "font-medium text-destructive" : daysLeft <= 7 ? "text-muted-foreground" : "text-muted-foreground"}`}
                                 >
                                   {daysLeft <= 7 && <AlertTriangle className="h-3 w-3" />}
                                   {daysLeft > 0 ? `${daysLeft}d left` : "Expired"}
@@ -538,9 +553,9 @@ export function QuotesPage() {
 
           {/* Expiring Soon Alert */}
           {quotations.filter((q) => q.status === "sent" && getDaysUntilExpiry(q.validUntil) !== null && (getDaysUntilExpiry(q.validUntil) || 0) <= 7 && (getDaysUntilExpiry(q.validUntil) || 0) > 0).length > 0 && (
-            <Card className="border-neutral-500/50 bg-neutral-500/5">
+            <Card className="border-muted-foreground/50 bg-muted-foreground/5">
               <CardHeader className="pb-2">
-                <CardTitle className="text-base flex items-center gap-2 text-neutral-500">
+                <CardTitle className="text-base flex items-center gap-2 text-muted-foreground">
                   <AlertTriangle className="h-4 w-4" />
                   Expiring Soon
                 </CardTitle>
@@ -572,13 +587,11 @@ export function QuotesPage() {
                   <Badge
                     variant={viewingQuotation.status === "accepted" ? "default" : "outline"}
                     className={
-                      viewingQuotation.status === "accepted"
-                        ? "bg-neutral-500"
-                        : viewingQuotation.status === "rejected"
-                          ? "bg-destructive text-white"
-                          : viewingQuotation.status === "sent"
-                            ? "bg-neutral-500 text-white"
-                            : ""
+                      viewingQuotation.status === "rejected"
+                        ? "bg-destructive text-destructive-foreground"
+                        : viewingQuotation.status === "sent"
+                          ? "bg-muted-foreground text-background"
+                          : ""
                     }
                   >
                     {viewingQuotation.status.charAt(0).toUpperCase() + viewingQuotation.status.slice(1)}
@@ -636,7 +649,13 @@ export function QuotesPage() {
                     items={quotationLines}
                     loading={quotationLinesLoading}
                     onChanged={async () => {
-                      await mutateQuotationItems()
+                      // Save already succeeded before this callback; refresh
+                      // failures surface as their own warning, not a save error.
+                      try {
+                        await mutateQuotationItems()
+                      } catch (error) {
+                        toastActionError(toast, error, "Line saved, but the quotation could not refresh. Reopen it to see the change.")
+                      }
                       mutate()
                     }}
                   />

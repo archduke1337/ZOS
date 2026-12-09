@@ -77,7 +77,7 @@ export function DeploymentUpdateHandler() {
   if (!updateReady || dismissed) return null
 
   return (
-    <div role="status" className="fixed inset-x-0 bottom-0 z-[100] border-t bg-background/95 p-3 shadow-lg backdrop-blur">
+    <div role="status" className="fixed inset-x-0 bottom-0 z-[100] border-t bg-background/95 p-3 shadow-lg backdrop-blur print:hidden">
       <div className="mx-auto flex max-w-3xl flex-wrap items-center justify-center gap-3 text-sm">
         <p>A new version of ZOS is ready. Reload when you are done — unsaved form changes are not kept across a reload.</p>
         <Button type="button" size="sm" onClick={() => window.location.reload()}>Reload now</Button>

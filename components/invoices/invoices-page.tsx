@@ -11,6 +11,7 @@ import useSWR, { mutate as globalSWRMutate } from "swr"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { Checkbox } from "@/components/ui/checkbox"
 import { Label } from "@/components/ui/label"
 import { Badge } from "@/components/ui/badge"
 import {
@@ -315,7 +316,10 @@ export function InvoicesPage() {
   const { projects } = useProjects()
   const { toast } = useToast()
 
-  const { payments, isError: paymentsLoadError, refresh: refreshPayments } = useWorkspacePayments()
+  const { payments, credits: workspaceCredits, isError: paymentsLoadError, refresh: refreshPayments } = useWorkspacePayments()
+  const creditCentsFor = (invoiceId: string) => workspaceCredits
+    .filter(c => c.invoiceId === invoiceId)
+    .reduce((sum, c) => sum + Math.round(Number(c.amount ?? 0) * 100), 0)
   const { providers: paymentProviders } = usePaymentProviders()
   const [addInvoiceOpen, setAddInvoiceOpen] = useState(false)
   const [viewInvoiceSnapshot, setViewInvoiceSnapshot] = useState<Invoice | null>(null)
@@ -346,6 +350,7 @@ export function InvoicesPage() {
   // not just the loaded pages.
   const filteredInvoices = invoices
   const allVisibleSelected = filteredInvoices.length > 0 && filteredInvoices.every(invoice => selectedIds.has(invoice.$id))
+  const someVisibleSelected = filteredInvoices.some(invoice => selectedIds.has(invoice.$id))
   const stats = invoiceStats ?? { totalInvoiced: 0, collected: 0, outstanding: 0, overdue: 0 }
   const paymentsError = statsError
   const statsTotal = invoiceStats?.total ?? invoices.length
@@ -363,7 +368,7 @@ export function InvoicesPage() {
     && amountsValid && validItems.length > 0 && previewTotals !== null && previewTotals.total > 0
 
   const paymentRemaining = paymentDialogInvoice
-    ? remainingCents(paymentDialogInvoice.total, payments.filter(p => relationId(p.invoice) === paymentDialogInvoice.$id)) / 100
+    ? Math.max(0, remainingCents(paymentDialogInvoice.total, payments.filter(p => relationId(p.invoice) === paymentDialogInvoice.$id)) - creditCentsFor(paymentDialogInvoice.$id)) / 100
     : 0
   const viewPayments = viewInvoice ? payments.filter(p => relationId(p.invoice) === viewInvoice.$id) : []
   const canRecordPayment = Boolean(paymentDialogInvoice && paymentForm.paymentDate && paymentForm.paymentMethod)
@@ -383,7 +388,7 @@ export function InvoicesPage() {
   }
 
   function openPaymentDialog(invoice: Invoice) {
-    const remaining = remainingCents(invoice.total, payments.filter(p => relationId(p.invoice) === invoice.$id)) / 100
+    const remaining = Math.max(0, remainingCents(invoice.total, payments.filter(p => relationId(p.invoice) === invoice.$id)) - creditCentsFor(invoice.$id)) / 100
     paymentIdempotencyKeyRef.current = null
     setPaymentDialogInvoice(invoice)
     setPaymentForm(freshPaymentForm(Math.max(0, remaining)))
@@ -496,6 +501,12 @@ export function InvoicesPage() {
         if (cancelled) return
         settled = true
         toastActionError(toast, error, "Failed to load the linked invoice")
+      }
+      if (!cancelled) {
+        const params = new URLSearchParams(window.location.search)
+        params.delete("invoice")
+        const qs = params.toString()
+        window.history.replaceState(null, "", qs ? `?${qs}` : window.location.pathname)
       }
     })()
     return () => {
@@ -689,6 +700,7 @@ export function InvoicesPage() {
     startTransition(async () => {
       const selected = invoices.filter(invoice => selectedIds.has(invoice.$id))
       let sent = 0
+      let linkFailed = 0
       let failed = 0
       let skipped = selectedIds.size - selected.length
       for (const invoice of selected) {
@@ -698,15 +710,25 @@ export function InvoicesPage() {
         }
         try {
           await updateInvoice(invoice.$id, { status: "sent" })
-          await createStaffPaymentLink(invoice.$id, "razorpay")
-          sent++
         } catch {
           failed++
+          continue
+        }
+        sent++
+        try {
+          await createStaffPaymentLink(invoice.$id, "razorpay")
+        } catch {
+          // Invoice is sent; only the payment link failed (e.g. non-INR).
+          linkFailed++
         }
       }
+      const notes: string[] = []
+      if (linkFailed > 0) notes.push(`${linkFailed} sent without a payment link (see invoice view)`)
+      if (failed > 0) notes.push(`${failed} failed to send`)
+      if (skipped > 0) notes.push(`${skipped} skipped (not drafts in view)`)
       toast({
-        title: `Sent ${sent}, failed ${failed}`,
-        description: skipped > 0 ? `${skipped} skipped` : undefined,
+        title: sent > 0 ? `Sent ${sent}` : "Nothing sent",
+        description: notes.length > 0 ? notes.join(" · ") : undefined,
         variant: failed > 0 ? "destructive" : "default",
       })
       setSelectedIds(new Set())
@@ -779,14 +801,20 @@ export function InvoicesPage() {
     const currency = viewInvoice.currency ?? "INR"
     if (!confirmAction(`Refund this Razorpay payment of ${formatCurrency(payment.amount, currency)}? The full amount will be refunded to the client and this payment will be removed from ${viewInvoice.invoiceNumber}.`)) return
     startTransition(async () => {
+      let result: Awaited<ReturnType<typeof refundGatewayPayment>>
       try {
-        const result = await refundGatewayPayment(invoiceId, payment.$id)
-        toast({ title: "Refund initiated", description: `Razorpay refund ${result.refundId} is ${result.status}.` })
-        refreshPayments()
-        mutate(); refreshStats(); void globalSWRMutate(["invoices"]); void globalSWRMutate(["dashboardOverview"])
+        result = await refundGatewayPayment(invoiceId, payment.$id)
       } catch (error) {
         toastActionError(toast, error, "Failed to refund this payment")
+        return
       }
+      if (result.reconciled) {
+        toast({ title: "Refund initiated", description: `Razorpay refund ${result.refundId} is ${result.status}. The payment has been removed from this invoice.` })
+      } else {
+        toast({ title: "Refund initiated — reversal pending", description: `Razorpay refund ${result.refundId} is ${result.status}, but the local reversal needs reconciliation. See Needs attention on the dashboard.`, variant: "destructive" })
+      }
+      await refreshPayments().catch(() => undefined)
+      mutate(); refreshStats(); void globalSWRMutate(["invoices"]); void globalSWRMutate(["dashboardOverview"])
     })
   }
 
@@ -936,14 +964,12 @@ export function InvoicesPage() {
                   />
                 </div>
               </div>
-              <label htmlFor="inv-initiate-payment" className="flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border p-3 sm:min-h-0">
-                <input
-                  id="inv-initiate-payment"
-                  type="checkbox"
-                  className="mt-1 h-4 w-4 shrink-0 accent-primary"
-                  checked={form.initiatePayment}
-                  onChange={(e) => patchForm({ initiatePayment: e.target.checked })}
-                />
+              <Checkbox
+                id="inv-initiate-payment"
+                className="min-h-11 items-start rounded-lg border p-3 sm:min-h-0"
+                isSelected={form.initiatePayment}
+                onChange={checked => patchForm({ initiatePayment: checked })}
+              >
                 <span className="text-sm">
                   <span className="font-medium">Send invoice &amp; issue payment link now</span>
                   <span className="block text-muted-foreground">
@@ -952,7 +978,7 @@ export function InvoicesPage() {
                     cannot create their own links.
                   </span>
                 </span>
-              </label>
+              </Checkbox>
             </div>
         </FormDialog>
       </div>
@@ -971,28 +997,28 @@ export function InvoicesPage() {
         <Card>
           <CardHeader className="flex flex-row items-center justify-between pb-2">
             <CardTitle className="text-sm font-medium">Payments received</CardTitle>
-            <CheckCircle2 className="h-4 w-4 text-neutral-500" />
+            <CheckCircle2 className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold text-neutral-600">{paymentsError ? "Unavailable" : formatCurrency(stats.collected)}</div>
+            <div className="text-2xl font-bold text-foreground">{paymentsError ? "Unavailable" : formatCurrency(stats.collected)}</div>
           </CardContent>
         </Card>
         <Card>
           <CardHeader className="flex flex-row items-center justify-between pb-2">
             <CardTitle className="text-sm font-medium">Outstanding</CardTitle>
-            <Clock className="h-4 w-4 text-neutral-500" />
+            <Clock className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold text-neutral-600">{paymentsError ? "Unavailable" : formatCurrency(stats.outstanding)}</div>
+            <div className="text-2xl font-bold text-foreground">{paymentsError ? "Unavailable" : formatCurrency(stats.outstanding)}</div>
           </CardContent>
         </Card>
         <Card>
           <CardHeader className="flex flex-row items-center justify-between pb-2">
             <CardTitle className="text-sm font-medium">Overdue balance</CardTitle>
-            <AlertTriangle className="h-4 w-4 text-neutral-500" />
+            <AlertTriangle className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold text-neutral-600">{paymentsError ? "Unavailable" : formatCurrency(stats.overdue)}</div>
+            <div className="text-2xl font-bold text-foreground">{paymentsError ? "Unavailable" : formatCurrency(stats.overdue)}</div>
           </CardContent>
         </Card>
       </div>
@@ -1003,7 +1029,7 @@ export function InvoicesPage() {
       {/* Filters */}
       <div className="flex flex-wrap items-center gap-3">
         <Filter className="h-4 w-4 shrink-0 text-muted-foreground" />
-        <Select value={selectedStatus} onValueChange={setSelectedStatus}>
+        <Select value={selectedStatus} onValueChange={value => { setSelectedStatus(value); setSelectedIds(new Set()) }}>
           <SelectTrigger className="w-full min-w-0 flex-1 sm:w-[160px] sm:flex-none"><SelectValue placeholder="Status" /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All Statuses</SelectItem>
@@ -1012,7 +1038,7 @@ export function InvoicesPage() {
             ))}
           </SelectContent>
         </Select>
-        <Select value={selectedClient} onValueChange={setSelectedClient}>
+        <Select value={selectedClient} onValueChange={value => { setSelectedClient(value); setSelectedIds(new Set()) }}>
           <SelectTrigger className="w-full min-w-0 flex-1 sm:w-[200px] sm:flex-none"><SelectValue placeholder="Client" /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All Clients</SelectItem>
@@ -1042,15 +1068,14 @@ export function InvoicesPage() {
             <TableHeader>
               <TableRow>
                 <TableHead className="w-[44px]">
-                  <label className="flex min-h-11 cursor-pointer items-center justify-center sm:min-h-0">
-                    <input
-                      type="checkbox"
+                  <div className="flex min-h-11 items-center justify-center sm:min-h-0">
+                    <Checkbox
                       aria-label="Select all invoices on this page"
-                      className="h-4 w-4 accent-primary"
-                      checked={allVisibleSelected}
-                      onChange={(e) => toggleSelectAllVisible(e.target.checked)}
+                      isSelected={allVisibleSelected}
+                      isIndeterminate={someVisibleSelected && !allVisibleSelected}
+                      onChange={checked => toggleSelectAllVisible(checked)}
                     />
-                  </label>
+                  </div>
                 </TableHead>
                 <TableHead isRowHeader>Invoice #</TableHead>
                 <TableHead>Client</TableHead>
@@ -1077,15 +1102,13 @@ export function InvoicesPage() {
                   return (
                     <TableRow key={inv.$id}>
                       <TableCell>
-                        <label className="flex min-h-11 cursor-pointer items-center sm:min-h-0">
-                          <input
-                            type="checkbox"
+                        <div className="flex min-h-11 items-center sm:min-h-0">
+                          <Checkbox
                             aria-label={`Select invoice ${inv.invoiceNumber}`}
-                            className="h-4 w-4 accent-primary"
-                            checked={selectedIds.has(inv.$id)}
-                            onChange={(e) => toggleInvoiceSelected(inv.$id, e.target.checked)}
+                            isSelected={selectedIds.has(inv.$id)}
+                            onChange={checked => toggleInvoiceSelected(inv.$id, checked)}
                           />
-                        </label>
+                        </div>
                       </TableCell>
                       <TableCell className="font-medium">{inv.invoiceNumber}</TableCell>
                       <TableCell>{clientNameFor(clients || [], inv.client)}</TableCell>
@@ -1189,9 +1212,15 @@ export function InvoicesPage() {
                   items={invoiceLines}
                   loading={invoiceLinesLoading}
                   onChanged={async () => {
-                    await mutateInvoiceItems()
-                    const fresh = await getInvoice(viewInvoice.$id)
-                    setViewInvoice(fresh)
+                    // The line save itself already succeeded (editor calls this
+                    // after); a refresh failure here must not read as a save error.
+                    try {
+                      await mutateInvoiceItems()
+                      const fresh = await getInvoice(viewInvoice.$id)
+                      setViewInvoice(fresh)
+                    } catch (error) {
+                      toastActionError(toast, error, "Line saved, but the invoice view could not refresh. Reopen it to see the change.")
+                    }
                     mutate(); refreshStats(); void globalSWRMutate(["invoices"]); void globalSWRMutate(["dashboardOverview"])
                   }}
                 />
@@ -1236,6 +1265,7 @@ export function InvoicesPage() {
 
               <CreditNotesBlock
                 invoiceId={viewInvoice.$id}
+                canIssue={viewInvoice.status !== "draft" && viewInvoice.status !== "cancelled"}
                 onChanged={() => { mutate(); refreshStats(); void globalSWRMutate(["invoices"]); void globalSWRMutate(["dashboardOverview"]) }}
               />
 
@@ -1253,7 +1283,7 @@ export function InvoicesPage() {
               )}
               {["sent", "partially_paid", "overdue"].includes(viewInvoice.status) && (
                 <PaymentOptions
-                  amount={Math.max(0, remainingCents(viewInvoice.total, payments.filter(p => relationId(p.invoice) === viewInvoice.$id))) / 100}
+                  amount={Math.max(0, remainingCents(viewInvoice.total, payments.filter(p => relationId(p.invoice) === viewInvoice.$id)) - creditCentsFor(viewInvoice.$id)) / 100}
                   providers={paymentProviders}
                   invoiceNumber={viewInvoice.invoiceNumber}
                   sharePhone={clients.find(c => c.$id === relationId(viewInvoice.client))?.phone}
@@ -1426,13 +1456,16 @@ export function InvoicesPage() {
  * Credit notes against the viewed invoice: issued credits reduce the
  * receivable without moving money; deleting one reopens the balance.
  */
-function CreditNotesBlock({ invoiceId, onChanged }: { invoiceId: string; onChanged: () => void }) {
+function CreditNotesBlock({ invoiceId, canIssue, onChanged }: { invoiceId: string; canIssue: boolean; onChanged: () => void }) {
   const { toast } = useToast()
   const [open, setOpen] = useState(false)
   const [amount, setAmount] = useState("")
   const [reason, setReason] = useState("")
   const [isPending, startTransition] = useTransition()
-  const { data: credits, mutate: mutateCredits } = useSWR(
+  // One idempotency key per dialog session: a lost-response retry replays
+  // the same credit instead of issuing a second one.
+  const idempotencyKeyRef = useRef<string | null>(null)
+  const { data: credits, isLoading: creditsLoading, error: creditsError, mutate: mutateCredits } = useSWR(
     ["creditNotes", invoiceId],
     () => getCreditNotes(invoiceId),
     { revalidateOnFocus: false },
@@ -1446,18 +1479,21 @@ function CreditNotesBlock({ invoiceId, onChanged }: { invoiceId: string; onChang
       toast({ title: "Error", description: "Enter a credit amount greater than 0", variant: "destructive" })
       return
     }
+    idempotencyKeyRef.current ??= crypto.randomUUID()
     startTransition(async () => {
       try {
-        await createCreditNote(invoiceId, parsedAmount, reason.trim() || undefined)
-        toast({ title: "Credit note issued", description: `${formatCurrency(parsedAmount)} credited against this invoice.` })
-        setOpen(false)
-        setAmount("")
-        setReason("")
-        await mutateCredits()
-        onChanged()
+        await createCreditNote(invoiceId, parsedAmount, reason.trim() || undefined, undefined, idempotencyKeyRef.current ?? undefined)
       } catch (error) {
         toastActionError(toast, error, "Failed to issue credit note")
+        return
       }
+      idempotencyKeyRef.current = null
+      toast({ title: "Credit note issued", description: `${formatCurrency(parsedAmount)} credited against this invoice.` })
+      setOpen(false)
+      setAmount("")
+      setReason("")
+      void mutateCredits()
+      onChanged()
     })
   }
 
@@ -1466,12 +1502,13 @@ function CreditNotesBlock({ invoiceId, onChanged }: { invoiceId: string; onChang
     startTransition(async () => {
       try {
         await deleteCreditNote(id)
-        toast({ title: "Credit note deleted" })
-        await mutateCredits()
-        onChanged()
       } catch (error) {
         toastActionError(toast, error, "Failed to delete credit note")
+        return
       }
+      toast({ title: "Credit note deleted" })
+      void mutateCredits()
+      onChanged()
     })
   }
 
@@ -1500,9 +1537,15 @@ function CreditNotesBlock({ invoiceId, onChanged }: { invoiceId: string; onChang
             </div>
           </div>
         </FormDialog>
-        <Button type="button" size="sm" variant="outline" onClick={() => setOpen(true)}>Issue credit note</Button>
+        {canIssue && (
+          <Button type="button" size="sm" variant="outline" onClick={() => { idempotencyKeyRef.current = null; setOpen(true) }}>Issue credit note</Button>
+        )}
       </div>
-      {rows.length === 0 ? (
+      {creditsLoading ? (
+        <p className="text-xs text-muted-foreground" aria-busy="true">Loading credit notes…</p>
+      ) : creditsError ? (
+        <p role="alert" className="text-xs text-destructive">Credit notes could not be loaded.</p>
+      ) : rows.length === 0 ? (
         <p className="text-xs text-muted-foreground">No credit notes on this invoice.</p>
       ) : (
         <ul className="space-y-1">

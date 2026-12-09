@@ -61,8 +61,7 @@
   --muted-bg: oklch(0.22 0 0);
   /* 0.65→0.70: ~7.3:1 on dark card (small-text comfort, same hierarchy). */
   --muted-foreground: oklch(0.7 0 0);
-  --accent: oklch(0.65 0 0);
-  --accent-foreground: oklch(1 0 0);
+  /* --accent comes from the HeroUI bridge (= --primary) in both themes. */
   --destructive: oklch(0.65 0.19 25);
   --destructive-foreground: oklch(0.15 0 0);
   --border: oklch(0.25 0 0);
@@ -76,7 +75,8 @@
   --sidebar: oklch(0.14 0 0);
   --sidebar-foreground: oklch(0.95 0 0);
   --sidebar-primary: oklch(0.65 0 0);
-  --sidebar-primary-foreground: oklch(1 0 0);
+  /* Dark text on the light primary (was white, ~2.9:1). */
+  --sidebar-primary-foreground: oklch(0.15 0 0);
   --sidebar-accent: oklch(0.22 0 0);
   --sidebar-accent-foreground: oklch(0.95 0 0);
   --sidebar-border: oklch(0.25 0 0);
@@ -145,6 +145,10 @@
 :root {
   --surface: var(--card);
   --surface-foreground: var(--card-foreground);
+  --surface-secondary: var(--secondary);
+  --surface-secondary-foreground: var(--secondary-foreground);
+  --surface-tertiary: var(--muted-bg);
+  --surface-tertiary-foreground: var(--muted-foreground);
   --overlay: var(--popover);
   --overlay-foreground: var(--popover-foreground);
   --muted: var(--muted-foreground);
@@ -155,15 +159,24 @@
   --field-background: var(--card);
   --field-foreground: var(--foreground);
   --field-placeholder: var(--muted-foreground);
+  --field-focus: var(--field-background);
+  --segment: var(--secondary);
+  --segment-foreground: var(--secondary-foreground);
   --separator: var(--border);
   --focus: var(--ring);
   --link: var(--primary);
   --accent: var(--primary);
   --accent-foreground: var(--primary-foreground);
+  --background-inverse: var(--foreground);
 }
 
 @layer base {
   h1, h2 { font-family: Georgia, serif; letter-spacing: -.025em; }
+}
+
+/* Print: app chrome (sidebar/header) never belongs on paper. */
+@media print {
+  aside, header { display: none !important; }
 }
 
 /* Minimal Swiper core layout (the bundle JS loads from CDN; its CSS is not

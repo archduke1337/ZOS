@@ -167,9 +167,9 @@ export function MilestonesPage() {
       {selectedProject && (
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
           <StatCard icon={Flag} label="Total" value={stats.total} />
-          <StatCard icon={Clock} label="In Progress" value={stats.inProgress} iconClassName="h-5 w-5 text-neutral-500" />
-          <StatCard icon={CheckCircle2} label="Completed" value={stats.completed} iconClassName="h-5 w-5 text-neutral-500" />
-          <StatCard icon={AlertCircle} label="Overdue" value={stats.overdue} iconClassName="h-5 w-5 text-neutral-500" />
+          <StatCard icon={Clock} label="In Progress" value={stats.inProgress} iconClassName="h-5 w-5 text-muted-foreground" />
+          <StatCard icon={CheckCircle2} label="Completed" value={stats.completed} iconClassName="h-5 w-5 text-muted-foreground" />
+          <StatCard icon={AlertCircle} label="Overdue" value={stats.overdue} iconClassName="h-5 w-5 text-muted-foreground" />
         </div>
       )}
 

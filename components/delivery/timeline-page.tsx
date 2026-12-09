@@ -1,6 +1,7 @@
 "use client"
 
 import { useState } from "react"
+import Link from "next/link"
 import useSWR from "swr"
 import { CalendarDays, ChevronLeft, ChevronRight, List, RefreshCw } from "lucide-react"
 import { getTimelineEvents } from "@/lib/appwrite/data-actions"
@@ -14,10 +15,10 @@ type TimelineEvent = Awaited<ReturnType<typeof getTimelineEvents>>[number]
 type TimelineEventKind = TimelineEvent["kind"]
 
 const KIND_META: Record<TimelineEventKind, { label: string; dot: string }> = {
-  milestone: { label: "Milestone", dot: "bg-violet-500" },
-  task: { label: "Task", dot: "bg-sky-500" },
-  invoice: { label: "Invoice due", dot: "bg-amber-500" },
-  installment: { label: "Installment", dot: "bg-emerald-500" },
+  milestone: { label: "Milestone", dot: "bg-chart-4" },
+  task: { label: "Task", dot: "bg-chart-1" },
+  invoice: { label: "Invoice due", dot: "bg-chart-3" },
+  installment: { label: "Installment", dot: "bg-chart-2" },
 }
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
@@ -37,13 +38,22 @@ function dayKey(date: Date): string {
   return date.toISOString().slice(0, 10)
 }
 
+const KIND_HREF: Record<TimelineEventKind, (refId: string) => string> = {
+  milestone: () => "/milestones",
+  task: refId => `/tasks?task=${refId}`,
+  invoice: refId => `/invoices?invoice=${refId}`,
+  installment: () => "/budgets",
+}
+
 function EventRow({ event, showDate }: { event: TimelineEvent; showDate?: boolean }) {
   const meta = KIND_META[event.kind]
   return (
     <li className="flex items-center gap-3 rounded-lg border border-border bg-card px-3 py-2.5">
       <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${meta.dot}`} aria-hidden="true" />
       <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-medium">{event.label}</p>
+        <Link href={KIND_HREF[event.kind](event.refId)} className="block truncate text-sm font-medium hover:underline">
+          {event.label}
+        </Link>
         {showDate && <p className="text-xs text-muted-foreground">{formatLongDate(event.date)}</p>}
       </div>
       <Badge variant="outline" className="shrink-0">{meta.label}</Badge>
@@ -65,9 +75,12 @@ export function TimelinePage() {
   const rangeStart = (mode === "list" ? today : gridStart).toISOString()
   const rangeEnd = (mode === "list" ? listEnd : gridEnd).toISOString()
 
+  // Keep previous data visible while a new range loads so the calendar
+  // (and keyboard focus on its controls) is never unmounted mid-navigation.
   const { data: events, isLoading, error: isError, mutate } = useSWR<TimelineEvent[]>(
     ["timelineEvents", rangeStart, rangeEnd],
     () => getTimelineEvents(rangeStart, rangeEnd),
+    { keepPreviousData: true },
   )
   const allEvents = events ?? []
 
@@ -175,13 +188,19 @@ export function TimelinePage() {
                   const outsideMonth = day.getUTCMonth() !== firstOfMonth.getUTCMonth()
                   const isToday = key === todayKey
                   const isSelected = key === selectedDate
+                  const kindCounts = new Map<string, number>()
+                  for (const event of dayEvents) kindCounts.set(event.kind, (kindCounts.get(event.kind) ?? 0) + 1)
+                  const kindSummary = [...kindCounts.entries()]
+                    .map(([kind, count]) => `${KIND_META[kind as TimelineEventKind].label}${count > 1 ? ` ×${count}` : ""}`)
+                    .join(", ")
                   return (
                     <button
                       key={key}
                       type="button"
+                      id={`tl-day-${key}`}
                       onClick={() => setSelectedDate(key)}
                       aria-pressed={isSelected}
-                      aria-label={`${formatLongDate(key)}${dayEvents.length ? `, ${dayEvents.length} event${dayEvents.length === 1 ? "" : "s"}` : ""}`}
+                      aria-label={`${formatLongDate(key)}${dayEvents.length ? `, ${dayEvents.length} event${dayEvents.length === 1 ? "" : "s"}: ${kindSummary}` : ""}`}
                       className={`flex min-h-11 flex-col items-center justify-center gap-1 rounded-lg border px-1 py-1.5 transition-colors ${isSelected ? "border-primary bg-primary text-primary-foreground" : "border-transparent hover:bg-muted"} ${isToday && !isSelected ? "border-primary/50" : ""} ${outsideMonth ? "opacity-40" : ""}`}
                     >
                       <span className="text-xs font-medium leading-none">{day.getUTCDate()}</span>

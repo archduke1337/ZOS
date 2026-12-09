@@ -15,11 +15,15 @@ export default async function PortalAccess({ children }: { children: React.React
     redirect("/access")
   }
   if (!client) redirect("/access")
-  let termsAccepted = true
+  let termsAccepted: boolean
   try {
     termsAccepted = (await getMyPortalTermsStatus()).accepted
   } catch (error) {
-    console.error("[portal] terms status check failed; allowing portal access", error)
+    // Fail closed: a consent gate that opens on error is no gate. Server
+    // actions enforce acceptance independently, so this only governs the
+    // shell — bounce like client-resolution failures above.
+    console.error("[portal] terms status check failed; redirecting", error)
+    redirect("/access")
   }
   if (!termsAccepted) return <TermsGate />
   return <PortalLayout>{children}</PortalLayout>
