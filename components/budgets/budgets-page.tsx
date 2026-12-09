@@ -15,9 +15,9 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Badge } from "@/components/ui/badge"
 import { Textarea } from "@/components/ui/textarea"
-import {
-  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger,
-} from "@/components/ui/dialog"
+import { DialogTrigger } from "@/components/ui/dialog"
+import { FormDialog } from "@/components/ui/form-dialog"
+import { BudgetFormFields, emptyBudgetForm, type BudgetFormData } from "./budget-form-fields"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu"
@@ -36,20 +36,12 @@ import {
 import { confirmDelete } from "@/lib/ui/confirm"
 import { getStatusMeta, installmentStatusConfig } from "@/lib/ui/status"
 
-interface BudgetForm {
-  projectId: string
-  totalAmount: string
-  currency: string
-  notes: string
-}
-
 interface InstallmentForm {
   amount: string
   dueDate: string
   notes: string
 }
 
-const emptyBudgetForm: BudgetForm = { projectId: "", totalAmount: "", currency: "INR", notes: "" }
 const emptyInstallmentForm: InstallmentForm = { amount: "", dueDate: "", notes: "" }
 
 export function BudgetsPage() {
@@ -60,7 +52,7 @@ export function BudgetsPage() {
 
   const [createOpen, setCreateOpen] = useState(false)
   const [editingBudget, setEditingBudget] = useState<Budget | null>(null)
-  const [form, setForm] = useState<BudgetForm>({ ...emptyBudgetForm })
+  const [form, setForm] = useState<BudgetFormData>({ ...emptyBudgetForm })
   const [isPending, startTransition] = useTransition()
 
   // Installments
@@ -213,28 +205,21 @@ export function BudgetsPage() {
               </SelectContent>
             </Select>
             {selectedProject && (
-              <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-                <DialogTrigger asChild>
-                  <Button><Plus className="h-4 w-4 mr-2" />Add Budget</Button>
-                </DialogTrigger>
-                <DialogContent>
-                  <DialogHeader>
-                    <DialogTitle>New Budget</DialogTitle>
-                    <DialogDescription>Add a budget for this project.</DialogDescription>
-                  </DialogHeader>
-                  <div className="space-y-4">
-                    <div className="grid grid-cols-2 gap-4">
-                      <div><Label htmlFor="budget-total-amount">Total Amount *</Label><Input type="number" id="budget-total-amount" value={form.totalAmount} onChange={e => setForm(f => ({ ...f, totalAmount: e.target.value }))} /></div>
-                      <div><Label htmlFor="budget-currency">Currency</Label><Input id="budget-currency" value={form.currency} onChange={e => setForm(f => ({ ...f, currency: e.target.value }))} placeholder="INR" /></div>
-                    </div>
-                    <div><Label htmlFor="budget-notes">Notes</Label><Textarea id="budget-notes" value={form.notes} onChange={e => setForm(f => ({ ...f, notes: e.target.value }))} /></div>
-                  </div>
-                  <DialogFooter>
-                    <Button variant="outline" onClick={() => setCreateOpen(false)}>Cancel</Button>
-                    <Button onClick={handleCreate} disabled={isPending}>{isPending ? "Creating..." : "Create"}</Button>
-                  </DialogFooter>
-                </DialogContent>
-              </Dialog>
+              <FormDialog
+                open={createOpen}
+                onOpenChange={setCreateOpen}
+                title="New Budget"
+                description="Add a budget for this project."
+                pending={isPending}
+                submitLabel="Create"
+                pendingLabel="Creating..."
+                onSubmitClick={handleCreate}
+                trigger={<DialogTrigger asChild><Button><Plus className="h-4 w-4 mr-2" />Add Budget</Button></DialogTrigger>}
+              >
+                <div className="space-y-4">
+                  <BudgetFormFields idPrefix="budget" values={form} onChange={patch => setForm(f => ({ ...f, ...patch }))} />
+                </div>
+              </FormDialog>
             )}
           </div>
         </CardContent>
@@ -297,28 +282,25 @@ export function BudgetsPage() {
                       <h3 className="font-semibold text-lg">{formatCurrency(selectedBudget.totalAmount, selectedBudget.currency)}</h3>
                       <p className="text-sm text-muted-foreground">Installments</p>
                     </div>
-                    <Dialog open={addInstallmentOpen} onOpenChange={setAddInstallmentOpen}>
-                      <DialogTrigger asChild>
-                        <Button size="sm"><Plus className="h-4 w-4 mr-1" />Add</Button>
-                      </DialogTrigger>
-                      <DialogContent>
-                        <DialogHeader>
-                          <DialogTitle>Add Installment</DialogTitle>
-                          <DialogDescription>Add a payment installment to this budget.</DialogDescription>
-                        </DialogHeader>
-                        <div className="space-y-4">
-                          <div className="grid grid-cols-2 gap-4">
-                            <div><Label htmlFor="inst-amount">Amount *</Label><Input id="inst-amount" type="number" value={installmentForm.amount} onChange={e => setInstallmentForm(f => ({ ...f, amount: e.target.value }))} /></div>
-                            <div><Label htmlFor="inst-due-date">Due Date *</Label><Input id="inst-due-date" type="date" value={installmentForm.dueDate} onChange={e => setInstallmentForm(f => ({ ...f, dueDate: e.target.value }))} /></div>
-                          </div>
-                          <div><Label htmlFor="inst-notes">Notes</Label><Textarea id="inst-notes" value={installmentForm.notes} onChange={e => setInstallmentForm(f => ({ ...f, notes: e.target.value }))} /></div>
+                    <FormDialog
+                      open={addInstallmentOpen}
+                      onOpenChange={setAddInstallmentOpen}
+                      title="Add Installment"
+                      description="Add a payment installment to this budget."
+                      pending={isPending}
+                      submitLabel="Add"
+                      pendingLabel="Adding..."
+                      onSubmitClick={handleAddInstallment}
+                      trigger={<DialogTrigger asChild><Button size="sm"><Plus className="h-4 w-4 mr-1" />Add</Button></DialogTrigger>}
+                    >
+                      <div className="space-y-4">
+                        <div className="grid grid-cols-2 gap-4">
+                          <div><Label htmlFor="inst-amount">Amount *</Label><Input id="inst-amount" type="number" value={installmentForm.amount} onChange={e => setInstallmentForm(f => ({ ...f, amount: e.target.value }))} /></div>
+                          <div><Label htmlFor="inst-due-date">Due Date *</Label><Input id="inst-due-date" type="date" value={installmentForm.dueDate} onChange={e => setInstallmentForm(f => ({ ...f, dueDate: e.target.value }))} /></div>
                         </div>
-                        <DialogFooter>
-                          <Button variant="outline" onClick={() => setAddInstallmentOpen(false)}>Cancel</Button>
-                          <Button onClick={handleAddInstallment} disabled={isPending}>{isPending ? "Adding..." : "Add"}</Button>
-                        </DialogFooter>
-                      </DialogContent>
-                    </Dialog>
+                        <div><Label htmlFor="inst-notes">Notes</Label><Textarea id="inst-notes" value={installmentForm.notes} onChange={e => setInstallmentForm(f => ({ ...f, notes: e.target.value }))} /></div>
+                      </div>
+                    </FormDialog>
                   </div>
 
                   {/* Stats row */}
@@ -382,25 +364,20 @@ export function BudgetsPage() {
       )}
 
       {/* Edit Budget Dialog */}
-      <Dialog open={!!editingBudget} onOpenChange={open => { if (!open) { setEditingBudget(null); setForm({ ...emptyBudgetForm }) } }}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Edit Budget</DialogTitle>
-            <DialogDescription>Update budget details.</DialogDescription>
-          </DialogHeader>
-          <div className="space-y-4">
-            <div className="grid grid-cols-2 gap-4">
-              <div><Label htmlFor="budget-edit-total-amount">Total Amount *</Label><Input type="number" id="budget-edit-total-amount" value={form.totalAmount} onChange={e => setForm(f => ({ ...f, totalAmount: e.target.value }))} /></div>
-              <div><Label htmlFor="budget-edit-currency">Currency</Label><Input id="budget-edit-currency" value={form.currency} onChange={e => setForm(f => ({ ...f, currency: e.target.value }))} /></div>
-            </div>
-            <div><Label htmlFor="budget-edit-notes">Notes</Label><Textarea id="budget-edit-notes" value={form.notes} onChange={e => setForm(f => ({ ...f, notes: e.target.value }))} /></div>
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => { setEditingBudget(null); setForm({ ...emptyBudgetForm }) }}>Cancel</Button>
-            <Button onClick={handleUpdate} disabled={isPending}>{isPending ? "Saving..." : "Save"}</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <FormDialog
+        open={!!editingBudget}
+        onOpenChange={open => { if (!open) { setEditingBudget(null); setForm({ ...emptyBudgetForm }) } }}
+        title="Edit Budget"
+        description="Update budget details."
+        pending={isPending}
+        submitLabel="Save"
+        pendingLabel="Saving..."
+        onSubmitClick={handleUpdate}
+      >
+        <div className="space-y-4">
+          <BudgetFormFields idPrefix="budget-edit" values={form} onChange={patch => setForm(f => ({ ...f, ...patch }))} />
+        </div>
+      </FormDialog>
     </div>
   )
 }
