@@ -364,7 +364,7 @@ export function ProjectsPage() {
           submitLabel="Create Project"
           pendingLabel="Creating..."
           onSubmit={handleAddProject}
-          contentClassName="sm:max-w-[550px] max-h-[90vh] overflow-y-auto"
+          contentClassName="sm:max-w-[550px]"
           trigger={<DialogTrigger asChild><Button><Plus className="h-4 w-4 mr-2" />New Project</Button></DialogTrigger>}
         >
           <div className="grid gap-4 py-4">
@@ -656,7 +656,7 @@ export function ProjectsPage() {
 
       {/* View Project Modal */}
       <Dialog open={!!viewingProject} onOpenChange={open => { if (!open) setViewingProject(null) }}>
-        <DialogContent className="sm:max-w-[600px] max-h-[90vh] overflow-y-auto">
+        <DialogContent className="sm:max-w-[600px]">
           {viewingProject && (
             <>
               <DialogHeader>
@@ -746,7 +746,7 @@ export function ProjectsPage() {
         submitLabel="Save Changes"
         pendingLabel="Saving..."
         onSubmit={handleSaveEdit}
-        contentClassName="sm:max-w-[550px] max-h-[90vh] overflow-y-auto"
+        contentClassName="sm:max-w-[550px]"
       >
         <div className="grid gap-4 py-4">
           <ProjectFormFields idPrefix="edit-" values={editFormState} onChange={(patch) => setEditFormState({ ...editFormState, ...patch })} clients={clients} />

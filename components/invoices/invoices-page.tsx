@@ -859,7 +859,7 @@ export function InvoicesPage() {
           submitLabel="Create Invoice"
           pendingLabel="Creating..."
           onSubmit={handleCreateInvoice}
-          contentClassName="max-w-2xl max-h-[90vh] overflow-y-auto"
+          contentClassName="max-w-2xl"
           trigger={<DialogTrigger asChild><Button><Plus className="h-4 w-4 mr-2" /> New Invoice</Button></DialogTrigger>}
         >
           <div className="space-y-4">
@@ -1176,7 +1176,7 @@ export function InvoicesPage() {
 
       {/* View Invoice Dialog */}
       <Dialog open={!!viewInvoice} onOpenChange={(open) => !open && setViewInvoice(null)}>
-        <DialogContent className="max-w-lg max-h-[90dvh] overflow-y-auto">
+        <DialogContent className="max-w-lg">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <FileText className="h-5 w-5" />

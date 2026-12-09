@@ -75,9 +75,16 @@ function DialogContent({
   const { open, onOpenChange } = React.useContext(DialogStateContext)
   return (
     <Modal.Backdrop isOpen={open} onOpenChange={onOpenChange} data-slot="dialog-portal" data-lenis-prevent>
-      <Modal.Container className={cn("sm:max-w-lg", className)}>
+      {/* scroll="inside": HeroUI caps the dialog at the viewport height and
+          makes Modal.Body the internal scroll region. Without a Body the
+          content simply overflows the popup on small screens and the
+          footer/submit button becomes unreachable. DialogHeader/Footer
+          stick inside the Body scrollport (see their components). */}
+      <Modal.Container scroll="inside" className={cn("sm:max-w-lg", className)}>
         <Modal.Dialog data-slot="dialog-content" {...props}>
-          {children as React.ReactNode}
+          {/* Neutralize Body's inherited text styles: dialog content carries
+              its own typography, Body is only the scroll region here. */}
+          <Modal.Body className="text-base leading-normal text-foreground">{children as React.ReactNode}</Modal.Body>
           {showCloseButton && <Modal.CloseTrigger />}
         </Modal.Dialog>
       </Modal.Container>
@@ -89,7 +96,7 @@ function DialogHeader({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="dialog-header"
-      className={cn("flex flex-col gap-2 text-center sm:text-left", className)}
+      className={cn("sticky top-0 z-10 flex flex-col gap-2 bg-popover pb-3 text-center sm:text-left", className)}
       {...props}
     />
   )
@@ -100,7 +107,7 @@ function DialogFooter({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="dialog-footer"
       className={cn(
-        "flex flex-col-reverse gap-2 sm:flex-row sm:justify-end",
+        "sticky bottom-0 z-10 flex flex-col-reverse gap-2 bg-popover pt-3 sm:flex-row sm:justify-end",
         className,
       )}
       {...props}

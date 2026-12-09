@@ -374,7 +374,7 @@ export function TasksPage() {
           submitLabel="Create Task"
           pendingLabel="Creating..."
           onSubmit={handleCreateTask}
-          contentClassName="sm:max-w-[500px] max-h-[90vh] overflow-y-auto"
+          contentClassName="sm:max-w-[500px]"
           trigger={<DialogTrigger asChild><Button><Plus className="h-4 w-4 mr-2" />New Task</Button></DialogTrigger>}
         >
           <div className="space-y-4">
@@ -765,7 +765,7 @@ export function TasksPage() {
         submitLabel="Save Changes"
         pendingLabel="Saving..."
         onSubmit={handleSaveEdit}
-        contentClassName="sm:max-w-[500px] max-h-[90vh] overflow-y-auto"
+        contentClassName="sm:max-w-[500px]"
       >
         <div className="space-y-4">
           <TaskFormFields idPrefix="edit-" values={editFormData} onChange={(patch) => setEditFormData({ ...editFormData, ...patch })} projects={projects} staff={staff} />

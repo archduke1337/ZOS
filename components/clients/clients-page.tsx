@@ -604,7 +604,7 @@ export function ClientsPage() {
 
       {/* Client Detail Modal */}
       <Dialog open={!!selectedClient} onOpenChange={open => { if (!open) setSelectedClient(null) }}>
-        <DialogContent className="sm:max-w-[700px] max-h-[90vh] overflow-y-auto">
+        <DialogContent className="sm:max-w-[700px]">
           {selectedClient && (
             <>
               <DialogHeader>

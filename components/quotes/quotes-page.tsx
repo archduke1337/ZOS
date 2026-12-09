@@ -302,7 +302,7 @@ export function QuotesPage() {
           submitLabel="Create Quotation"
           pendingLabel="Creating..."
           onSubmit={handleCreateQuotation}
-          contentClassName="sm:max-w-[650px] max-h-[90vh] overflow-y-auto"
+          contentClassName="sm:max-w-[650px]"
           trigger={<DialogTrigger asChild><Button onClick={() => setQuotationNumber(generateQuotationNumber())}><Plus className="h-4 w-4 mr-2" />Create Quotation</Button></DialogTrigger>}
         >
             <div className="grid gap-5 py-4">
@@ -572,7 +572,7 @@ export function QuotesPage() {
 
       {/* View Quotation Modal */}
       <Dialog open={!!viewingQuotation} onOpenChange={open => { if (!open) setViewingQuotationId(null) }}>
-        <DialogContent className="sm:max-w-[550px] max-h-[90vh] overflow-y-auto">
+        <DialogContent className="sm:max-w-[550px]">
           {viewingQuotation && (
             <>
               <DialogHeader>

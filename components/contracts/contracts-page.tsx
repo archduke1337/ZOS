@@ -329,7 +329,7 @@ export function ContractsPage() {
       )}
 
       <Dialog open={detailId !== null} onOpenChange={open => { if (!open) setDetailId(null) }}>
-        <DialogContent className="sm:max-w-3xl max-h-[90dvh] overflow-y-auto">
+        <DialogContent className="sm:max-w-3xl">
           <DialogHeader>
             <DialogTitle>{detail?.contract.title ?? "Contract"}</DialogTitle>
             <DialogDescription>{detail ? `${detail.clientName} · ${STATUS_BADGES[detail.contract.status].label}` : "Contract details"}</DialogDescription>
