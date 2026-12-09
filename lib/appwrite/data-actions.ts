@@ -3500,6 +3500,79 @@ export async function getPortalInvoiceDetail(invoiceId: string) {
   }
 }
 
+/** Everything the portal printable invoice sheet renders, scoped to the client's own invoice. */
+export async function getPortalInvoicePrintData(invoiceId: string) {
+  try {
+    await requireUser()
+    assertInput(idSchema, invoiceId)
+    const { invoice, databases } = await requirePortalInvoice(invoiceId)
+    const databaseId = await workspaceDatabaseId()
+    // requirePortalInvoice already proved relationId(invoice.client) is the
+    // signed-in client's id, so this cast cannot be null in practice.
+    const clientId = relationId(invoice.client) as string
+    const [clientRow, items, payments, credits, links, profile] = await Promise.all([
+      databases.getRow({ databaseId, tableId: C.clients, rowId: clientId }).catch(() => null) as Promise<Client | null>,
+      listAllDocuments<InvoiceItem>(databases, C.invoiceItems, [
+        Query.equal("invoice", invoiceId), Query.orderAsc("sortOrder"), Query.orderAsc("$id"),
+      ]),
+      listAllDocuments<InvoicePayment>(databases, C.invoicePayments, [
+        Query.equal("invoice", invoiceId), Query.orderAsc("$id"),
+      ]),
+      listAllDocuments<CreditNote>(databases, C.creditNotes, [
+        Query.equal("invoiceId", invoiceId), Query.orderAsc("$createdAt"), Query.orderAsc("$id"),
+      ]),
+      batchActivePaymentLinks(databases as StaffDatabases, [invoiceId]),
+      databases.getRow({ databaseId, tableId: C.workspaceProfile, rowId: WORKSPACE_PROFILE_ID }).catch(() => null) as Promise<WorkspaceProfile | null>,
+    ])
+    const creditsTotalCents = credits.reduce((sum, credit) => sum + toCents(Number(credit.amount)), 0)
+    const balance = Math.max(0, remainingCents(Number(invoice.total), payments) - creditsTotalCents) / 100
+    const paid = (settledCents(payments) + creditsTotalCents) / 100
+    const agencyName = (typeof profile?.legalName === "string" && profile.legalName.trim())
+      || process.env.ZOS_WORKSPACE_NAME?.trim()
+      || "Zocav"
+    const link = links.get(invoiceId)
+    return {
+      agencyName,
+      agency: {
+        gstin: profile?.gstin ?? null,
+        address: profile?.address ?? null,
+        email: profile?.email ?? null,
+        phone: profile?.phone ?? null,
+      },
+      client: {
+        name: clientRow?.name ?? "",
+        address: clientRow?.address ?? null,
+        email: clientRow?.email ?? null,
+        phone: clientRow?.phone ?? null,
+        gstin: clientRow?.gstin ?? null,
+      },
+      invoice: {
+        $id: invoice.$id,
+        invoiceNumber: invoice.invoiceNumber,
+        status: invoice.status,
+        issueDate: invoice.issueDate,
+        dueDate: invoice.dueDate,
+        subtotal: invoice.subtotal,
+        taxRate: invoice.taxRate,
+        taxAmount: invoice.taxAmount,
+        cgstAmount: invoice.cgstAmount,
+        sgstAmount: invoice.sgstAmount,
+        igstAmount: invoice.igstAmount,
+        discount: invoice.discount,
+        total: invoice.total,
+        currency: invoice.currency ?? null,
+        notes: invoice.notes,
+      },
+      items: items.map(({ description, quantity, unitPrice, amount }) => ({ description, quantity, unitPrice, amount })),
+      paid,
+      balance,
+      paymentLinkUrl: balance > 0 && invoice.status !== "cancelled" && link && toCents(link.amount) === toCents(balance) ? link.url : null,
+    }
+  } catch (error) {
+    throw toActionError(error, "portal invoice print")
+  }
+}
+
 /**
  * Payment initiation is agency-controlled: the portal never mints a link.
  * This returns the agency-issued active link for the client's own invoice

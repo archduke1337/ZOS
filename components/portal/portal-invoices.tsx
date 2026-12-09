@@ -17,9 +17,10 @@ import { formatCurrency } from "@/lib/finance/money"
 import { Button } from "@/components/ui/button"
 import { humanizeStatus, invoiceStatusConfig } from "@/lib/ui/status"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
+import { Printer } from "lucide-react"
 
 /** Client-facing payment state: an unpaid issued invoice reads as pending, not internal "sent". */
-function portalPaymentLabel(status: string, dueDate?: string): string {
+export function portalPaymentLabel(status: string, dueDate?: string): string {
   if ((status === "sent" || status === "partially_paid") && dueDate && dueDate.slice(0, 10) < localToday()) return "Payment overdue"
   switch (status) {
     case "sent": return "Pending payment"
@@ -172,6 +173,13 @@ export function PortalInvoices() {
                     <span>-{formatCurrency(detail.creditsTotal, detailCurrency)}</span>
                   </p>
                 )}
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <Button type="button" variant="outline" size="sm" className="min-h-11 sm:min-h-8" asChild>
+                  <a href={`/portal/invoices/${detail.invoice.$id}/print`} target="_blank" rel="noopener noreferrer">
+                    <Printer className="mr-1 h-4 w-4" aria-hidden /> Print / PDF
+                  </a>
+                </Button>
               </div>
               {detail.payments.length > 0 && (
                 <div className="space-y-2 border-t pt-3">
