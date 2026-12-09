@@ -9,12 +9,13 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
  * and a Cancel/submit footer. Supports form-submit handlers
  * (`onSubmit`, button type=submit) and click handlers (`onSubmitClick`).
  */
-export function FormDialog({ open, onOpenChange, title, description, pending = false, submitLabel, pendingLabel, onSubmit, onSubmitClick, trigger, children, contentClassName }: {
+export function FormDialog({ open, onOpenChange, title, description, pending = false, submitDisabled = false, submitLabel, pendingLabel, onSubmit, onSubmitClick, trigger, children, contentClassName }: {
   open?: boolean
   onOpenChange?: (open: boolean) => void
   title: string
   description?: string
   pending?: boolean
+  submitDisabled?: boolean
   submitLabel: string
   pendingLabel?: string
   onSubmit?: FormEventHandler<HTMLFormElement>
@@ -27,9 +28,9 @@ export function FormDialog({ open, onOpenChange, title, description, pending = f
     <DialogFooter className="pt-4">
       <Button type="button" variant="outline" onClick={() => onOpenChange?.(false)}>Cancel</Button>
       {onSubmit ? (
-        <Button type="submit" disabled={pending}>{pending ? pendingLabel ?? "Saving..." : submitLabel}</Button>
+        <Button type="submit" disabled={pending || submitDisabled}>{pending ? pendingLabel ?? "Saving..." : submitLabel}</Button>
       ) : (
-        <Button type="button" onClick={onSubmitClick} disabled={pending}>{pending ? pendingLabel ?? "Saving..." : submitLabel}</Button>
+        <Button type="button" onClick={onSubmitClick} disabled={pending || submitDisabled}>{pending ? pendingLabel ?? "Saving..." : submitLabel}</Button>
       )}
     </DialogFooter>
   )

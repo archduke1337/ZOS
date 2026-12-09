@@ -16,12 +16,11 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog"
-import { NONE_SELECT_VALUE, NoneSelectItem, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Textarea } from "@/components/ui/textarea"
@@ -34,8 +33,10 @@ import { formatCurrency } from "@/lib/finance/money"
 import { remainingCents } from "@/lib/finance/invoice-state"
 import { useDocumentPreview } from "@/components/finance/use-document-preview"
 import { DocumentTotalsSummary } from "@/components/finance/document-totals-summary"
+import { ClientProjectFields, TaxDiscountFields } from "@/components/finance/document-builder-fields"
+import { FormDialog } from "@/components/ui/form-dialog"
 import { DraftLineItemsEditor, LineItemsEditor as DocumentLineItemsEditor } from "@/components/finance/line-items-editor"
-import type { Invoice, Client, Project } from "@/lib/appwrite/types"
+import type { Invoice, Client } from "@/lib/appwrite/types"
 import {
   Plus, MoreHorizontal, Send, Trash2, FileText,
   Filter, TrendingUp, Clock, CheckCircle2, AlertTriangle, Eye,
@@ -270,45 +271,33 @@ export function InvoicesPage() {
             {statsTotal} invoice{statsTotal !== 1 ? "s" : ""} total
           </p>
         </div>
-        <Dialog open={addInvoiceOpen} onOpenChange={(open) => {
-          setAddInvoiceOpen(open)
-          if (!open) setForm(emptyInvoiceForm())
-        }}>
-          <DialogTrigger asChild>
-            <Button><Plus className="h-4 w-4 mr-2" /> New Invoice</Button>
-          </DialogTrigger>
-          <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
-            <DialogHeader>
-              <DialogTitle>Create Invoice</DialogTitle>
-              <DialogDescription>Create a new invoice for a client</DialogDescription>
-            </DialogHeader>
-            <div className="space-y-4">
-              {/* Client + Project */}
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <Label htmlFor="inv-client">Client *</Label>
-                  <Select value={form.clientId} onValueChange={(v) => setForm({ ...form, clientId: v })}>
-                    <SelectTrigger id="inv-client"><SelectValue placeholder="Select client" /></SelectTrigger>
-                    <SelectContent>
-                      {(clients || []).map((c: Client) => (
-                        <SelectItem key={c.$id} value={c.$id}>{c.name}</SelectItem>
-                      ))}
-                </SelectContent>
-                </Select>
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="inv-project">Project</Label>
-                  <Select value={form.projectId || "none"} onValueChange={(v) => setForm({ ...form, projectId: v === NONE_SELECT_VALUE ? "" : v })}>
-                    <SelectTrigger id="inv-project"><SelectValue placeholder="No project" /></SelectTrigger>
-                    <SelectContent>
-                      <NoneSelectItem />
-                      {(projects || []).map((p: Project) => (
-                        <SelectItem key={p.$id} value={p.$id}>{p.name}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
+        <FormDialog
+          open={addInvoiceOpen}
+          onOpenChange={(open) => {
+            setAddInvoiceOpen(open)
+            if (!open) setForm(emptyInvoiceForm())
+          }}
+          title="Create Invoice"
+          description="Create a new invoice for a client"
+          pending={isPending}
+          submitLabel="Create Invoice"
+          pendingLabel="Creating..."
+          onSubmitClick={handleCreateInvoice}
+          contentClassName="max-w-2xl max-h-[90vh] overflow-y-auto"
+          trigger={<DialogTrigger asChild><Button><Plus className="h-4 w-4 mr-2" /> New Invoice</Button></DialogTrigger>}
+        >
+          <div className="space-y-4">
+            <div className="grid grid-cols-2 gap-4">
+              <ClientProjectFields
+                idPrefix="inv"
+                clientId={form.clientId}
+                projectId={form.projectId}
+                clients={clients || []}
+                projects={projects || []}
+                onClientChange={v => setForm({ ...form, clientId: v, projectId: "" })}
+                onProjectChange={v => setForm({ ...form, projectId: v })}
+              />
+            </div>
 
               {/* Invoice Number + Dates */}
               <div className="grid grid-cols-3 gap-4">
@@ -334,27 +323,13 @@ export function InvoicesPage() {
 
               {/* Tax, Discount, Total */}
               <div className="grid grid-cols-3 gap-4">
-                <div className="space-y-2">
-                  <Label htmlFor="inv-tax-rate">Tax Rate (%)</Label>
-                  <Input
-                    id="inv-tax-rate"
-                    type="number"
-                    min={0}
-                    max={100}
-                    value={form.taxRate}
-                    onChange={(e) => setForm({ ...form, taxRate: Number(e.target.value) })}
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="inv-discount">Discount (₹)</Label>
-                  <Input
-                    id="inv-discount"
-                    type="number"
-                    min={0}
-                    value={form.discount}
-                    onChange={(e) => setForm({ ...form, discount: Number(e.target.value) })}
-                  />
-                </div>
+                <TaxDiscountFields
+                  idPrefix="inv"
+                  taxRate={form.taxRate}
+                  discount={form.discount}
+                  onTaxRate={v => setForm({ ...form, taxRate: Number(v) })}
+                  onDiscount={v => setForm({ ...form, discount: Number(v) })}
+                />
                 <div className="space-y-1 pt-4">
                   <div className="text-sm text-muted-foreground">Subtotal: {formatCurrency(formSubtotal)}</div>
                   <div className="text-sm text-muted-foreground">Tax: {formatCurrency(formTax)}</div>
@@ -386,14 +361,7 @@ export function InvoicesPage() {
                 </div>
               </div>
             </div>
-            <DialogFooter>
-              <Button variant="outline" onClick={() => setAddInvoiceOpen(false)}>Cancel</Button>
-              <Button onClick={handleCreateInvoice} disabled={isPending}>
-                {isPending ? "Creating..." : "Create Invoice"}
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
+        </FormDialog>
       </div>
 
       {/* Stats Cards */}
@@ -640,20 +608,22 @@ export function InvoicesPage() {
       </Dialog>
 
       {/* Record Payment Dialog */}
-      <Dialog open={!!paymentDialogInvoice} onOpenChange={(open) => {
-        if (!open) {
-          setPaymentDialogInvoice(null)
-          setPaymentForm({ amount: 0, paymentDate: localToday(), paymentMethod: "bank_transfer", reference: "", notes: "" })
-        }
-      }}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Record Payment</DialogTitle>
-            <DialogDescription>
-              {paymentDialogInvoice && `Recording payment for ${paymentDialogInvoice.invoiceNumber} — Total: ${formatCurrency(paymentDialogInvoice.total)}`}
-            </DialogDescription>
-          </DialogHeader>
-          <div className="space-y-4">
+      <FormDialog
+        open={!!paymentDialogInvoice}
+        onOpenChange={(open) => {
+          if (!open) {
+            setPaymentDialogInvoice(null)
+            setPaymentForm({ amount: 0, paymentDate: localToday(), paymentMethod: "bank_transfer", reference: "", notes: "" })
+          }
+        }}
+        title="Record Payment"
+        description={paymentDialogInvoice ? `Recording payment for ${paymentDialogInvoice.invoiceNumber} — Total: ${formatCurrency(paymentDialogInvoice.total)}` : undefined}
+        pending={isPending}
+        submitLabel="Record Payment"
+        pendingLabel="Recording..."
+        onSubmitClick={handleRecordPayment}
+      >
+        <div className="space-y-4">
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
                 <Label>Amount (₹) *</Label>
@@ -703,14 +673,7 @@ export function InvoicesPage() {
               />
             </div>
           </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setPaymentDialogInvoice(null)}>Cancel</Button>
-            <Button onClick={handleRecordPayment} disabled={isPending}>
-              {isPending ? "Recording..." : "Record Payment"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      </FormDialog>
     </div>
   )
 }

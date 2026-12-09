@@ -6,6 +6,7 @@ import { AuditTimestamps } from "@/components/ui/audit-timestamps"
 import { formatLongDate } from "@/lib/dates"
 
 import { useDragMove } from "@/components/delivery/use-drag-move"
+import { FormDialog } from "@/components/ui/form-dialog"
 
 import { formatDate, isOverdueDate, localDateKey } from "@/lib/dates"
 import { BoardChangeDialog } from "@/components/delivery/board-change-dialog"
@@ -51,7 +52,6 @@ import {
   Calendar,
   GripVertical,
   FolderKanban,
-  Loader2,
   Eye,
   Pencil,
 } from "lucide-react"
@@ -224,40 +224,22 @@ export function ProjectsPage() {
         <div>
           <PageHeading title="Projects" description="Client engagements and delivery status." />
         </div>
-        <Dialog open={addDialogOpen} onOpenChange={setAddDialogOpen}>
-          <DialogTrigger asChild>
-            <Button className="bg-primary hover:bg-primary/90 text-primary-foreground">
-              <Plus className="h-4 w-4 mr-2" />
-              New Project
-            </Button>
-          </DialogTrigger>
-          <DialogContent className="sm:max-w-[550px] max-h-[90vh] overflow-y-auto">
-            <form onSubmit={handleAddProject}>
-              <DialogHeader>
-                <DialogTitle>Create New Project</DialogTitle>
-                <DialogDescription>Add a new project with full details</DialogDescription>
-              </DialogHeader>
-              <div className="grid gap-4 py-4">
-                <ProjectFormFields idPrefix="" values={createFormState} onChange={(patch) => setCreateFormState({ ...createFormState, ...patch })} clients={clients} />
-              </div>
-              <DialogFooter>
-                <Button type="submit" className="bg-primary hover:bg-primary/90" disabled={isPending}>
-                  {isPending ? (
-                    <>
-                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                      Creating...
-                    </>
-                  ) : (
-                    <>
-                      <Plus className="mr-2 h-4 w-4" />
-                      Create Project
-                    </>
-                  )}
-                </Button>
-              </DialogFooter>
-            </form>
-          </DialogContent>
-        </Dialog>
+        <FormDialog
+          open={addDialogOpen}
+          onOpenChange={setAddDialogOpen}
+          title="Create New Project"
+          description="Add a new project with full details"
+          pending={isPending}
+          submitLabel="Create Project"
+          pendingLabel="Creating..."
+          onSubmit={handleAddProject}
+          contentClassName="sm:max-w-[550px] max-h-[90vh] overflow-y-auto"
+          trigger={<DialogTrigger asChild><Button className="bg-primary hover:bg-primary/90 text-primary-foreground"><Plus className="h-4 w-4 mr-2" />New Project</Button></DialogTrigger>}
+        >
+          <div className="grid gap-4 py-4">
+            <ProjectFormFields idPrefix="" values={createFormState} onChange={(patch) => setCreateFormState({ ...createFormState, ...patch })} clients={clients} />
+          </div>
+        </FormDialog>
       </div>
 
       {/* Filters */}
@@ -607,30 +589,22 @@ export function ProjectsPage() {
       </Dialog>
 
       {/* Edit Project Modal */}
-      <Dialog open={!!editingProject} onOpenChange={open => { if (!open) setEditingProject(null) }}>
-        <DialogContent className="sm:max-w-[550px] max-h-[90vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>Edit Project</DialogTitle>
-            <DialogDescription>Update project details</DialogDescription>
-          </DialogHeader>
-          <div className="grid gap-4 py-4">
-            <ProjectFormFields idPrefix="edit-" values={editFormState} onChange={(patch) => setEditFormState({ ...editFormState, ...patch })} clients={clients} />
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setEditingProject(null)}>Cancel</Button>
-            <Button onClick={handleSaveEdit} disabled={isPending || !editFormState.name}>
-              {isPending ? (
-                <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  Saving...
-                </>
-              ) : (
-                "Save Changes"
-              )}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <FormDialog
+        open={!!editingProject}
+        onOpenChange={open => { if (!open) setEditingProject(null) }}
+        title="Edit Project"
+        description="Update project details"
+        pending={isPending}
+        submitDisabled={!editFormState.name}
+        submitLabel="Save Changes"
+        pendingLabel="Saving..."
+        onSubmitClick={handleSaveEdit}
+        contentClassName="sm:max-w-[550px] max-h-[90vh] overflow-y-auto"
+      >
+        <div className="grid gap-4 py-4">
+          <ProjectFormFields idPrefix="edit-" values={editFormState} onChange={(patch) => setEditFormState({ ...editFormState, ...patch })} clients={clients} />
+        </div>
+      </FormDialog>
       {movingProject && (
         <BoardChangeDialog
           title="Change project status"

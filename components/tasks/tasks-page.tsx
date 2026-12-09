@@ -1,6 +1,7 @@
 "use client"
 
 import { useDragMove } from "@/components/delivery/use-drag-move"
+import { FormDialog } from "@/components/ui/form-dialog"
 
 import { actionErrorMessage, toastActionError } from "@/lib/ui/action-error"
 import { initials, nameById } from "@/lib/ui/names"
@@ -49,7 +50,6 @@ import {
   Calendar,
   AlertCircle,
   CheckCircle2,
-  Loader2,
   Filter,
   Eye,
   Pencil,
@@ -334,41 +334,22 @@ export function TasksPage() {
         <div>
           <PageHeading title="Tasks" description="Assignments, priorities, and due dates." />
         </div>
-        <Dialog open={createDialogOpen} onOpenChange={setCreateDialogOpen}>
-          <DialogTrigger asChild>
-            <Button className="bg-primary hover:bg-primary/90">
-              <Plus className="h-4 w-4 mr-2" />
-              New Task
-            </Button>
-          </DialogTrigger>
-          <DialogContent className="sm:max-w-[500px] max-h-[90vh] overflow-y-auto">
-            <DialogHeader>
-              <DialogTitle>Create New Task</DialogTitle>
-              <DialogDescription>Add a new task and assign it to a team member</DialogDescription>
-            </DialogHeader>
-            <div className="space-y-4">
-              <TaskFormFields idPrefix="" values={formData} onChange={(patch) => setFormData({ ...formData, ...patch })} projects={projects} staff={staff} />
-<div className="flex gap-2 pt-4">
-                <Button variant="outline" onClick={() => setCreateDialogOpen(false)} className="flex-1">
-                  Cancel
-                </Button>
-                <Button onClick={handleCreateTask} disabled={isPending} className="flex-1">
-                  {isPending ? (
-                    <>
-                      <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                      Creating...
-                    </>
-                  ) : (
-                    <>
-                      <Plus className="h-4 w-4 mr-2" />
-                      Create Task
-                    </>
-                  )}
-                </Button>
-              </div>
-            </div>
-          </DialogContent>
-        </Dialog>
+        <FormDialog
+          open={createDialogOpen}
+          onOpenChange={setCreateDialogOpen}
+          title="Create New Task"
+          description="Add a new task and assign it to a team member"
+          pending={isPending}
+          submitLabel="Create Task"
+          pendingLabel="Creating..."
+          onSubmitClick={handleCreateTask}
+          contentClassName="sm:max-w-[500px] max-h-[90vh] overflow-y-auto"
+          trigger={<DialogTrigger asChild><Button className="bg-primary hover:bg-primary/90"><Plus className="h-4 w-4 mr-2" />New Task</Button></DialogTrigger>}
+        >
+          <div className="space-y-4">
+            <TaskFormFields idPrefix="" values={formData} onChange={(patch) => setFormData({ ...formData, ...patch })} projects={projects} staff={staff} />
+          </div>
+        </FormDialog>
       </div>
 
       {/* Filters */}
@@ -742,32 +723,22 @@ export function TasksPage() {
       </Dialog>
 
       {/* Edit Task Modal */}
-      <Dialog open={!!editingTask} onOpenChange={open => { if (!open) setEditingTask(null) }}>
-        <DialogContent className="sm:max-w-[500px] max-h-[90vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>Edit Task</DialogTitle>
-            <DialogDescription>Update task details</DialogDescription>
-          </DialogHeader>
-          <div className="space-y-4">
-            <TaskFormFields idPrefix="edit-" values={editFormData} onChange={(patch) => setEditFormData({ ...editFormData, ...patch })} projects={projects} staff={staff} />
-          </div>
-          <DialogFooter className="mt-4">
-            <Button variant="outline" onClick={() => setEditingTask(null)}>
-              Cancel
-            </Button>
-            <Button onClick={handleSaveEdit} disabled={isPending || !editFormData.name}>
-              {isPending ? (
-                <>
-                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                  Saving...
-                </>
-              ) : (
-                "Save Changes"
-              )}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <FormDialog
+        open={!!editingTask}
+        onOpenChange={open => { if (!open) setEditingTask(null) }}
+        title="Edit Task"
+        description="Update task details"
+        pending={isPending}
+        submitDisabled={!editFormData.name}
+        submitLabel="Save Changes"
+        pendingLabel="Saving..."
+        onSubmitClick={handleSaveEdit}
+        contentClassName="sm:max-w-[500px] max-h-[90vh] overflow-y-auto"
+      >
+        <div className="space-y-4">
+          <TaskFormFields idPrefix="edit-" values={editFormData} onChange={(patch) => setEditFormData({ ...editFormData, ...patch })} projects={projects} staff={staff} />
+        </div>
+      </FormDialog>
       {movingTask && (
         <BoardChangeDialog
           title="Change task status"
