@@ -12,8 +12,17 @@ import { Button } from "@/components/ui/button"
 export default async function AccessPage() {
   const destination = await workspaceDestination()
   if (destination !== "/access") redirect(destination)
-  const user = await requireUser()
+  const user = await requireUser().catch(() => null)
+  if (!user) redirect("/login")
   const hasAdministrator = await workspaceHasAdministrator()
+  let canCreateWorkspace = false
+  if (process.env.ZOS_WORKSPACE_DOMAIN) {
+    try {
+      canCreateWorkspace = !(await currentSlot())
+    } catch {
+      canCreateWorkspace = false
+    }
+  }
   return (
     <AccountPage><section className="w-full max-w-lg space-y-6">
       <PageHeading title="Workspace access" />
@@ -32,7 +41,7 @@ export default async function AccessPage() {
         </div>
       )}
       <p>Your account ID <code className="select-all">{user.$id}</code></p>
-      {process.env.ZOS_WORKSPACE_DOMAIN && !(await currentSlot()) && (
+      {canCreateWorkspace && (
         <Button asChild variant="outline"><Link href="/organizations/new">Create an agency workspace</Link></Button>
       )}
       <form action={signOut}><Button type="submit" variant="outline">Sign out</Button></form>

@@ -19,7 +19,20 @@ async function AccessControls() {
       Access management — invitations, roles and client portal links — is administrator-only. Ask a workspace administrator if you need to invite someone.
     </p>
   }
-  const [roles, clients, invitations, directory] = await Promise.all([getRoles(), getClients(), listWorkspaceInvites(), getWorkspaceAccessDirectory()])
+  let roles: Awaited<ReturnType<typeof getRoles>>
+  let clients: Awaited<ReturnType<typeof getClients>>
+  let invitations: Awaited<ReturnType<typeof listWorkspaceInvites>>
+  let directory: Awaited<ReturnType<typeof getWorkspaceAccessDirectory>>
+  try {
+    ;[roles, clients, invitations, directory] = await Promise.all([getRoles(), getClients(), listWorkspaceInvites(), getWorkspaceAccessDirectory()])
+  } catch (error) {
+    // A DB/config failure here must not become a server-render error (#441)
+    // for the whole Team page; the rest of the page still renders.
+    console.error("[team] unable to load access controls", error)
+    return <p className="mt-6 border-t pt-6 text-sm text-muted-foreground">
+      Access controls couldn&rsquo;t be loaded right now. Refresh the page to try again.
+    </p>
+  }
   const clientOptions = clients.map(client => ({ id: client.$id, name: client.name }))
   return (
     <>

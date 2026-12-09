@@ -1,12 +1,16 @@
 import { workspaceResources } from "@/lib/workspaces/current"
 import { redirect, notFound } from "next/navigation"
 import { workspaceDestination } from "@/lib/auth/guards"
+import { getLoggedInUser } from "@/lib/appwrite/server"
 import { AppError } from "@/lib/errors"
 import { DashboardShell } from "./dashboard-shell"
 
 export async function DashboardLayout({ children }: { children: React.ReactNode }) {
-  const destination = await workspaceDestination()
-  if (destination !== "/dashboard") redirect(destination)
+  const [destination, user] = await Promise.all([workspaceDestination(), getLoggedInUser()])
+  // workspaceDestination degrades to /login on a transient DB failure; a
+  // signed-in user must not be bounced to login by a revalidation blip.
+  // The proxy still gates unauthenticated access to these routes.
+  if (destination !== "/dashboard" && !(destination === "/login" && user)) redirect(destination)
   let name = "ZOS"
   try {
     name = (await workspaceResources()).name
