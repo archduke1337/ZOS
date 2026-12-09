@@ -31,6 +31,7 @@ import {
   getDashboardOverview,
   getReportsOverview,
   getInvoiceStats,
+  getClientStats,
   getPaymentProviders,
   getRealtimeDatabaseId,
 } from "@/lib/appwrite/data-actions"
@@ -252,6 +253,46 @@ export function useInvoiceStats(options = realtimeOptions) {
   const { data, error, isLoading, mutate } = useSWR(
     ["invoiceStats"],
     () => getInvoiceStats(),
+    options,
+  )
+  return { stats: data, isLoading, isError: error, refresh: () => mutate() }
+}
+
+export const CLIENTS_PAGE_SIZE = 25
+
+export function useClientsInfinite(search: string, sortBy: "name" | "status", sortOrder: "asc" | "desc") {
+  const { data, error, isLoading, isValidating, mutate, size, setSize } = useSWRInfinite<Client[]>(
+    (index) => ["clientsPage", search, sortBy, sortOrder, index],
+    (key) => {
+      const page = key[key.length - 1] as number
+      return getClients({
+        limit: CLIENTS_PAGE_SIZE,
+        offset: page * CLIENTS_PAGE_SIZE,
+        search: search || undefined,
+        sortBy,
+        sortOrder,
+      })
+    },
+    realtimeOptions,
+  )
+  const pages = data ?? []
+  const clients = pages.flat()
+  const lastPage = pages[pages.length - 1]
+  return {
+    clients,
+    isLoading,
+    isValidating,
+    isError: error,
+    mutate,
+    loadMore: () => setSize(size + 1),
+    canLoadMore: lastPage ? lastPage.length >= CLIENTS_PAGE_SIZE : false,
+  }
+}
+
+export function useClientStats(options = realtimeOptions) {
+  const { data, error, isLoading, mutate } = useSWR(
+    ["clientStats"],
+    () => getClientStats(),
     options,
   )
   return { stats: data, isLoading, isError: error, refresh: () => mutate() }

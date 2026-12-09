@@ -532,12 +532,46 @@ export async function getWorkspaceAccessDirectory() {
 // CLIENTS
 // ============================================================================
 
-export async function getClients(params?: ListParams): Promise<Client[]> {
+export async function getClients(params?: ListParams & { search?: string; sortBy?: "name" | "status"; sortOrder?: "asc" | "desc" }): Promise<Client[]> {
   try {
     const { databases } = await createStaffClient()
-    return await listCollection<Client>(databases, C.clients, params)
+    const extraQueries: string[] = []
+    if (params) {
+      const term = params.search?.trim()
+      if (term) {
+        extraQueries.push(Query.or([
+          Query.contains("name", term),
+          Query.contains("industry", term),
+          Query.contains("email", term),
+        ]))
+      }
+      const sortField = params.sortBy === "status" ? "status" : "name"
+      extraQueries.push(params.sortOrder === "desc" ? Query.orderDesc(sortField) : Query.orderAsc(sortField))
+      extraQueries.push(Query.orderAsc("$id"))
+    }
+    return await listCollection<Client>(databases, C.clients, params, { extraQueries })
   } catch (error) {
     throw toActionError(error)
+  }
+}
+
+/** Status counts for the clients screen, without transferring every row. */
+export async function getClientStats(): Promise<{ total: number; active: number; leads: number }> {
+  try {
+    const { databases } = await createStaffClient()
+    const databaseId = await workspaceDatabaseId()
+    const count = async (queries: string[]) => {
+      const res = await databases.listRows({ databaseId, tableId: C.clients, queries: [...queries, Query.limit(1)] })
+      return res.total
+    }
+    const [total, active, leads] = await Promise.all([
+      count([]),
+      count([Query.equal("status", "active")]),
+      count([Query.equal("status", "lead")]),
+    ])
+    return { total, active, leads }
+  } catch (error) {
+    throw toActionError(error, "client stats")
   }
 }
 

@@ -3,7 +3,7 @@
 import { initials } from "@/lib/ui/names"
 import { PageHeading } from "@/components/ui/page-heading"
 
-import { useState, useTransition } from "react"
+import { useEffect, useState, useTransition } from "react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -29,7 +29,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog"
 import { TableSkeleton } from "@/components/dashboard/loading-skeleton"
-import { useClients, useProjects } from "@/hooks/use-data"
+import { useClientsInfinite, useClientStats, useProjects } from "@/hooks/use-data"
 import { createClient, deleteClient, updateClient } from "@/lib/appwrite/data-actions"
 import type { Client } from "@/lib/appwrite/types"
 import {
@@ -51,16 +51,24 @@ import { actionErrorMessage } from "@/lib/ui/action-error"
 import { clientStatusClasses } from "@/lib/ui/status"
 
 export function ClientsPage() {
-  const { clients, isLoading, mutate } = useClients()
+  const [searchQuery, setSearchQuery] = useState("")
+  const [sortBy, setSortBy] = useState<"name" | "status">("name")
+  const [sortOrder, setSortOrder] = useState<"asc" | "desc">("asc")
+
+  const [debouncedSearch, setDebouncedSearch] = useState("")
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedSearch(searchQuery.trim()), 300)
+    return () => clearTimeout(timer)
+  }, [searchQuery])
+
+  const { clients, isLoading, mutate, loadMore, canLoadMore } = useClientsInfinite(debouncedSearch, sortBy, sortOrder)
+  const { stats: clientStats, refresh: refreshStats } = useClientStats()
   const { projects } = useProjects()
   const { toast } = useToast()
 
-  const [searchQuery, setSearchQuery] = useState("")
   const [selectedClient, setSelectedClient] = useState<Client | null>(null)
   const [clientModalOpen, setClientModalOpen] = useState(false)
   const [addDialogOpen, setAddDialogOpen] = useState(false)
-  const [sortBy, setSortBy] = useState<"name" | "status">("name")
-  const [sortOrder, setSortOrder] = useState<"asc" | "desc">("asc")
   const [isPending, startTransition] = useTransition()
   const [editingClient, setEditingClient] = useState<Client | null>(null)
   const [editDialogOpen, setEditDialogOpen] = useState(false)
@@ -94,22 +102,10 @@ export function ClientsPage() {
     }
   }
 
+  // Search and sort run server-side (they key the infinite pages); the
+  // loaded rows are already filtered and ordered.
   const filteredClients = clients
-    .filter(
-      (client) =>
-        client.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        (client.industry || "").toLowerCase().includes(searchQuery.toLowerCase()) ||
-        (client.email || "").toLowerCase().includes(searchQuery.toLowerCase()),
-    )
-    .sort((a, b) => {
-      let comparison = 0
-      if (sortBy === "name") {
-        comparison = a.name.localeCompare(b.name)
-      } else if (sortBy === "status") {
-        comparison = a.status.localeCompare(b.status)
-      }
-      return sortOrder === "asc" ? comparison : -comparison
-    })
+  const statsTotal = clientStats?.total ?? clients.length
 
   const getClientProjects = (clientId: string) => {
     return projects.filter((p) => p.client === clientId)
@@ -144,7 +140,7 @@ export function ClientsPage() {
     startTransition(async () => {
       try {
         await createClient(data)
-        await mutate()
+        await mutate(); refreshStats()
         setAddDialogOpen(false)
         form.reset()
         toast({ title: "Client added" })
@@ -163,7 +159,7 @@ export function ClientsPage() {
     startTransition(async () => {
       try {
         await deleteClient(id)
-        await mutate()
+        await mutate(); refreshStats()
         toast({ title: "Client deleted" })
       } catch (error) {
         toast({
@@ -217,7 +213,7 @@ export function ClientsPage() {
           address: value("address") || null,
           status: data.status,
         })
-        await mutate()
+        await mutate(); refreshStats()
         setEditDialogOpen(false)
         setEditingClient(null)
         toast({ title: "Client updated" })
@@ -340,7 +336,7 @@ export function ClientsPage() {
             <CardTitle className="text-sm font-medium text-muted-foreground">Total Clients</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{clients.length}</div>
+            <div className="text-2xl font-bold">{clientStats?.total ?? clients.length}</div>
           </CardContent>
         </Card>
         <Card className="border-l-4 border-l-green-500">
@@ -348,7 +344,7 @@ export function ClientsPage() {
             <CardTitle className="text-sm font-medium text-muted-foreground">Active</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{clients.filter(c => c.status === "active").length}</div>
+            <div className="text-2xl font-bold">{clientStats?.active ?? clients.filter(c => c.status === "active").length}</div>
           </CardContent>
         </Card>
         <Card className="border-l-4 border-l-purple-500">
@@ -356,7 +352,7 @@ export function ClientsPage() {
             <CardTitle className="text-sm font-medium text-muted-foreground">Leads</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{clients.filter(c => c.status === "lead").length}</div>
+            <div className="text-2xl font-bold">{clientStats?.leads ?? clients.filter(c => c.status === "lead").length}</div>
           </CardContent>
         </Card>
         <Card className="border-l-4 border-l-orange-500">
@@ -407,12 +403,16 @@ export function ClientsPage() {
           <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-primary/10">
             <Building2 className="h-6 w-6 text-primary" />
           </div>
-          <h3 className="text-lg font-semibold mb-2">No clients yet</h3>
-          <p className="text-muted-foreground mb-4">Add your first client to start managing relationships.</p>
-          <Button onClick={() => setAddDialogOpen(true)}>
-            <Plus className="h-4 w-4 mr-2" />
-            Add Your First Client
-          </Button>
+          <h3 className="text-lg font-semibold mb-2">{statsTotal === 0 ? "No clients yet" : "No clients match your search"}</h3>
+          <p className="text-muted-foreground mb-4">
+            {statsTotal === 0 ? "Add your first client to start managing relationships." : "Try a different search term."}
+          </p>
+          {statsTotal === 0 && (
+            <Button onClick={() => setAddDialogOpen(true)}>
+              <Plus className="h-4 w-4 mr-2" />
+              Add Your First Client
+            </Button>
+          )}
         </Card>
       ) : (
         <>
@@ -533,6 +533,14 @@ export function ClientsPage() {
               </Card>
             ))}
           </div>
+
+          {canLoadMore && (
+            <div className="flex justify-center pt-2">
+              <Button variant="outline" onClick={loadMore}>
+                Load more clients ({clients.length} loaded)
+              </Button>
+            </div>
+          )}
         </>
       )}
 
