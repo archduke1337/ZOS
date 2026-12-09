@@ -92,6 +92,7 @@ export function InvoicePrint({ invoiceId, workspaceName, paymentLinkUrl, paid: p
   const statusLabel = invoiceStatusConfig[invoice.status]?.label ?? invoice.status
   const taxRate = Number(invoice.taxRate ?? 0)
   const discount = Number(invoice.discount ?? 0)
+  const currency = invoice.currency ?? "INR"
 
   return (
     <div className="mx-auto max-w-3xl p-4 print:p-0">
@@ -147,34 +148,34 @@ export function InvoicePrint({ invoiceId, workspaceName, paymentLinkUrl, paid: p
               <tr key={item.$id} className="border-b">
                 <td className="py-2 pr-4">{item.description}</td>
                 <td className="py-2 pr-4 text-right">{item.quantity}</td>
-                <td className="py-2 pr-4 text-right">{formatCurrency(Number(item.unitPrice))}</td>
-                <td className="py-2 text-right">{formatCurrency(typeof item.amount === "number" ? item.amount : Number(item.quantity) * Number(item.unitPrice))}</td>
+                <td className="py-2 pr-4 text-right">{formatCurrency(Number(item.unitPrice), currency)}</td>
+                <td className="py-2 text-right">{formatCurrency(typeof item.amount === "number" ? item.amount : Number(item.quantity) * Number(item.unitPrice), currency)}</td>
               </tr>
             ))}
           </tbody>
         </table>
 
         <section className="ml-auto mt-6 w-full max-w-xs space-y-1 text-sm">
-          <div className="flex justify-between"><span className="text-neutral-600">Subtotal</span><span>{formatCurrency(Number(invoice.subtotal))}</span></div>
+          <div className="flex justify-between"><span className="text-neutral-600">Subtotal</span><span>{formatCurrency(Number(invoice.subtotal), currency)}</span></div>
           {taxRate > 0 && Number(invoice.cgstAmount ?? 0) + Number(invoice.sgstAmount ?? 0) > 0 ? (
             <>
-              <div className="flex justify-between"><span className="text-neutral-600">CGST ({taxRate / 2}%)</span><span>{formatCurrency(Number(invoice.cgstAmount ?? 0))}</span></div>
-              <div className="flex justify-between"><span className="text-neutral-600">SGST ({taxRate / 2}%)</span><span>{formatCurrency(Number(invoice.sgstAmount ?? 0))}</span></div>
+              <div className="flex justify-between"><span className="text-neutral-600">CGST ({taxRate / 2}%)</span><span>{formatCurrency(Number(invoice.cgstAmount ?? 0), currency)}</span></div>
+              <div className="flex justify-between"><span className="text-neutral-600">SGST ({taxRate / 2}%)</span><span>{formatCurrency(Number(invoice.sgstAmount ?? 0), currency)}</span></div>
             </>
           ) : taxRate > 0 && Number(invoice.igstAmount ?? 0) > 0 ? (
-            <div className="flex justify-between"><span className="text-neutral-600">IGST ({invoice.taxRate}%)</span><span>{formatCurrency(Number(invoice.igstAmount))}</span></div>
+            <div className="flex justify-between"><span className="text-neutral-600">IGST ({invoice.taxRate}%)</span><span>{formatCurrency(Number(invoice.igstAmount), currency)}</span></div>
           ) : taxRate > 0 ? (
-            <div className="flex justify-between"><span className="text-neutral-600">Tax ({invoice.taxRate}%)</span><span>{formatCurrency(Number(invoice.taxAmount ?? 0))}</span></div>
+            <div className="flex justify-between"><span className="text-neutral-600">Tax ({invoice.taxRate}%)</span><span>{formatCurrency(Number(invoice.taxAmount ?? 0), currency)}</span></div>
           ) : null}
           {discount !== 0 && (
-            <div className="flex justify-between"><span className="text-neutral-600">Discount</span><span>-{formatCurrency(discount)}</span></div>
+            <div className="flex justify-between"><span className="text-neutral-600">Discount</span><span>-{formatCurrency(discount, currency)}</span></div>
           )}
-          <div className="flex justify-between border-t pt-2 text-base font-bold"><span>Total</span><span>{formatCurrency(Number(invoice.total))}</span></div>
+          <div className="flex justify-between border-t pt-2 text-base font-bold"><span>Total</span><span>{formatCurrency(Number(invoice.total), currency)}</span></div>
           {paid > 0 && (
-            <div className="flex justify-between"><span className="text-neutral-600">Paid so far</span><span>{formatCurrency(paid)}</span></div>
+            <div className="flex justify-between"><span className="text-neutral-600">Paid so far</span><span>{formatCurrency(paid, currency)}</span></div>
           )}
           {balance > 0 && (
-            <div className="flex justify-between font-semibold"><span>Balance due</span><span>{formatCurrency(balance)}</span></div>
+            <div className="flex justify-between font-semibold"><span>Balance due</span><span>{formatCurrency(balance, currency)}</span></div>
           )}
         </section>
 

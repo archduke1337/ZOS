@@ -28,7 +28,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { TableSkeleton } from "@/components/dashboard/loading-skeleton"
 import { useInvoiceItems, useInvoicesInfinite, useInvoiceStats, useClients, useProjects, useWorkspacePayments, usePaymentProviders } from "@/hooks/use-data"
 import { PaymentOptions } from "@/components/payments/payment-options"
-import { createCreditNote, createInvoice, createStaffPaymentLink, deleteCreditNote, getCreditNotes, resendStaffPaymentLinkNotification, sendInvoiceEmail, updateInvoice, deleteInvoice, recordPayment, getInvoice, getInvoiceItems, getInstallmentDraftSource, getQuotationDraftSource, getRecurringInvoices, createRecurringInvoice, updateRecurringInvoice, deleteRecurringInvoice } from "@/lib/appwrite/data-actions"
+import { createCreditNote, createInvoice, createStaffPaymentLink, deleteCreditNote, getCreditNotes, refundGatewayPayment, resendStaffPaymentLinkNotification, sendInvoiceEmail, updateInvoice, deleteInvoice, recordPayment, getInvoice, getInvoiceItems, getInstallmentDraftSource, getQuotationDraftSource, getTimeLogsDraftSource, getRecurringInvoices, createRecurringInvoice, updateRecurringInvoice, deleteRecurringInvoice } from "@/lib/appwrite/data-actions"
 import { useToast } from "@/hooks/use-toast"
 import { formatCurrency } from "@/lib/finance/money"
 import { remainingCents } from "@/lib/finance/invoice-state"
@@ -60,6 +60,8 @@ const paymentMethods = [
   { value: "other", label: "Other" },
 ]
 
+const currencyOptions = ["INR", "USD", "EUR", "GBP", "AED"]
+
 function generateInvoiceNumber(): string {
   const date = new Date()
   const y = date.getFullYear().toString().slice(-2)
@@ -87,6 +89,7 @@ interface InvoiceFormState {
   // Kept as text so the fields can be cleared while typing; parsed on use.
   taxRate: string
   discount: string
+  currency: string
   notes: string
   internalNotes: string
   items: LineItem[]
@@ -123,6 +126,7 @@ function emptyInvoiceForm(): InvoiceFormState {
     dueDate: dateInDays(14),
     taxRate: "18",
     discount: "",
+    currency: "INR",
     notes: "",
     internalNotes: "",
     items: [{ description: "", quantity: 1, unitPrice: 0 }],
@@ -361,6 +365,7 @@ export function InvoicesPage() {
   const paymentRemaining = paymentDialogInvoice
     ? remainingCents(paymentDialogInvoice.total, payments.filter(p => relationId(p.invoice) === paymentDialogInvoice.$id)) / 100
     : 0
+  const viewPayments = viewInvoice ? payments.filter(p => relationId(p.invoice) === viewInvoice.$id) : []
   const canRecordPayment = Boolean(paymentDialogInvoice && paymentForm.paymentDate && paymentForm.paymentMethod)
     && Number.isFinite(paymentForm.amount) && paymentForm.amount > 0
     && Number.isFinite(paymentForm.tdsAmount) && paymentForm.tdsAmount >= 0
@@ -394,13 +399,17 @@ export function InvoicesPage() {
     const params = new URLSearchParams(window.location.search)
     const createFromQuote = params.get("createFromQuote")
     const createFromInstallment = params.get("createFromInstallment")
-    if (!createFromQuote && !createFromInstallment) return
+    const createFromTime = params.get("createFromTime")
+    const timeRate = params.get("rate")
+    if (!createFromQuote && !createFromInstallment && !createFromTime) return
     draftSourceHandledRef.current = true
     let cancelled = false
     let settled = false
     const clearDraftParams = () => {
       params.delete("createFromQuote")
       params.delete("createFromInstallment")
+      params.delete("createFromTime")
+      params.delete("rate")
       const query = params.toString()
       window.history.replaceState(window.history.state, "", query ? `${window.location.pathname}?${query}` : window.location.pathname)
     }
@@ -436,6 +445,18 @@ export function InvoicesPage() {
             installmentId: createFromInstallment,
             items: [{ description: source.itemDescription, quantity: 1, unitPrice: source.amount }],
           }))
+        } else if (createFromTime) {
+          const ids = createFromTime.split(",").map(id => id.trim()).filter(Boolean)
+          const source = await getTimeLogsDraftSource(ids, Number(timeRate))
+          if (cancelled) return
+          setForm(current => ({
+            ...current,
+            clientId: source.clientId ?? "",
+            projectId: source.projectId ?? "",
+            quotationId: "",
+            installmentId: "",
+            items: source.items.map(item => ({ description: item.description, quantity: item.quantity, unitPrice: item.unitPrice })),
+          }))
         }
         if (cancelled) return
         settled = true
@@ -452,6 +473,34 @@ export function InvoicesPage() {
     return () => {
       cancelled = true
       if (!settled) draftSourceHandledRef.current = false
+    }
+  }, [toast])
+
+  // ?invoice= deep link: fetch the invoice and open its view dialog.
+  const invoiceDeepLinkHandledRef = useRef(false)
+  useEffect(() => {
+    if (invoiceDeepLinkHandledRef.current) return
+    const invoiceId = new URLSearchParams(window.location.search).get("invoice")
+    if (!invoiceId) return
+    invoiceDeepLinkHandledRef.current = true
+    let cancelled = false
+    let settled = false
+    void (async () => {
+      try {
+        const invoice = await getInvoice(invoiceId)
+        if (cancelled) return
+        settled = true
+        if (invoice) setViewInvoiceSnapshot(invoice)
+        else toast({ title: "Invoice not found", description: "The linked invoice could not be found.", variant: "destructive" })
+      } catch (error) {
+        if (cancelled) return
+        settled = true
+        toastActionError(toast, error, "Failed to load the linked invoice")
+      }
+    })()
+    return () => {
+      cancelled = true
+      if (!settled) invoiceDeepLinkHandledRef.current = false
     }
   }, [toast])
 
@@ -503,6 +552,7 @@ export function InvoicesPage() {
           })),
           taxRate: taxRateValue,
           discount: discountValue,
+          currency: form.currency,
           issueDate: form.issueDate,
           dueDate: form.dueDate,
           notes: form.notes.trim() || undefined,
@@ -589,6 +639,7 @@ export function InvoicesPage() {
           dueDate: dateInDays(14),
           taxRate: String(fresh.taxRate ?? 0),
           discount: String(fresh.discount ?? 0),
+          currency: fresh.currency ?? "INR",
           notes: fresh.notes ?? "",
           internalNotes: fresh.internalNotes ?? "",
           items: items.length > 0
@@ -720,6 +771,25 @@ export function InvoicesPage() {
     })
   }
 
+  // Full-amount Razorpay refund: the server refunds at the provider first,
+  // then removes the payment row and reopens the balance.
+  function handleRefundGatewayPayment(payment: (typeof payments)[number]) {
+    const invoiceId = relationId(payment.invoice)
+    if (!invoiceId || !viewInvoice) return
+    const currency = viewInvoice.currency ?? "INR"
+    if (!confirmAction(`Refund this Razorpay payment of ${formatCurrency(payment.amount, currency)}? The full amount will be refunded to the client and this payment will be removed from ${viewInvoice.invoiceNumber}.`)) return
+    startTransition(async () => {
+      try {
+        const result = await refundGatewayPayment(invoiceId, payment.$id)
+        toast({ title: "Refund initiated", description: `Razorpay refund ${result.refundId} is ${result.status}.` })
+        refreshPayments()
+        mutate(); refreshStats(); void globalSWRMutate(["invoices"]); void globalSWRMutate(["dashboardOverview"])
+      } catch (error) {
+        toastActionError(toast, error, "Failed to refund this payment")
+      }
+    })
+  }
+
   // ── Loading State ─────────────────────────────────────────────────────
 
   if (isLoading || clientsLoading) {
@@ -800,8 +870,8 @@ export function InvoicesPage() {
                 onChange={(items) => patchForm({ items })}
               />
 
-              {/* Tax, Discount, Total */}
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+              {/* Tax, Discount, Currency, Total */}
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-4">
                 <TaxDiscountFields
                   idPrefix="inv"
                   taxRate={form.taxRate}
@@ -809,10 +879,24 @@ export function InvoicesPage() {
                   onTaxRate={v => patchForm({ taxRate: v })}
                   onDiscount={v => patchForm({ discount: v })}
                 />
+                <div className="space-y-2">
+                  <Label htmlFor="inv-currency">Currency</Label>
+                  <Select value={form.currency} onValueChange={v => patchForm({ currency: v })}>
+                    <SelectTrigger id="inv-currency" className="w-full"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      {currencyOptions.map(currency => (
+                        <SelectItem key={currency} value={currency}>{currency}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  {form.currency !== "INR" && (
+                    <p className="text-xs text-muted-foreground">Online payments are INR-only — record payments manually for this invoice.</p>
+                  )}
+                </div>
                 <div className="space-y-1 pt-4">
-                  <div className="text-sm text-muted-foreground">Subtotal: {formatCurrency(formSubtotal)}</div>
-                  <div className="text-sm text-muted-foreground">Tax: {formatCurrency(formTax)}</div>
-                  <div className="text-lg font-bold">Total: {formatCurrency(formTotal)}</div>
+                  <div className="text-sm text-muted-foreground">Subtotal: {formatCurrency(formSubtotal, form.currency)}</div>
+                  <div className="text-sm text-muted-foreground">Tax: {formatCurrency(formTax, form.currency)}</div>
+                  <div className="text-lg font-bold">Total: {formatCurrency(formTotal, form.currency)}</div>
                 </div>
               </div>
               {discountExceedsTotal && <p role="alert" className="text-sm text-destructive">Discount cannot exceed the subtotal plus tax.</p>}
@@ -822,8 +906,8 @@ export function InvoicesPage() {
                 values={{
                   client_name: clients.find(c => c.$id === form.clientId)?.name ?? "",
                   invoice_number: form.invoiceNumber,
-                  amount: formatCurrency(formTotal),
-                  total: formatCurrency(formTotal),
+                  amount: formatCurrency(formTotal, form.currency),
+                  total: formatCurrency(formTotal, form.currency),
                   due_date: form.dueDate,
                 }}
                 onInsert={text => patchForm({ notes: form.notes.trim() ? `${form.notes.trim()}\n\n${text}` : text })}
@@ -1007,7 +1091,7 @@ export function InvoicesPage() {
                       <TableCell>{clientNameFor(clients || [], inv.client)}</TableCell>
                       <TableCell className="hidden md:table-cell">{formatDate(inv.issueDate)}</TableCell>
                       <TableCell>{formatDate(inv.dueDate)}</TableCell>
-                      <TableCell className="text-right font-medium">{formatCurrency(inv.total)}</TableCell>
+                      <TableCell className="text-right font-medium">{formatCurrency(inv.total, inv.currency ?? "INR")}</TableCell>
                       <TableCell>
                         <Badge variant={sc.variant}>{sc.label}</Badge>
                       </TableCell>
@@ -1114,7 +1198,40 @@ export function InvoicesPage() {
               )}
 
               <div className="border rounded-lg p-3 space-y-2">
-                <DocumentTotalsSummary subtotal={viewInvoice.subtotal} taxRate={viewInvoice.taxRate} taxAmount={viewInvoice.taxAmount} cgstAmount={viewInvoice.cgstAmount} sgstAmount={viewInvoice.sgstAmount} igstAmount={viewInvoice.igstAmount} discount={viewInvoice.discount} total={viewInvoice.total} />
+                <DocumentTotalsSummary subtotal={viewInvoice.subtotal} taxRate={viewInvoice.taxRate} taxAmount={viewInvoice.taxAmount} cgstAmount={viewInvoice.cgstAmount} sgstAmount={viewInvoice.sgstAmount} igstAmount={viewInvoice.igstAmount} discount={viewInvoice.discount} total={viewInvoice.total} currency={viewInvoice.currency ?? "INR"} />
+              </div>
+
+              <div className="space-y-2">
+                <p className="text-sm font-medium">Payments</p>
+                {viewPayments.length === 0 ? (
+                  <p className="text-xs text-muted-foreground">No payments recorded yet.</p>
+                ) : (
+                  <ul className="space-y-1">
+                    {viewPayments.map(payment => {
+                      const tdsAmount = Number(payment.tdsAmount ?? 0)
+                      const isRazorpayPayment = [payment.gatewayReference, payment.reference].some(value => typeof value === "string" && value.startsWith("razorpay:"))
+                      const methodLabel = paymentMethods.find(method => method.value === payment.paymentMethod)?.label ?? payment.paymentMethod ?? "Other"
+                      const referenceLabel = payment.reference ?? payment.gatewayReference ?? null
+                      return (
+                        <li key={payment.$id} className="flex items-center justify-between gap-2 rounded-md border px-3 py-2 text-sm">
+                          <span className="min-w-0">
+                            <span className="font-medium">{formatCurrency(payment.amount, viewInvoice.currency ?? "INR")}</span>
+                            {tdsAmount > 0 && <span className="text-muted-foreground"> + {formatCurrency(tdsAmount, viewInvoice.currency ?? "INR")} TDS</span>}
+                            <span className="block text-xs text-muted-foreground">
+                              {formatDate(payment.paymentDate)} · {methodLabel}
+                              {referenceLabel && <span className="mt-0.5 block font-mono text-[11px] break-all">{referenceLabel}</span>}
+                            </span>
+                          </span>
+                          {isRazorpayPayment && (
+                            <Button type="button" size="sm" variant="outline" disabled={isPending} onClick={() => handleRefundGatewayPayment(payment)}>
+                              Refund
+                            </Button>
+                          )}
+                        </li>
+                      )
+                    })}
+                  </ul>
+                )}
               </div>
 
               <CreditNotesBlock

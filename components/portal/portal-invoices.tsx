@@ -13,7 +13,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Input } from "@/components/ui/input"
 import { useState, useTransition } from "react"
-import { formatCurrency, formatWholeRupees } from "@/lib/finance/money"
+import { formatCurrency } from "@/lib/finance/money"
 import { Button } from "@/components/ui/button"
 import { humanizeStatus, invoiceStatusConfig } from "@/lib/ui/status"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
@@ -31,6 +31,20 @@ function portalPaymentLabel(status: string, dueDate?: string): string {
   }
 }
 
+/** Client-facing labels for recorded payment methods (mirrors the staff picker). */
+const portalPaymentMethodLabels: Record<string, string> = {
+  bank_transfer: "Bank Transfer",
+  upi: "UPI",
+  cash: "Cash",
+  cheque: "Cheque",
+  card: "Card",
+  other: "Other",
+}
+
+function portalPaymentMethodLabel(method: string | null | undefined): string {
+  return (method && portalPaymentMethodLabels[method]) || "Other"
+}
+
 export function PortalInvoices() {
   const { invoices, isLoading } = usePortalInvoices()
   const { client: portalClient } = usePortalClient()
@@ -39,6 +53,7 @@ export function PortalInvoices() {
   const [isPending] = useTransition()
   const [selectedInvoiceId, setSelectedInvoiceId] = useState<string | null>(null)
   const { detail, isLoading: detailLoading, isError: detailIsError, mutate: mutateDetail } = usePortalInvoiceDetail(selectedInvoiceId)
+  const detailCurrency = detail?.invoice.currency ?? "INR"
 
   function openInvoice(invoiceId: string) {
     setSelectedInvoiceId(invoiceId)
@@ -84,7 +99,7 @@ export function PortalInvoices() {
                     <TableCell className="font-medium">{inv.invoiceNumber}</TableCell>
                     <TableCell className="hidden md:table-cell">{formatDate(inv.issueDate)}</TableCell>
                     <TableCell>{formatDate(inv.dueDate)}</TableCell>
-                    <TableCell className="text-right">{formatWholeRupees(inv.total)}</TableCell>
+                    <TableCell className="text-right">{formatCurrency(inv.total, inv.currency ?? "INR")}</TableCell>
                     <TableCell>
                       <Badge variant={invoiceStatusConfig[inv.status]?.variant ?? "secondary"}>
                         {portalPaymentLabel(inv.status, inv.dueDate)}
@@ -128,10 +143,10 @@ export function PortalInvoices() {
                     <span className="min-w-0">
                       {item.description}
                       <span className="block text-xs text-muted-foreground">
-                        {item.quantity} × {formatCurrency(item.unitPrice)}
+                        {item.quantity} × {formatCurrency(item.unitPrice, detailCurrency)}
                       </span>
                     </span>
-                    <span className="shrink-0 font-medium">{formatCurrency(item.amount)}</span>
+                    <span className="shrink-0 font-medium">{formatCurrency(item.amount, detailCurrency)}</span>
                   </li>
                 ))}
               </ul>
@@ -139,8 +154,8 @@ export function PortalInvoices() {
                 <div role="status" className={`rounded-lg border p-3 ${detail.invoice.dueDate.slice(0, 10) < localToday() ? "border-destructive/50 bg-destructive/10" : "border-warning/50 bg-warning/10"}`}>
                   <p className="font-medium">{detail.invoice.dueDate.slice(0, 10) < localToday() ? "Payment overdue" : "Payment pending"}</p>
                   <p className="text-muted-foreground">
-                    {formatCurrency(detail.balance)} due by {formatDate(detail.invoice.dueDate)}
-                    {detail.paid > 0 || detail.tds > 0 ? ` · ${formatCurrency(detail.paid)} already paid${detail.tds > 0 ? ` (incl. ${formatCurrency(detail.tds)} TDS)` : ""}` : ""}
+                    {formatCurrency(detail.balance, detailCurrency)} due by {formatDate(detail.invoice.dueDate)}
+                    {detail.paid > 0 || detail.tds > 0 ? ` · ${formatCurrency(detail.paid, detailCurrency)} already paid${detail.tds > 0 ? ` (incl. ${formatCurrency(detail.tds, detailCurrency)} TDS)` : ""}` : ""}
                   </p>
                 </div>
               ) : detail.invoice.status === "paid" ? (
@@ -150,14 +165,38 @@ export function PortalInvoices() {
                 </div>
               ) : null}
               <div className="space-y-1 border-t pt-3">
-                <DocumentTotalsSummary subtotal={detail.invoice.subtotal} taxRate={detail.invoice.taxRate} taxAmount={detail.invoice.taxAmount} cgstAmount={detail.invoice.cgstAmount} sgstAmount={detail.invoice.sgstAmount} igstAmount={detail.invoice.igstAmount} discount={detail.invoice.discount} total={detail.invoice.total} paid={detail.paid} balance={detail.balance} />
+                <DocumentTotalsSummary subtotal={detail.invoice.subtotal} taxRate={detail.invoice.taxRate} taxAmount={detail.invoice.taxAmount} cgstAmount={detail.invoice.cgstAmount} sgstAmount={detail.invoice.sgstAmount} igstAmount={detail.invoice.igstAmount} discount={detail.invoice.discount} total={detail.invoice.total} currency={detailCurrency} paid={detail.paid} balance={detail.balance} />
                 {detail.creditsTotal > 0 && (
                   <p className="flex justify-between text-sm">
                     <span className="text-muted-foreground">Credit notes applied</span>
-                    <span>-{formatCurrency(detail.creditsTotal)}</span>
+                    <span>-{formatCurrency(detail.creditsTotal, detailCurrency)}</span>
                   </p>
                 )}
               </div>
+              {detail.payments.length > 0 && (
+                <div className="space-y-2 border-t pt-3">
+                  <p className="font-medium">Payment history</p>
+                  <ul className="divide-y">
+                    {detail.payments.map((payment, index) => (
+                      <li key={`${payment.paymentDate}-${index}`} className="flex justify-between gap-4 py-2">
+                        <span className="min-w-0">
+                          {formatDate(payment.paymentDate)}
+                          <span className="block text-xs text-muted-foreground">
+                            {portalPaymentMethodLabel(payment.paymentMethod)}
+                            {payment.reference && <> · <span className="font-mono">{payment.reference}</span></>}
+                          </span>
+                        </span>
+                        <span className="shrink-0 text-right font-medium">
+                          {formatCurrency(payment.amount, detailCurrency)}
+                          {Number(payment.tdsAmount ?? 0) > 0 && (
+                            <span className="block text-xs font-normal text-muted-foreground">+ {formatCurrency(Number(payment.tdsAmount), detailCurrency)} TDS</span>
+                          )}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
               {detail.invoice.notes && <p className="text-muted-foreground">{detail.invoice.notes}</p>}
               {detail.invoice.status !== "paid" && detail.invoice.status !== "cancelled" && detail.balance > 0 && (
                 viewOnly ? (
@@ -166,7 +205,7 @@ export function PortalInvoices() {
                   <div className="space-y-2">
                     <Button asChild className="min-h-11 w-full">
                       <a href={detail.paymentLink.url} target="_blank" rel="noopener noreferrer">
-                        Pay invoice · {formatCurrency(detail.balance)}
+                        Pay invoice · {formatCurrency(detail.balance, detailCurrency)}
                       </a>
                     </Button>
                     <p className="text-xs text-muted-foreground">

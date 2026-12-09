@@ -5,7 +5,7 @@ import { formatCurrency } from "@/lib/finance/money"
  * view dialogs and the client portal invoice detail. Callers supply the
  * surrounding box (border, muted panel, portal top rule).
  */
-export function DocumentTotalsSummary({ subtotal, taxRate, taxAmount, cgstAmount, sgstAmount, igstAmount, discount, total, paid, balance, accent = false }: {
+export function DocumentTotalsSummary({ subtotal, taxRate, taxAmount, cgstAmount, sgstAmount, igstAmount, discount, total, paid, balance, currency = "INR", accent = false }: {
   subtotal: number
   taxRate?: number | null
   taxAmount?: number | null
@@ -16,6 +16,7 @@ export function DocumentTotalsSummary({ subtotal, taxRate, taxAmount, cgstAmount
   total: number
   paid?: number
   balance?: number
+  currency?: string
   accent?: boolean
 }) {
   const cgst = cgstAmount == null ? null : Number(cgstAmount)
@@ -29,52 +30,52 @@ export function DocumentTotalsSummary({ subtotal, taxRate, taxAmount, cgstAmount
     <>
       <div className="flex justify-between text-sm">
         <span className="text-muted-foreground">Subtotal</span>
-        <span>{formatCurrency(subtotal)}</span>
+        <span>{formatCurrency(subtotal, currency)}</span>
       </div>
       {showSplit && (
         <>
           <div className="flex justify-between text-sm">
             <span className="text-muted-foreground">CGST ({halfRate}%)</span>
-            <span>{formatCurrency(cgst ?? 0)}</span>
+            <span>{formatCurrency(cgst ?? 0, currency)}</span>
           </div>
           <div className="flex justify-between text-sm">
             <span className="text-muted-foreground">SGST ({halfRate}%)</span>
-            <span>{formatCurrency(sgst ?? 0)}</span>
+            <span>{formatCurrency(sgst ?? 0, currency)}</span>
           </div>
         </>
       )}
       {showIgst && (
         <div className="flex justify-between text-sm">
           <span className="text-muted-foreground">IGST ({taxRate}%)</span>
-          <span>{formatCurrency(igst)}</span>
+          <span>{formatCurrency(igst, currency)}</span>
         </div>
       )}
       {showTax && (
         <div className="flex justify-between text-sm">
           <span className="text-muted-foreground">Tax ({taxRate}%)</span>
-          <span>{formatCurrency(taxAmount ?? 0)}</span>
+          <span>{formatCurrency(taxAmount ?? 0, currency)}</span>
         </div>
       )}
       {Number(discount ?? 0) > 0 && (
         <div className={`flex justify-between text-sm ${accent ? "text-destructive" : ""}`}>
           <span className={accent ? "" : "text-muted-foreground"}>Discount</span>
-          <span>-{formatCurrency(discount ?? 0)}</span>
+          <span>-{formatCurrency(discount ?? 0, currency)}</span>
         </div>
       )}
       <div className={`flex justify-between border-t pt-2 ${accent ? "font-bold text-lg" : "font-semibold"}`}>
         <span>Total</span>
-        <span className={accent ? "text-primary" : undefined}>{formatCurrency(total)}</span>
+        <span className={accent ? "text-primary" : undefined}>{formatCurrency(total, currency)}</span>
       </div>
       {paid !== undefined && paid > 0 && (
         <div className="flex justify-between text-sm">
           <span className="text-muted-foreground">Paid so far</span>
-          <span>{formatCurrency(paid)}</span>
+          <span>{formatCurrency(paid, currency)}</span>
         </div>
       )}
       {paid !== undefined && paid > 0 && balance !== undefined && balance > 0 && (
         <div className="flex justify-between text-sm font-medium">
           <span>Balance due</span>
-          <span>{formatCurrency(balance)}</span>
+          <span>{formatCurrency(balance, currency)}</span>
         </div>
       )}
     </>
