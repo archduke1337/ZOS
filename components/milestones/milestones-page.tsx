@@ -200,7 +200,14 @@ export function MilestonesPage() {
                   <TableRow key={m.$id}>
                     <TableCell className="font-mono text-muted-foreground">{m.sortOrder}</TableCell>
                     <TableCell className="font-medium">{m.name}</TableCell>
-                    <TableCell><Badge variant={cfg.variant}>{cfg.label}</Badge></TableCell>
+                    <TableCell>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <Badge variant={cfg.variant}>{cfg.label}</Badge>
+                        {m.clientApprovedAt && (
+                          <Badge variant="secondary">Client approved {formatDate(m.clientApprovedAt)}</Badge>
+                        )}
+                      </div>
+                    </TableCell>
                     <TableCell>{m.dueDate ? formatDate(m.dueDate) : "—"}</TableCell>
                     <TableCell className="max-w-[200px] truncate text-muted-foreground">{m.description || "—"}</TableCell>
                     <TableCell>

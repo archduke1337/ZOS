@@ -8,7 +8,7 @@ import { formatLongDate } from "@/lib/dates"
 import { useDragMove } from "@/components/delivery/use-drag-move"
 import { FormDialog } from "@/components/ui/form-dialog"
 
-import { formatDate, isOverdueDate, localDateKey } from "@/lib/dates"
+import { formatDate, formatDateTime, isOverdueDate, localDateKey } from "@/lib/dates"
 import { BoardChangeDialog } from "@/components/delivery/board-change-dialog"
 import { relationId } from "@/lib/appwrite/activity-project"
 import { PageHeading } from "@/components/ui/page-heading"
@@ -39,8 +39,9 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog"
 import { KanbanSkeleton } from "@/components/dashboard/loading-skeleton"
-import { useProjects, useClients, useTasks } from "@/hooks/use-data"
-import { createProject, updateProject, deleteProject } from "@/lib/appwrite/data-actions"
+import { useProjects, useClients, useTasks, useProjectComments } from "@/hooks/use-data"
+import { createProject, updateProject, deleteProject, addProjectComment } from "@/lib/appwrite/data-actions"
+import { Textarea } from "@/components/ui/textarea"
 import type { Task, Project } from "@/lib/appwrite/types"
 import { useToast } from "@/hooks/use-toast"
 import { projectSchema } from "@/lib/validations/project"
@@ -68,6 +69,79 @@ const statusColumns: { id: ProjectStatus; title: string; color: string }[] = [
   { id: "completed", title: "Completed", color: "bg-neutral-500" },
   { id: "cancelled", title: "Cancelled", color: "bg-neutral-500" },
 ]
+
+function ProjectCommentsSection({ projectId }: { projectId: string }) {
+  const { comments, isLoading, isError, mutate } = useProjectComments(projectId)
+  const { toast } = useToast()
+  const [commentBody, setCommentBody] = useState("")
+  const [isPending, startTransition] = useTransition()
+
+  function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const body = commentBody.trim()
+    if (!body || isPending) return
+    startTransition(async () => {
+      try {
+        await addProjectComment(projectId, body)
+        setCommentBody("")
+        await mutate()
+      } catch (error) {
+        toastActionError(toast, error, "Could not post your reply. Try again.")
+      }
+    })
+  }
+
+  return (
+    <div className="space-y-3 border-t pt-4">
+      <Label className="text-sm text-muted-foreground">Client comments</Label>
+      {isLoading ? (
+        <p className="text-sm text-muted-foreground">Loading comments…</p>
+      ) : isError ? (
+        <div role="alert" className="space-y-2">
+          <p className="text-sm text-destructive">Comments could not be loaded.</p>
+          <Button type="button" size="sm" variant="outline" className="min-h-11 sm:min-h-8" onClick={() => { void mutate() }}>Try again</Button>
+        </div>
+      ) : comments.length === 0 ? (
+        <p className="text-sm text-muted-foreground">No comments yet. The client will see your reply in their portal.</p>
+      ) : (
+        <div className="max-h-64 space-y-2 overflow-y-auto pr-1">
+          {comments.map(comment => {
+            const isStaff = comment.authorType === "staff"
+            return (
+              <div key={comment.$id} className={`flex ${isStaff ? "justify-end" : "justify-start"}`}>
+                <div className={`max-w-[85%] rounded-lg border p-3 ${isStaff ? "border-primary/20 bg-primary/10" : "bg-muted/40"}`}>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-sm font-medium">{comment.userName}</span>
+                    {isStaff
+                      ? <Badge variant="secondary">Agency</Badge>
+                      : <Badge variant="outline">Client</Badge>}
+                    <span className="text-xs text-muted-foreground">{formatDateTime(comment.$createdAt)}</span>
+                  </div>
+                  <p className="mt-1 whitespace-pre-wrap break-words text-sm">{comment.body}</p>
+                </div>
+              </div>
+            )
+          })}
+        </div>
+      )}
+      <form onSubmit={handleSubmit} className="space-y-2">
+        <Textarea
+          aria-label="Reply to client"
+          value={commentBody}
+          onChange={event => setCommentBody(event.target.value)}
+          placeholder="Reply to the client…"
+          maxLength={2000}
+          rows={3}
+        />
+        <div className="flex justify-end">
+          <Button type="submit" size="sm" className="min-h-11 sm:min-h-8" disabled={isPending || !commentBody.trim()}>
+            {isPending ? "Posting…" : "Post reply"}
+          </Button>
+        </div>
+      </form>
+    </div>
+  )
+}
 
 export function ProjectsPage() {
   const { projects, isLoading: projectsLoading, mutate: mutateProjects } = useProjects()
@@ -576,6 +650,8 @@ export function ProjectsPage() {
                 </div>
 
                 <AuditTimestamps createdAt={viewingProject.$createdAt} updatedAt={viewingProject.$updatedAt} />
+
+                <ProjectCommentsSection projectId={viewingProject.$id} />
               </div>
               <DialogFooter>
                 <Button variant="outline" onClick={() => setViewingProject(null)}>Close</Button>

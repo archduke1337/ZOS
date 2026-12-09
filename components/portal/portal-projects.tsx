@@ -13,6 +13,8 @@ import { Input } from "@/components/ui/input"
 import { useState } from "react"
 import { projectStatusConfig } from "@/lib/ui/status"
 import { DataLoadError } from "@/components/ui/data-load-error"
+import Link from "next/link"
+import { Button } from "@/components/ui/button"
 
 export function PortalProjects() {
   const { projects, isLoading, isError, mutate } = usePortalProjects()
@@ -50,8 +52,10 @@ export function PortalProjects() {
             {filtered.map((p) => (
               <Card key={p.$id}>
                 <CardHeader className="pb-2">
-                  <div className="flex items-start justify-between">
-                    <CardTitle className="text-base">{p.name}</CardTitle>
+                  <div className="flex items-start justify-between gap-2">
+                    <CardTitle className="text-base">
+                      <Link href={`/portal/projects/${p.$id}`} className="hover:underline">{p.name}</Link>
+                    </CardTitle>
                     <Badge variant={projectStatusConfig[p.status]?.variant ?? "secondary"}>{projectStatusConfig[p.status]?.label ?? p.status}</Badge>
                   </div>
                 </CardHeader>
@@ -62,6 +66,11 @@ export function PortalProjects() {
                     {p.expectedEndDate && (
                       <span>Due: {formatDate(p.expectedEndDate)}</span>
                     )}
+                  </div>
+                  <div className="pt-2">
+                    <Button asChild size="sm" variant="outline" className="min-h-11 w-full sm:min-h-8">
+                      <Link href={`/portal/projects/${p.$id}`}>View details</Link>
+                    </Button>
                   </div>
                 </CardContent>
               </Card>

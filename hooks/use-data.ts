@@ -41,6 +41,9 @@ import {
   getInvoiceItems,
   getQuotationItems,
   getPortalInvoiceDetail,
+  getPortalProjectDetail,
+  getPortalProjectComments,
+  getProjectComments,
 } from "@/lib/appwrite/data-actions"
 import type { PublicPaymentProvider } from "@/lib/payments/types"
 import type { DashboardOverviewData } from "@/lib/dashboard/overview"
@@ -460,4 +463,31 @@ export const workspacePaymentsKey = ["workspacePayments"] as const
 export function useWorkspacePayments(options = realtimeOptions) {
   const { data, isLoading, isValidating, isError, refresh } = useAction(workspacePaymentsKey, () => getWorkspacePayments(), options)
   return { payments: data ?? [], isLoading, isValidating, isError, refresh }
+}
+
+export function usePortalProjectDetail(projectId: string | null | undefined) {
+  const { data, isLoading, isError, mutate } = useAction(
+    projectId ? ["portalProjectDetail", projectId] : null,
+    () => getPortalProjectDetail(projectId!),
+    realtimeOptions,
+  )
+  return { detail: data ?? null, isLoading, isError, mutate }
+}
+
+export function usePortalProjectComments(projectId: string | null | undefined) {
+  const { data, isLoading, isError, mutate } = useAction(
+    projectId ? ["portalProjectComments", projectId] : null,
+    () => getPortalProjectComments(projectId!),
+    realtimeOptions,
+  )
+  return { comments: data ?? [], isLoading, isError, mutate }
+}
+
+export function useProjectComments(projectId: string | null | undefined) {
+  const { data, isLoading, isError, mutate } = useAction(
+    projectId ? ["projectComments", projectId] : null,
+    () => getProjectComments(projectId!),
+    realtimeOptions,
+  )
+  return { comments: data ?? [], isLoading, isError, mutate }
 }
