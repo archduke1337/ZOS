@@ -13,13 +13,14 @@ import { AuthField } from "./auth-field"
 import { AuthSubmitButton } from "./auth-submit-button"
 import { useAuthSubmit } from "./use-auth-submit"
 
-export function SignupForm({ inviteRequired, createOrganization, invitation, redirectPath }: { inviteRequired: boolean; createOrganization: boolean; invitation?: string; redirectPath?: string }) {
+export function SignupForm({ inviteRequired, createOrganization, invitation, invitedEmail, redirectPath }: { inviteRequired: boolean; createOrganization: boolean; invitation?: string; invitedEmail?: string; redirectPath?: string }) {
   const {
     register,
     handleSubmit,
     formState: { errors, isSubmitting },
   } = useForm<SignupInput>({
     resolver: zodResolver(signupSchema),
+    defaultValues: { email: invitedEmail ?? "" },
   })
   const { error, submit } = useAuthSubmit(signUp, "Failed to create account", () => {
     window.location.replace(postAuthDestination({ invitation, createOrganization, redirectPath, origin: window.location.origin, fallback: "/access" }))
@@ -46,7 +47,7 @@ export function SignupForm({ inviteRequired, createOrganization, invitation, red
           <AuthField id="name" label="Full Name" error={errors.name?.message}>
             <Input id="name" type="text" placeholder="John Doe" autoComplete="name" {...register("name")} />
           </AuthField>
-          <AuthField id="email" label="Email" error={errors.email?.message}>
+          <AuthField id="email" label="Email" error={errors.email?.message} description={invitedEmail ? `Use the invited email address: ${invitedEmail}` : undefined}>
             <Input id="email" type="email" placeholder="you@example.com" autoComplete="email" {...register("email")} />
           </AuthField>
           <AuthField id="password" label="Password" error={errors.password?.message}>

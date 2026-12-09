@@ -8,6 +8,7 @@ import Link from "next/link"
 import type { ReactNode } from "react"
 import { connection } from "next/server"
 import { getSignupMode, selfServeSignupAvailable } from "@/lib/auth/signup-policy"
+import { findInvitationByToken } from "@/lib/workspaces/invite-store"
 import { redirect } from "next/navigation"
 
 function Notice({ title, body, href, action }: { title: string; body: ReactNode; href: string; action: string }) {
@@ -50,7 +51,11 @@ export default async function SignupPage({ searchParams }: { searchParams: Promi
     )
   }
 
+  const invitedEmail = invitation
+    ? (await findInvitationByToken(invitation).catch(() => null))?.email
+    : undefined
+
   return (
-    <SignupForm invitation={invitation} createOrganization={createOrganization} inviteRequired={mode === "invite" && !invitation} redirectPath={params.redirect} />
+    <SignupForm invitation={invitation} invitedEmail={invitedEmail} createOrganization={createOrganization} inviteRequired={mode === "invite" && !invitation} redirectPath={params.redirect} />
   )
 }
