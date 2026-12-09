@@ -7,7 +7,7 @@ import { relationId } from "@/lib/appwrite/activity-project"
 import { PageHeading } from "@/components/ui/page-heading"
 
 import { useEffect, useRef, useState, useTransition, type FormEvent } from "react"
-import { mutate as globalSWRMutate } from "swr"
+import useSWR, { mutate as globalSWRMutate } from "swr"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -28,7 +28,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { TableSkeleton } from "@/components/dashboard/loading-skeleton"
 import { useInvoiceItems, useInvoicesInfinite, useInvoiceStats, useClients, useProjects, useWorkspacePayments, usePaymentProviders } from "@/hooks/use-data"
 import { PaymentOptions } from "@/components/payments/payment-options"
-import { createInvoice, createStaffPaymentLink, resendStaffPaymentLinkNotification, sendInvoiceEmail, updateInvoice, deleteInvoice, recordPayment, getInvoice, getInvoiceItems, getInstallmentDraftSource, getQuotationDraftSource } from "@/lib/appwrite/data-actions"
+import { createCreditNote, createInvoice, createStaffPaymentLink, deleteCreditNote, getCreditNotes, resendStaffPaymentLinkNotification, sendInvoiceEmail, updateInvoice, deleteInvoice, recordPayment, getInvoice, getInvoiceItems, getInstallmentDraftSource, getQuotationDraftSource, getRecurringInvoices, createRecurringInvoice, updateRecurringInvoice, deleteRecurringInvoice } from "@/lib/appwrite/data-actions"
 import { useToast } from "@/hooks/use-toast"
 import { formatCurrency } from "@/lib/finance/money"
 import { remainingCents } from "@/lib/finance/invoice-state"
@@ -38,7 +38,7 @@ import { ClientProjectFields, TaxDiscountFields } from "@/components/finance/doc
 import { TemplatePicker } from "@/components/templates/template-picker"
 import { FormDialog } from "@/components/ui/form-dialog"
 import { DraftLineItemsEditor, LineItemsEditor as DocumentLineItemsEditor } from "@/components/finance/line-items-editor"
-import type { Invoice, Client } from "@/lib/appwrite/types"
+import type { Invoice, Client, RecurringInvoice } from "@/lib/appwrite/types"
 import {
   Plus, MoreHorizontal, Send, Trash2, FileText, Copy,
   Filter, TrendingUp, Clock, CheckCircle2, AlertTriangle, Eye,
@@ -130,6 +130,174 @@ function emptyInvoiceForm(): InvoiceFormState {
     installmentId: "",
     initiatePayment: true,
   }
+}
+
+interface RecurringInvoiceForm {
+  clientId: string
+  amount: string
+  intervalMonths: string
+  nextDate: string
+  description: string
+  notes: string
+}
+
+function emptyRecurringInvoiceForm(): RecurringInvoiceForm {
+  return { clientId: "", amount: "", intervalMonths: "1", nextDate: dateInDays(30), description: "", notes: "" }
+}
+
+const RECURRING_INTERVAL_OPTIONS = [
+  { value: "1", label: "Every month" },
+  { value: "3", label: "Every 3 months" },
+  { value: "6", label: "Every 6 months" },
+  { value: "12", label: "Every 12 months" },
+]
+
+function RecurringInvoicesPanel({ clients }: { clients: Client[] }) {
+  const { toast } = useToast()
+  const { data: recurringInvoices = [], isLoading, error: recurringError, mutate: mutateRecurring } = useSWR<RecurringInvoice[]>(
+    ["recurringInvoices"],
+    () => getRecurringInvoices(),
+  )
+  const [createOpen, setCreateOpen] = useState(false)
+  const [form, setForm] = useState<RecurringInvoiceForm>(emptyRecurringInvoiceForm)
+  const patchForm = (patch: Partial<RecurringInvoiceForm>) => setForm(current => ({ ...current, ...patch }))
+  const [isPending, startTransition] = useTransition()
+  const amount = Number(form.amount)
+  const canCreate = Boolean(form.clientId && form.nextDate) && Number.isFinite(amount) && amount > 0
+
+  function handleCreate(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!canCreate) return
+    startTransition(async () => {
+      try {
+        await createRecurringInvoice({
+          clientId: form.clientId,
+          amount,
+          intervalMonths: Number(form.intervalMonths),
+          nextDate: form.nextDate,
+          description: form.description.trim() || undefined,
+          notes: form.notes.trim() || undefined,
+        })
+        toast({ title: "Recurring invoice created", description: "The daily cron will draft an invoice on each due date — send it from this list when ready." })
+        setCreateOpen(false)
+        setForm(emptyRecurringInvoiceForm())
+        mutateRecurring()
+      } catch (error) {
+        toastActionError(toast, error, "Failed to create the recurring invoice")
+      }
+    })
+  }
+
+  function handleToggle(row: RecurringInvoice) {
+    startTransition(async () => {
+      try {
+        await updateRecurringInvoice(row.$id, { active: !row.active })
+        toast({ title: row.active ? "Recurring invoice paused" : "Recurring invoice resumed" })
+        mutateRecurring()
+      } catch (error) {
+        toastActionError(toast, error, "Failed to update the recurring invoice")
+      }
+    })
+  }
+
+  function handleDelete(row: RecurringInvoice) {
+    if (!confirmDelete("this recurring invoice schedule", "Future draft invoices for this schedule will stop being created.")) return
+    startTransition(async () => {
+      try {
+        await deleteRecurringInvoice(row.$id)
+        toast({ title: "Recurring invoice deleted" })
+        mutateRecurring()
+      } catch (error) {
+        toastActionError(toast, error, "Failed to delete the recurring invoice")
+      }
+    })
+  }
+
+  return (
+    <Card>
+      <CardHeader className="flex flex-row items-center justify-between pb-2">
+        <CardTitle className="text-sm font-medium">Recurring billing</CardTitle>
+        <FormDialog
+          open={createOpen}
+          onOpenChange={setCreateOpen}
+          title="New recurring invoice"
+          description="The daily cron drafts an invoice on each due date for you to send."
+          pending={isPending}
+          submitDisabled={!canCreate}
+          submitLabel="Create"
+          pendingLabel="Creating..."
+          onSubmit={handleCreate}
+          trigger={<DialogTrigger asChild><Button size="sm" variant="outline"><Plus className="h-4 w-4 mr-1" /> Add schedule</Button></DialogTrigger>}
+        >
+          <div className="space-y-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div className="space-y-2">
+                <Label htmlFor="recurring-client">Client *</Label>
+                <Select value={form.clientId} onValueChange={value => patchForm({ clientId: value })}>
+                  <SelectTrigger id="recurring-client" className="w-full"><SelectValue placeholder="Select a client" /></SelectTrigger>
+                  <SelectContent>
+                    {clients.map(client => <SelectItem key={client.$id} value={client.$id}>{client.name}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="recurring-amount">Amount (₹) *</Label>
+                <Input id="recurring-amount" type="number" required min={0.01} step={0.01} value={form.amount} onChange={e => patchForm({ amount: e.target.value })} />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="recurring-interval">Interval</Label>
+                <Select value={form.intervalMonths} onValueChange={value => patchForm({ intervalMonths: value })}>
+                  <SelectTrigger id="recurring-interval" className="w-full"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    {RECURRING_INTERVAL_OPTIONS.map(option => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="recurring-next-date">First invoice date *</Label>
+                <Input id="recurring-next-date" type="date" required value={form.nextDate} onChange={e => patchForm({ nextDate: e.target.value })} />
+              </div>
+              <div className="space-y-2 sm:col-span-2">
+                <Label htmlFor="recurring-description">Description</Label>
+                <Input id="recurring-description" value={form.description} maxLength={500} onChange={e => patchForm({ description: e.target.value })} placeholder="Monthly retainer, hosting, …" />
+              </div>
+              <div className="space-y-2 sm:col-span-2">
+                <Label htmlFor="recurring-notes">Notes</Label>
+                <Textarea id="recurring-notes" rows={2} maxLength={2000} value={form.notes} onChange={e => patchForm({ notes: e.target.value })} />
+              </div>
+            </div>
+          </div>
+        </FormDialog>
+      </CardHeader>
+      <CardContent>
+        {isLoading ? (
+          <p className="text-sm text-muted-foreground">Loading recurring invoices…</p>
+        ) : recurringError ? (
+          <p role="alert" className="text-sm text-destructive">Could not load recurring invoices.</p>
+        ) : recurringInvoices.length === 0 ? (
+          <p className="text-sm text-muted-foreground">No recurring invoices yet. Add a schedule and the daily cron will draft each invoice for you to send.</p>
+        ) : (
+          <div className="space-y-2">
+            {recurringInvoices.map(row => (
+              <div key={row.$id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3">
+                <div>
+                  <p className="font-medium">{clients.find(client => client.$id === row.clientId)?.name ?? "Unknown client"} · {formatCurrency(row.amount)}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {row.intervalMonths === 1 ? "Every month" : `Every ${row.intervalMonths} months`} · next {formatDate(row.nextDate)}{row.description ? ` · ${row.description}` : ""}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Badge variant={row.active ? "default" : "secondary"}>{row.active ? "Active" : "Paused"}</Badge>
+                  <Button type="button" size="sm" variant="outline" disabled={isPending} onClick={() => handleToggle(row)}>{row.active ? "Pause" : "Resume"}</Button>
+                  <Button type="button" size="icon" variant="ghost" disabled={isPending} aria-label="Delete recurring invoice" onClick={() => handleDelete(row)}><Trash2 className="h-4 w-4" /></Button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  )
 }
 
 export function InvoicesPage() {
@@ -745,6 +913,9 @@ export function InvoicesPage() {
         </Card>
       </div>
 
+      {/* Recurring billing (below the stats cards, above the filters) */}
+      <RecurringInvoicesPanel clients={clients || []} />
+
       {/* Filters */}
       <div className="flex flex-wrap items-center gap-3">
         <Filter className="h-4 w-4 shrink-0 text-muted-foreground" />
@@ -943,8 +1114,13 @@ export function InvoicesPage() {
               )}
 
               <div className="border rounded-lg p-3 space-y-2">
-                <DocumentTotalsSummary subtotal={viewInvoice.subtotal} taxRate={viewInvoice.taxRate} taxAmount={viewInvoice.taxAmount} discount={viewInvoice.discount} total={viewInvoice.total} />
+                <DocumentTotalsSummary subtotal={viewInvoice.subtotal} taxRate={viewInvoice.taxRate} taxAmount={viewInvoice.taxAmount} cgstAmount={viewInvoice.cgstAmount} sgstAmount={viewInvoice.sgstAmount} igstAmount={viewInvoice.igstAmount} discount={viewInvoice.discount} total={viewInvoice.total} />
               </div>
+
+              <CreditNotesBlock
+                invoiceId={viewInvoice.$id}
+                onChanged={() => { mutate(); refreshStats(); void globalSWRMutate(["invoices"]); void globalSWRMutate(["dashboardOverview"]) }}
+              />
 
               {viewInvoice.notes && (
                 <div className="text-sm">
@@ -1125,6 +1301,108 @@ export function InvoicesPage() {
             </div>
           </div>
       </FormDialog>
+    </div>
+  )
+}
+
+/**
+ * Credit notes against the viewed invoice: issued credits reduce the
+ * receivable without moving money; deleting one reopens the balance.
+ */
+function CreditNotesBlock({ invoiceId, onChanged }: { invoiceId: string; onChanged: () => void }) {
+  const { toast } = useToast()
+  const [open, setOpen] = useState(false)
+  const [amount, setAmount] = useState("")
+  const [reason, setReason] = useState("")
+  const [isPending, startTransition] = useTransition()
+  const { data: credits, mutate: mutateCredits } = useSWR(
+    ["creditNotes", invoiceId],
+    () => getCreditNotes(invoiceId),
+    { revalidateOnFocus: false },
+  )
+  const rows = credits ?? []
+
+  function handleCreate(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const parsedAmount = Number(amount)
+    if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) {
+      toast({ title: "Error", description: "Enter a credit amount greater than 0", variant: "destructive" })
+      return
+    }
+    startTransition(async () => {
+      try {
+        await createCreditNote(invoiceId, parsedAmount, reason.trim() || undefined)
+        toast({ title: "Credit note issued", description: `${formatCurrency(parsedAmount)} credited against this invoice.` })
+        setOpen(false)
+        setAmount("")
+        setReason("")
+        await mutateCredits()
+        onChanged()
+      } catch (error) {
+        toastActionError(toast, error, "Failed to issue credit note")
+      }
+    })
+  }
+
+  function handleDelete(id: string) {
+    if (!confirmDelete("this credit note", "The credited amount becomes due again.")) return
+    startTransition(async () => {
+      try {
+        await deleteCreditNote(id)
+        toast({ title: "Credit note deleted" })
+        await mutateCredits()
+        onChanged()
+      } catch (error) {
+        toastActionError(toast, error, "Failed to delete credit note")
+      }
+    })
+  }
+
+  return (
+    <div className="space-y-2">
+      <div className="flex items-center justify-between">
+        <p className="text-sm font-medium">Credit notes</p>
+        <FormDialog
+          open={open}
+          onOpenChange={setOpen}
+          title="Issue credit note"
+          description="Reduces what the client owes on this invoice (no money moves)."
+          pending={isPending}
+          submitLabel="Issue credit"
+          pendingLabel="Issuing..."
+          onSubmit={handleCreate}
+        >
+          <div className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="credit-amount">Amount (₹)</Label>
+              <Input id="credit-amount" type="number" min={0.01} step={0.01} required value={amount} onChange={e => setAmount(e.target.value)} placeholder="0.00" />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="credit-reason">Reason</Label>
+              <Textarea id="credit-reason" value={reason} onChange={e => setReason(e.target.value)} placeholder="e.g. Discount agreed after invoice was issued" rows={2} />
+            </div>
+          </div>
+        </FormDialog>
+        <Button type="button" size="sm" variant="outline" onClick={() => setOpen(true)}>Issue credit note</Button>
+      </div>
+      {rows.length === 0 ? (
+        <p className="text-xs text-muted-foreground">No credit notes on this invoice.</p>
+      ) : (
+        <ul className="space-y-1">
+          {rows.map(credit => (
+            <li key={credit.$id} className="flex items-center justify-between gap-2 rounded-md border px-3 py-2 text-sm">
+              <span className="min-w-0">
+                <span className="font-medium">{formatCurrency(credit.amount)}</span>
+                {credit.reason && <span className="text-muted-foreground"> · {credit.reason}</span>}
+                <span className="block text-xs text-muted-foreground">{formatDate(credit.$createdAt)}</span>
+              </span>
+              <Button type="button" size="sm" variant="ghost" disabled={isPending} aria-label="Delete credit note" onClick={() => handleDelete(credit.$id)}>
+                <Trash2 className="h-4 w-4" />
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   )
 }
