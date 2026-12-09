@@ -71,7 +71,7 @@ export const TERMS_SECTIONS: LegalSection[] = [
   {
     heading: "Governing law",
     paragraphs: [
-      "These terms are governed by the laws of India. The parties will first try to resolve any dispute in good faith, and subject to applicable law the courts at [City], India have exclusive jurisdiction over any dispute arising from these terms.",
+      "These terms are governed by the laws of India. The parties will first try to resolve any dispute in good faith, and subject to applicable law the competent courts in India have exclusive jurisdiction over any dispute arising from these terms.",
     ],
   },
   {
@@ -84,7 +84,7 @@ export const TERMS_SECTIONS: LegalSection[] = [
   {
     heading: "Contact",
     paragraphs: [
-      "Questions about these terms can be sent to {agency} at [contact email] or [contact phone].",
+      "Questions about these terms can be sent to {agency} at founder@zocav.tech.",
     ],
   },
 ]
@@ -122,7 +122,7 @@ export const PRIVACY_SECTIONS: LegalSection[] = [
   {
     heading: "Your rights",
     paragraphs: [
-      "In line with the Digital Personal Data Protection Act, 2023, you may request access to your personal data, correction of inaccurate data, erasure of data that is no longer needed (subject to legal retention duties), and withdrawal of consent for optional processing. To make a request, contact {agency} at [contact email].",
+      "In line with the Digital Personal Data Protection Act, 2023, you may request access to your personal data, correction of inaccurate data, erasure of data that is no longer needed (subject to legal retention duties), and withdrawal of consent for optional processing. To make a request, contact {agency} at founder@zocav.tech.",
       "We will respond to verified requests within a reasonable time and in accordance with applicable law.",
     ],
   },
@@ -136,7 +136,7 @@ export const PRIVACY_SECTIONS: LegalSection[] = [
     heading: "Security and contact",
     paragraphs: [
       "We apply reasonable technical and organisational safeguards, including access controls and encrypted connections, to protect personal data. No system is completely secure, so please also keep your sign-in details confidential.",
-      "Questions or grievances about this policy can be sent to {agency} at [contact email] or [contact phone].",
+      "Questions or grievances about this policy can be sent to {agency} at founder@zocav.tech.",
     ],
   },
 ]
