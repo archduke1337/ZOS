@@ -19,22 +19,24 @@ export const DEFAULT_TEMPLATES: TemplateSeed[] = [
   {
     kind: "invoice",
     name: "Standard payment terms",
-    description: "Payment due date, accepted methods and a brief late-payment note for invoice notes.",
+    description: "Due date, payment methods, TDS note and dispute window for invoice notes.",
     body: `Payment terms
 
 Invoice {{invoice_number}} for {{amount}} is due by {{due_date}}.
 
-Please pay by bank transfer, UPI or card using the details on this invoice. If you are paying by transfer, include the invoice number as the payment reference so we can match it quickly.
+You can pay securely using the payment link sent with this invoice (UPI, card or net banking), or by bank transfer using the details shared separately. Please quote the invoice number as your payment reference so we can match it quickly.
 
-If anything on this invoice looks incorrect, please let us know before the due date and we will reissue it.
+If your accounts team deducts TDS on this payment, please share the TDS details/certificate once deposited so we can reconcile the balance.
 
-A late-payment fee may apply to amounts unpaid after {{due_date}}. Thank you for your business.`,
+If anything on this invoice looks incorrect, write to us within 7 days of the invoice date and we will look into it right away. Amounts unpaid after {{due_date}} may attract a late fee, and work may be paused until the account is current.
+
+Thank you for your business, {{client_name}}.`,
   },
   {
     kind: "invoice",
     name: "Bank transfer details + thank you",
-    description: "Bank-transfer instructions with placeholders to fill in, plus a short thank-you note.",
-    body: `Thank you, {{client_name}} — please use the bank details below for this payment.
+    description: "Bank-transfer instructions with placeholders to fill in, plus UTR confirmation request.",
+    body: `Thank you, {{client_name}} — please use the bank details below for invoice {{invoice_number}} ({{amount}}, due {{due_date}}).
 
 Bank: [Bank]
 Account name: [Account Name]
@@ -42,102 +44,117 @@ Account number: [Account Number]
 IFSC: [IFSC]
 Branch: [Branch]
 
-Please include your invoice number as the transfer reference. Once payment is made, send us the UTR/reference number and we will confirm receipt right away.
+Please include the invoice number as the transfer reference. Once you have paid, send us the UTR/reference number and we will confirm receipt promptly. If your team deducts TDS, sharing the TDS details helps us close the invoice without follow-ups.
 
 Replace the bracketed details above with the current account details before sending this invoice.`,
   },
   {
     kind: "quotation",
     name: "Standard proposal cover",
-    description: "Short opening note for a quotation: what the proposal covers and how long pricing holds.",
+    description: "Opening note for a quotation: understanding, what is covered, validity and next steps.",
     body: `Thank you for asking us to look at {{project_name}}.
 
-This quotation sets out the scope, deliverables, timeline and investment for the work described below. Pricing in this document is based on the information currently available and holds until {{valid_until}}.
+We have put together this quotation based on our understanding of your requirement. It sets out the scope of work, deliverables, timeline and investment, so you can see exactly what is included before we begin.
 
-If any part of the scope changes, we will confirm the revised investment in writing before proceeding, so there are no surprises later.
+Pricing in this proposal is based on the information available today and holds until {{valid_until}}. If any part of the scope changes, we will confirm the revised investment in writing before proceeding — the number we agree is the number you pay.
 
-We would be glad to walk you through this proposal on a short call.`,
+Next step is simple: accept this quotation in the portal (or reply to us), and we will share the kickoff plan and schedule the start.
+
+Happy to walk you through this on a short call if anything is unclear.`,
   },
   {
     kind: "quotation",
     name: "3-day validity offer",
-    description: "Urgency variant: pricing explicitly valid for 3 days from the quotation date.",
+    description: "Short validity window: pricing and slot reserved for 3 days from the quotation date.",
     body: `This quotation is valid for 3 days from the date of issue, until {{valid_until}}.
 
-The pricing and availability in this offer are reserved for that period only. After {{valid_until}}, we may need to revisit the quote if team availability or third-party costs have changed.
+We are reserving the team slot and the pricing below for this window so we can start on the timeline discussed. After {{valid_until}}, we may need to revisit the quote if team availability or third-party costs have changed.
 
-To accept, simply reply confirming you would like to proceed and we will hold the slot and share next steps.
+To accept, approve the quotation in the portal before it expires and we will hold the slot and share next steps right away. If you simply need a little more time, write to us — a short extension is usually no problem.
 
 Questions before then? We are happy to clarify anything in the scope or timeline.`,
   },
   {
     kind: "quotation",
     name: "Scope and assumptions",
-    description: "Scope paragraph plus the usual assumptions and exclusions, for quotation notes.",
+    description: "Detailed scope paragraph with assumptions, review turnaround and exclusions.",
     body: `Scope of services
 
 {{scope_of_services}}
 
-Assumptions
-1. Content, images and access credentials needed for the work will be provided by the client within the agreed timeline.
-2. Two rounds of revisions are included unless stated otherwise in the quotation items.
-3. The timeline assumes timely feedback at each review stage.
+How we will work together
+1. Content, images, creatives and access credentials needed for the work will be provided by you within the agreed timeline.
+2. Each deliverable includes up to 2 rounds of revisions. A revision round is one consolidated set of feedback on a shared preview.
+3. Reviews: we will need your consolidated feedback within 2 business days at each stage to hold the timeline. New requirements discovered during review are quoted separately before we start them.
+4. Timelines assume single-point coordination from your side and timely provision of inputs.
 
-Not included unless listed in the quotation items: third-party licences, stock purchases, paid advertising spend and work outside the scope above. Any additional work will be quoted separately before it starts.`,
+Not included unless listed in the quotation items: third-party licences and subscriptions, stock purchases, paid advertising spend, and work outside the scope above. Any additional work will be estimated and approved by you before it begins, so there are no surprise bills.`,
   },
   {
     kind: "contract",
     name: "Master Services Agreement (short)",
-    description: "Short-form MSA draft with numbered clauses — for admin/legal review before use.",
-    body: `Master Services Agreement (short)
+    description: "Short-form MSA draft: services, fees, payment, IP, confidentiality, termination and liability.",
+    body: `Master Services Agreement
 
-This Agreement is between {{agency_name}} ("Provider") and {{client_company}} ("Client"), effective from the start date below.
+This Agreement is between {{agency_name}} ("Provider") and {{client_company}} ("Client"), and takes effect on the start date below.
 
-1. Services. Provider will deliver the following services: {{scope_of_services}}.
-2. Term. This Agreement begins on {{start_date}} and continues until {{end_date}}, unless terminated earlier under clause 7.
-3. Fees. The total value for the services is {{total_value}}, payable within {{payment_terms_days}} days of each invoice.
-4. Revisions. The scope may be changed only through a written amendment signed by both parties.
-5. Intellectual property. On full payment, final deliverables produced for the Client become the Client's property. Provider retains ownership of pre-existing tools, templates and know-how used to deliver the services.
-6. Confidentiality. Each party will keep the other's confidential information private and use it only to perform this Agreement.
-7. Termination. Either party may terminate with written notice if the other materially breaches this Agreement and does not cure the breach within 14 days.
-8. Liability. Neither party is liable for indirect or consequential loss. Total liability under this Agreement is capped at the amounts paid under it.
-9. Governing law. This Agreement is governed by the laws of India, and the courts of {{jurisdiction_city}} have jurisdiction.
+1. Services. Provider will provide: {{scope_of_services}}. Each engagement may be described further in a Statement of Work signed under this Agreement.
+2. Term. This Agreement begins on {{start_date}} and continues until {{end_date}}, unless terminated earlier under clause 8. Services under a signed Statement of Work continue until that work is completed and paid for.
+3. Fees and taxes. Fees are as set out in the applicable quotation or Statement of Work (indicative total: {{total_value}}), plus applicable taxes. Provider may revise rates on 30 days' written notice for work not yet started.
+4. Payment. Invoices are payable within {{payment_terms_days}} days of issue. Amounts unpaid after the due date may attract interest of 1.5% per month, and Provider may pause work until the account is current. If Client deducts tax at source, Client will share the TDS certificate/details promptly.
+5. Revisions. Each deliverable includes up to 2 revision rounds within the agreed scope. Material changes to scope, timeline or deliverables require a written amendment before the changed work starts.
+6. Intellectual property. Until the relevant invoice is paid in full, all work product remains Provider's property and previews may be used only for review. On full payment, ownership of final deliverables produced for Client transfers to Client (third-party and open-source components remain under their own licences). Provider retains its pre-existing tools, templates and know-how, and may describe the work in its portfolio unless Client objects in writing.
+7. Confidentiality. Each party will keep the other's non-public information confidential, use it only to perform this Agreement, and protect it with reasonable care. This duty continues for 3 years after disclosure. Information that becomes public without breach, or was already known, is not confidential.
+8. Termination. Either party may terminate on 30 days' written notice. Either party may terminate immediately for material breach not cured within 14 days of written notice. Fees for work done up to termination remain payable.
+9. Liability. To the extent permitted by law, neither party is liable for indirect or consequential loss. Provider's total liability is capped at the fees paid under the applicable Statement of Work in the 12 months before the claim. Nothing limits liability that cannot be limited by law.
+10. Governing law. This Agreement is governed by the laws of India, and the courts of {{jurisdiction_city}} have exclusive jurisdiction. Notices under this Agreement may be sent by email to the addresses on record.
 
 Draft — for review before signature.`,
   },
   {
     kind: "contract",
     name: "Statement of Work",
-    description: "Per-project SOW: project name, deliverables list and total value.",
+    description: "Per-project SOW: objective, deliverables, milestones, fees and acceptance.",
     body: `Statement of Work — {{project_name}}
 
-This Statement of Work forms part of the agreement between the parties and describes a specific engagement.
+This Statement of Work ("SOW") is issued under the agreement between {{agency_name}} and {{client_company}} and describes one specific engagement.
 
-Project: {{project_name}}
+Objective
+{{scope_of_services}}
 
 Deliverables
 {{deliverables}}
 
-Total value: {{total_value}}
+Timeline and milestones
+To be completed per the milestone schedule shared with this SOW. Client will review each deliverable within 5 business days of delivery; if no written objection is received in that period, the deliverable is deemed accepted.
 
-Milestones and payment schedule are as set out in the associated quotation/invoice. Work begins once this Statement of Work is approved in writing by the Client.
+Fees
+Total value: {{total_value}}, payable within {{payment_terms_days}} days of each invoice, plus applicable taxes. If Client deducts TDS, please share the TDS details/certificate so we can reconcile.
 
-Any changes to deliverables, timeline or value require a written amendment to this Statement of Work before the changed work starts.`,
+Assumptions
+1. Inputs, content and access needed for the work will be provided by Client as per the agreed schedule.
+2. Two revision rounds are included per deliverable within the agreed scope.
+3. Changes to deliverables, timeline or value require a written amendment to this SOW, agreed before the changed work starts.
+
+Work on this SOW begins once it is accepted below. Unaccepted or superseded versions of this SOW have no effect.
+
+Draft — for review before signature.`,
   },
   {
     kind: "contract",
     name: "Mutual NDA",
-    description: "Short mutual confidentiality agreement draft — for admin/legal review before use.",
+    description: "Short mutual confidentiality draft: definition, purpose, obligations and term.",
     body: `Mutual Non-Disclosure Agreement
 
-This Agreement between {{agency_name}} ("Disclosing Party" / "Receiving Party", as applicable) and {{client_company}} takes effect on {{effective_date}}.
+This Agreement between {{agency_name}} and {{client_company}} takes effect on {{effective_date}}. Either party may be a "Disclosing Party" or a "Receiving Party" depending on what it shares.
 
-1. Purpose. The parties will share confidential information held solely for {{purpose_note}}.
-2. Confidential information. Non-public business, technical or financial information shared by either party, marked or reasonably understood to be confidential.
-3. Obligations. Each party will use the other's confidential information only for the purpose above, limit access to people who need it, and protect it with reasonable care.
-4. Exclusions. Information that is public through no fault of the receiving party, already known, or received from a third party without a duty of confidence is not covered.
-5. Term. Confidentiality obligations last for three years from {{effective_date}}.
-6. Governing law. This Agreement is governed by the laws of India, and the courts of {{jurisdiction_city}} have jurisdiction.
+1. Purpose. The parties will share confidential information solely for {{purpose_note}}.
+2. Confidential information. Non-public business, technical or financial information shared by either party, whether marked confidential or reasonably understood to be confidential from the nature of the information and the circumstances of disclosure.
+3. Obligations. Each party will: (a) use the other's confidential information only for the Purpose; (b) limit access to people who need it to perform the Purpose; (c) protect it with at least reasonable care; and (d) not disclose it to anyone else without prior written consent.
+4. Exclusions. Information is not confidential if it: becomes public without fault of the Receiving Party; was already known without a duty of confidence; is received from a third party who lawfully holds it; or must be disclosed by law or a competent authority (with prompt notice to the Disclosing Party where permitted).
+5. Return of materials. On written request when the Purpose ends, each party will return or delete the other's confidential information in its possession, except archival copies kept solely for legal compliance.
+6. Term. Confidentiality obligations under this Agreement last for three years from {{effective_date}}.
+7. No licence. Nothing here grants either party rights in the other's intellectual property, or obliges either party to proceed with any transaction or engagement.
 
 Draft — for review before signature.`,
   },
