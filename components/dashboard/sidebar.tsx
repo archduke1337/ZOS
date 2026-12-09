@@ -10,6 +10,7 @@ import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/s
 import {
   LayoutDashboard,
   FolderKanban,
+  LayoutTemplate,
   Users,
   UsersRound,
   FileText,
@@ -28,27 +29,30 @@ import {
   DollarSign,
 } from "lucide-react"
 
+// Ordered by daily workflow: glance the workspace → deliver work →
+// win business → money. Projects flow project → milestone → task.
 const navigation = [
   { label: "Workspace", items: [
     { name: "Overview", href: "/dashboard", icon: LayoutDashboard },
+    { name: "Team", href: "/team", icon: UsersRound },
     { name: "Activity", href: "/activity", icon: Activity },
     { name: "Reports", href: "/reports", icon: BarChart3 },
   ] },
   { label: "Delivery", items: [
     { name: "Projects", href: "/projects", icon: FolderKanban },
-    { name: "Tasks", href: "/tasks", icon: CheckSquare },
     { name: "Milestones", href: "/milestones", icon: Flag },
+    { name: "Tasks", href: "/tasks", icon: CheckSquare },
     { name: "Time logs", href: "/time-logs", icon: Clock },
     { name: "Documents", href: "/documents", icon: File },
   ] },
-  { label: "Agency", items: [
+  { label: "Business", items: [
     { name: "Clients", href: "/clients", icon: Users },
-    { name: "Team", href: "/team", icon: UsersRound },
+    { name: "Quotes", href: "/quotes", icon: FileText },
     { name: "Services", href: "/services", icon: Briefcase },
     { name: "Case studies", href: "/case-studies", icon: BookOpen },
+    { name: "Templates", href: "/templates", icon: LayoutTemplate },
   ] },
   { label: "Finance", items: [
-    { name: "Quotes", href: "/quotes", icon: FileText },
     { name: "Invoices", href: "/invoices", icon: Receipt },
     { name: "Budgets", href: "/budgets", icon: DollarSign },
     { name: "Expenses", href: "/expenses", icon: Wallet },
