@@ -101,9 +101,23 @@ const getStaffContext = cache(async (): Promise<StaffContext> => {
   return { user, roleName, portalLinked }
 })
 
+/**
+ * A temporary/bootstrap password must be rotated before it can be used for
+ * anything else. Enforced here, not just in the login redirect: server
+ * actions are public endpoints and UI routing is not a security boundary.
+ * (updatePassword itself uses the session client directly, so it stays
+ * reachable while this blocks every staff action.)
+ */
+function assertPasswordCurrent(user: SessionUser) {
+  if (user.prefs?.mustChangePassword === true) {
+    throw new AppError("forbidden", "Please change your temporary password before continuing.")
+  }
+}
+
 /** Throw unless the caller may act as agency staff; returns the session user. */
 export const requireStaff = cache(async (): Promise<SessionUser> => {
   const context = await getStaffContext()
+  assertPasswordCurrent(context.user)
   return context.user
 })
 
@@ -123,6 +137,7 @@ export const isWorkspaceAdmin = cache(async () => {
 
 export async function requireAdmin() {
   const { user, roleName } = await getStaffContext()
+  assertPasswordCurrent(user)
   if (!roleName || !isAdminRole(roleName)) throw new AppError("forbidden")
   return { user, roleName }
 }
@@ -133,6 +148,7 @@ export async function requireAdmin() {
  */
 export const requireFinanceWrite = cache(async () => {
   const { user, roleName } = await getStaffContext()
+  assertPasswordCurrent(user)
   if (!canManageFinance(roleName)) {
     throw new AppError("forbidden", "Only workspace administrators can change invoices, quotations, payments and budgets.")
   }
@@ -143,7 +159,9 @@ export const workspaceDestination = cache(async () => {
   const user = await getLoggedInUser()
   if (!user) return "/login"
   try {
-    await requireStaff()
+    // Internal context (not requireStaff) so the must-change check below can
+    // route to /profile instead of requireStaff's forbidden.
+    await getStaffContext()
     if (user.prefs?.mustChangePassword === true) return "/profile"
     return "/dashboard"
   } catch (error) {

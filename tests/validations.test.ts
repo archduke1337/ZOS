@@ -101,7 +101,7 @@ test("reference ids are bounded to 36 characters", () => {
 
 test("auth credentials are normalized before they reach Appwrite", () => {
   assert.equal(parseInput(loginSchema, { email: "  User@Example.com ", password: "secret" }).email, "user@example.com")
-  assert.equal(parseInput(signupSchema, { name: "  Ada Lovelace ", email: " ADA@Example.com", password: "password1" }).email, "ada@example.com")
+  assert.equal(parseInput(signupSchema, { name: "  Ada Lovelace ", email: " ADA@Example.com", password: "password123" }).email, "ada@example.com")
   assert.equal(signupSchema.safeParse({ name: "Ada", email: "ada@example.com", password: "short" }).success, false)
   assert.equal(loginSchema.safeParse({ email: "not-an-email", password: "secret" }).success, false)
 })

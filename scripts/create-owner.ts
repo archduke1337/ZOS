@@ -120,6 +120,12 @@ async function main() {
   if (existing.users.length > 0) {
     userId = existing.users[0].$id
     console.log(`• Reusing the existing Appwrite account ${email}. The password is unchanged.`)
+    // A pre-claimed address with attacker-chosen credentials would silently
+    // become owner here; make the operator look at that before proceeding.
+    const existingAccount = existing.users[0] as unknown as { emailVerification?: unknown }
+    if (existingAccount.emailVerification !== true) {
+      console.warn("  ! WARNING: this account's email is NOT verified. If someone else pre-registered this address, they now control the owner account.")
+    }
   } else {
     const account = await users.create({ userId: ID.unique(), email: email!, password, name })
     userId = account.$id

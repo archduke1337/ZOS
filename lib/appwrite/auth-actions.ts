@@ -13,6 +13,8 @@ import {
 } from "./server"
 import { redirect } from "next/navigation"
 import { revalidatePath } from "next/cache"
+import { headers } from "next/headers"
+import { rateLimitClientKey, rateLimitExceeded } from "@/lib/auth/rate-limit"
 import { currentSlot, workspaceDatabaseId } from "@/lib/workspaces/current"
 import { findInvitation } from "@/lib/workspaces/invite-store"
 import { getSignupMode, verifySignupAllowed } from "@/lib/auth/signup-policy"
@@ -42,6 +44,14 @@ export async function signUp(formData: FormData): Promise<AuthResult> {
     return { success: false, error: firstIssue(parsed.error) }
   }
 
+  const requestHeaders = await headers()
+  if (
+    rateLimitExceeded(`signup:${parsed.data.email}`, 5, 60 * 60_000)
+    || rateLimitExceeded(`signup-ip:${rateLimitClientKey(requestHeaders)}`, 20, 60 * 60_000)
+  ) {
+    return { success: false, error: "Too many sign-up attempts. Please wait a while and try again." }
+  }
+
   const signupDecision = verifySignupAllowed(inviteCode)
   const workspaceInvite = formData.get("workspaceInvite")
   try {
@@ -54,6 +64,15 @@ export async function signUp(formData: FormData): Promise<AuthResult> {
     await account.create({ userId: ID.unique(), email: parsed.data.email, password: parsed.data.password, name: parsed.data.name })
     const session = await account.createEmailPasswordSession({ email: parsed.data.email, password: parsed.data.password })
     await setSessionCookie(session.secret)
+
+    // Best-effort verification mail: accounts stay usable, but grants made
+    // purely by email can require verification (REQUIRE_VERIFIED_EMAILS=1).
+    try {
+      const { account: sessionAccount } = await createSessionClient()
+      await sessionAccount.createVerification({ url: `${await siteOrigin()}/verify-email` })
+    } catch (error) {
+      console.error("[auth] verification email could not be sent", error)
+    }
 
     return { success: true }
   } catch (error: unknown) {
@@ -79,6 +98,14 @@ export async function signIn(formData: FormData): Promise<AuthResult> {
   if (!parsed.success) {
     logActionEvent("sign_in", startedAt, "invalid")
     return { success: false, error: firstIssue(parsed.error) }
+  }
+
+  const requestHeaders = await headers()
+  if (
+    rateLimitExceeded(`signin:${parsed.data.email}`, 10, 15 * 60_000)
+    || rateLimitExceeded(`signin-ip:${rateLimitClientKey(requestHeaders)}`, 60, 15 * 60_000)
+  ) {
+    return { success: false, error: "Too many sign-in attempts. Please wait a few minutes and try again." }
   }
 
   try {
@@ -151,6 +178,11 @@ export async function requestPasswordReset(formData: FormData): Promise<AuthResu
   const parsed = emailSchema.safeParse(formData.get("email"))
   if (!parsed.success) return { success: false, error: firstIssue(parsed.error) }
 
+  // Throttle silently: reporting the limit would confirm the address exists.
+  if (rateLimitExceeded(`reset:${parsed.data}`, 3, 60 * 60_000)) {
+    return { success: true }
+  }
+
   try {
     const { account } = await createPublicClient()
     await account.createRecovery({ email: parsed.data, url: `${await siteOrigin()}/reset-password` })
@@ -185,14 +217,21 @@ export async function confirmPasswordReset(formData: FormData): Promise<AuthResu
   try {
     const { account } = await createPublicClient()
     await account.updateRecovery({ userId, secret, password: password.data })
-    // A completed reset must end every session the old password opened.
+    // A completed reset must end every session the old password opened. If
+    // revocation fails, say so honestly instead of reporting full success
+    // while a stolen session may still be alive.
+    let sessionsRevoked = true
     try {
       const { users } = await createAdminClient()
       await users.deleteSessions(userId)
     } catch (revokeError) {
+      sessionsRevoked = false
       console.error("[auth] session revocation after password reset failed", revokeError)
     }
     logActionEvent("password_reset", startedAt, "success")
+    if (!sessionsRevoked) {
+      return { success: false, error: "Your password was changed, but we could not sign out your other sessions. Please sign in again with your new password." }
+    }
     return { success: true }
   } catch (error: unknown) {
     const code = (error as { code?: number }).code
@@ -201,6 +240,21 @@ export async function confirmPasswordReset(formData: FormData): Promise<AuthResu
     }
     console.error("[auth] password reset failed", error)
     return { success: false, error: "We could not reset your password. Please try again." }
+  }
+}
+
+/** Complete the email-verification link Appwrite sends after sign-up. */
+export async function verifyEmail(userId: string, secret: string): Promise<AuthResult> {
+  if (typeof userId !== "string" || !userId || typeof secret !== "string" || !secret) {
+    return { success: false, error: "That verification link is incomplete. Sign in and request a new one from your profile." }
+  }
+  try {
+    const { account } = await createSessionClient()
+    await account.updateVerification({ userId, secret })
+    return { success: true }
+  } catch (error) {
+    console.error("[auth] email verification failed", error)
+    return { success: false, error: "That verification link has expired or was already used. Sign in and request a new one." }
   }
 }
 

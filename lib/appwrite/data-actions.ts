@@ -398,6 +398,18 @@ async function resolveAccountUserId(users: Awaited<ReturnType<typeof createStaff
   return found.$id
 }
 
+/**
+ * Granting access by email string alone is only safe if the account proved
+ * it owns that mailbox. Enforcement is opt-in (REQUIRE_VERIFIED_EMAILS=1)
+ * because projects that never sent verification mail would otherwise lock
+ * out every grant; when enabled, unverified accounts cannot be granted.
+ */
+function assertAccountEmailVerified(account: { emailVerification?: unknown }) {
+  if (process.env.REQUIRE_VERIFIED_EMAILS === "1" && account.emailVerification !== true) {
+    throw new AppError("invalid", "That account's email is not verified yet. Ask them to verify their email (or use their account ID from the access page) before granting access.")
+  }
+}
+
 async function accessRoleName(databases: StaffDatabases, databaseId: string, relation: unknown, transactionId?: string) {
   if (typeof relation === "object" && relation !== null && "name" in relation && typeof relation.name === "string") {
     return relation.name
@@ -442,7 +454,7 @@ export async function assignUserRole(userId: string, roleId: string) {
   const { databases, users } = await createStaffClient()
   const targetUserId = await resolveAccountUserId(users, userId)
   const databaseId = await workspaceDatabaseId()
-  await users.get({ userId: targetUserId })
+  assertAccountEmailVerified(await users.get({ userId: targetUserId }))
   const nextRole = await accessRoleName(databases, databaseId, roleId)
   if (!nextRole) throw new AppError("invalid", "Choose a valid staff role.")
 
@@ -702,8 +714,8 @@ export async function addClientUser(clientId: string, userId: string, role: stri
     const { databases, users } = await createStaffClient()
     const targetUserId = await resolveAccountUserId(users, userId)
     assertInput(clientUserSchema, { clientId, userId: targetUserId, role })
-    await requireExistingRow(databases, C.clients, clientId, "Client")
-    await users.get({ userId: targetUserId })
+    const client = await requireExistingRow(databases, C.clients, clientId, "Client")
+    assertAccountEmailVerified(await users.get({ userId: targetUserId }))
     const existing = await databases.listRows({ databaseId: await workspaceDatabaseId(), tableId: C.clientUsers, queries: [Query.equal("userId", targetUserId), Query.limit(1)] })
     if (existing.rows.length) throw new AppError("conflict", "This account already has a client link.")
     const doc = await databases.createRow({ databaseId: await workspaceDatabaseId(), tableId: C.clientUsers, rowId: targetUserId, data: {
@@ -711,6 +723,7 @@ export async function addClientUser(clientId: string, userId: string, role: stri
       role,
       client: clientId,
     } })
+    await logActivity("created", String(client.name ?? clientId), "client", "Portal access granted", clientId)
     revalidatePath("/clients")
     revalidatePath("/team")
     return plainAppwriteData(doc)

@@ -14,6 +14,17 @@ export async function registerOrganization(form: FormData): Promise<Result> {
   const domain = workspaceDomain(process.env.ZOS_WORKSPACE_DOMAIN)
   if (!domain || await currentSlot()) return { error: "Open the main ZOS site to register an organization." }
   const user = await requireUser()
+  // Claiming a slot mints a workspace super_admin, so mere sign-in is not
+  // enough: only platform-admin allowlisted accounts may claim. Without
+  // this, any client/member account (or Sybil accounts) could exhaust the
+  // finite slot pool and own arbitrary workspaces.
+  const platformAdmins = (process.env.ZOS_PLATFORM_ADMINS ?? "")
+    .split(",")
+    .map(value => value.trim().toLowerCase())
+    .filter(Boolean)
+  if (!platformAdmins.includes(user.email.toLowerCase())) {
+    return { error: "Tenant registration is disabled. Contact your ZOS administrator." }
+  }
   const name = nameSchema.safeParse(form.get("name"))
   if (!name.success) return { error: "Enter an organization name between 2 and 100 characters." }
 

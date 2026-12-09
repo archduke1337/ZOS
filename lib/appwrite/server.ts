@@ -59,8 +59,25 @@ export async function createPublicClient() {
   }
 }
 
-/** Absolute origin for links that Appwrite puts in email. */
+/**
+ * Absolute origin for links that Appwrite puts in email.
+ *
+ * Credential-bearing links (password reset, invites) must never be built
+ * from an arbitrary request Host: a forged Host header would email a
+ * victim a secret-bearing link pointing at the attacker's domain. When
+ * ZOS_SITE_ORIGIN is configured it always wins; the header fallback exists
+ * for local dev and single-host deployments behind a trusted proxy.
+ */
 export async function siteOrigin() {
+  const configured = process.env.ZOS_SITE_ORIGIN?.trim().replace(/\/+$/, "")
+  if (configured) {
+    try {
+      const url = new URL(configured)
+      if (url.protocol === "https:" || url.protocol === "http:") return url.origin
+    } catch {
+      console.error("[auth] ZOS_SITE_ORIGIN is not a valid URL; falling back to request host")
+    }
+  }
   const requestHeaders = await headers()
   const host = requestHeaders.get("host") ?? "localhost:3000"
   const forwarded = requestHeaders.get("x-forwarded-proto")

@@ -28,6 +28,31 @@ function staffEmailDomain(): string {
 }
 
 /**
+ * Audit rows for invitation lifecycle events. Written directly (logActivity
+ * lives in data-actions) and best-effort: an audit failure must never break
+ * the invite flow, but grants/accepts should leave an attributable trail.
+ */
+async function logInviteActivity(actor: { $id: string; name?: string; email: string }, action: "created" | "updated" | "deleted", target: string, details: string, targetId?: string) {
+  try {
+    const { databases } = await createAdminClient()
+    await databases.createRow({
+      databaseId: await workspaceDatabaseId(), tableId: C.activities, rowId: ID.unique(),
+      data: {
+        userId: actor.$id,
+        userName: actor.name || actor.email,
+        action,
+        target: target.slice(0, 200),
+        targetType: "team",
+        targetId: targetId ?? null,
+        details: details.slice(0, 500),
+      },
+    })
+  } catch (error) {
+    console.error("[invite] activity log failed", { error: error instanceof Error ? error.message : "unknown" })
+  }
+}
+
+/**
  * Build the link and try to send it.
  *
  * Delivery is optional: without a provider the link comes back so the admin can
@@ -79,6 +104,7 @@ export async function resendWorkspaceInvite(id: string) {
       tokenHash: hashInvite(token),
       expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
     } })
+    await logInviteActivity(user, "updated", String(invite.email), `${kind} invitation resent`, parsedId.data)
     revalidatePath("/team")
     return await deliver({
       token, email: String(invite.email), kind, clientName: target.name,
@@ -114,6 +140,7 @@ export async function createWorkspaceInvite(data: unknown) {
       email, kind, targetId, tokenHash: hashInvite(token),
       expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
     } })
+    await logInviteActivity(user, "created", email, `${kind} invitation created`, targetId)
     revalidatePath("/team")
 
     return await deliver({ token, email, kind, clientName: target.name, invitedBy: user.name || user.email, replyTo: user.email })
@@ -140,10 +167,15 @@ export async function listWorkspaceInvites() {
 }
 
 export async function revokeWorkspaceInvite(id: string) {
-  await requireAdmin()
+  const { user } = await requireAdmin()
   if (!idSchema.safeParse(id).success) return
   const { databases } = await createAdminClient()
-  await databases.deleteRow({ databaseId: await workspaceDatabaseId(), tableId: inviteTable, rowId: id })
+  const databaseId = await workspaceDatabaseId()
+  const invite = await databases.getRow({ databaseId, tableId: inviteTable, rowId: id }).catch(() => null)
+  await databases.deleteRow({ databaseId, tableId: inviteTable, rowId: id })
+  if (invite) {
+    await logInviteActivity(user, "deleted", String(invite.email), `${String(invite.kind)} invitation revoked`, id)
+  }
   revalidatePath("/team")
 }
 
@@ -158,7 +190,7 @@ export async function acceptWorkspaceInvite(token: string): Promise<{ error?: st
     const target = await databases.getRow({ databaseId, tableId: isStaff ? C.roles : C.clients, rowId: invite.targetId })
     if (isStaff && target.name !== "member") return { error: "Ask an administrator for a new invitation." }
     const queries = [Query.equal("userId", user.$id), Query.limit(1)]
-    return await withTransaction(databases, async transactionId => {
+    const result = await withTransaction(databases, async transactionId => {
       const [staff, portal] = await Promise.all([
         databases.listRows({ databaseId, tableId: C.userRoles, queries, transactionId }),
         databases.listRows({ databaseId, tableId: C.clientUsers, queries, transactionId }),
@@ -173,6 +205,8 @@ export async function acceptWorkspaceInvite(token: string): Promise<{ error?: st
       await databases.deleteRow({ databaseId, tableId: inviteTable, rowId: invite.$id, transactionId })
       return {}
     })
+    await logInviteActivity(user, "created", user.email, `${invite.kind} invitation accepted`, invite.targetId)
+    return result
   } catch (error) {
     if (error instanceof TxAbort) return error.reason as { error: string }
     return { error: "Access could not be saved. Sign in again to check your access or ask for a new invitation." }

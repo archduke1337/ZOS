@@ -3,7 +3,7 @@ import { z } from "zod"
 export const nameSchema = z.string().trim().min(2, "Name must be at least 2 characters").max(100, "Name must be at most 100 characters")
 
 export const emailSchema = z.string().trim().toLowerCase().email("Invalid email address").max(254)
-export const passwordSchema = z.string().min(8, "Password must be at least 8 characters").max(256)
+export const passwordSchema = z.string().min(10, "Password must be at least 10 characters").max(256)
 
 export const loginSchema = z.object({
   email: emailSchema,
