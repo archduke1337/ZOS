@@ -28,10 +28,11 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog"
 import { KanbanSkeleton } from "@/components/dashboard/loading-skeleton"
-import { useQuotations, useClients, useProjects } from "@/hooks/use-data"
-import { createQuotation, updateQuotation, deleteQuotation, getQuotation, getQuotationItems } from "@/lib/appwrite/data-actions"
-import { DraftLineItemsEditor, LineItemsEditor as DocumentLineItemsEditor, type LineItem as DocumentLineItem } from "@/components/finance/line-items-editor"
-import { calculateDocumentTotals } from "@/lib/finance/documents"
+import { useQuotations, useClients, useProjects, useQuotationItems } from "@/hooks/use-data"
+import { useDocumentPreview } from "@/components/finance/use-document-preview"
+import { DocumentTotalsSummary } from "@/components/finance/document-totals-summary"
+import { createQuotation, updateQuotation, deleteQuotation, getQuotation } from "@/lib/appwrite/data-actions"
+import { DraftLineItemsEditor, LineItemsEditor as DocumentLineItemsEditor } from "@/components/finance/line-items-editor"
 import type { Quotation } from "@/lib/appwrite/types"
 import { useToast } from "@/hooks/use-toast"
 import { NONE_SELECT_VALUE, NoneSelectItem, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
@@ -79,22 +80,11 @@ export function QuotesPage() {
 
   const [builderOpen, setBuilderOpen] = useState(false)
   const [viewingQuotation, setViewingQuotation] = useState<Quotation | null>(null)
-  const [quotationLines, setQuotationLines] = useState<DocumentLineItem[]>([])
-
-  const toLines = (items: { $id: string; description: string; quantity: number; unitPrice: number; amount?: number }[]) =>
-    items.map(item => ({ $id: item.$id, description: item.description, quantity: item.quantity, unitPrice: item.unitPrice, amount: item.amount }))
+  const { items: quotationLines, mutate: mutateQuotationItems } = useQuotationItems(viewingQuotation?.$id)
 
   const openQuotation = (quotation: Quotation) => {
     setViewingQuotation(quotation)
     setViewModalOpen(true)
-    setQuotationLines([])
-    startTransition(async () => {
-      try {
-        setQuotationLines(toLines(await getQuotationItems(quotation.$id)))
-      } catch {
-        setQuotationLines([])
-      }
-    })
   }
   const [viewModalOpen, setViewModalOpen] = useState(false)
   const [isPending, startTransition] = useTransition()
@@ -111,17 +101,7 @@ export function QuotesPage() {
 
   // Preview with the server's own totals (same rounding and rules), falling
   // back to raw sums while the form is still incomplete.
-  const previewItems = lineItems.filter(item => item.description.trim() && item.unitPrice > 0)
-  const rawSubtotal = previewItems.reduce((sum, item) => sum + item.quantity * item.unitPrice, 0)
-  const previewTotals = (() => {
-    try {
-      return previewItems.length > 0
-        ? calculateDocumentTotals(previewItems, parseFloat(taxRate) || 0, parseFloat(discount) || 0)
-        : null
-    } catch {
-      return null
-    }
-  })()
+  const { validItems: previewItems, previewTotals, subtotal: previewSubtotal, tax: previewTax, total: previewTotal } = useDocumentPreview(lineItems, parseFloat(taxRate) || 0, parseFloat(discount) || 0)
 
   const getDaysUntilExpiry = (validUntilDate: string | null) => {
     if (!validUntilDate) return null
@@ -352,12 +332,12 @@ export function QuotesPage() {
               <div className="p-4 rounded-lg bg-primary/10 border border-primary/20 space-y-2">
                 <div className="flex justify-between text-sm">
                   <span>Subtotal</span>
-                  <span>{formatCurrency(previewTotals?.subtotal ?? rawSubtotal)}</span>
+                  <span>{formatCurrency(previewSubtotal)}</span>
                 </div>
                 {(parseFloat(taxRate) || 0) > 0 && (
                   <div className="flex justify-between text-sm">
                     <span>Tax ({taxRate}%)</span>
-                    <span>{formatCurrency(previewTotals?.taxAmount ?? rawSubtotal * ((parseFloat(taxRate) || 0) / 100))}</span>
+                    <span>{formatCurrency(previewTax)}</span>
                   </div>
                 )}
                 {(parseFloat(discount) || 0) > 0 && (
@@ -368,7 +348,7 @@ export function QuotesPage() {
                 )}
                 <div className="flex justify-between font-bold text-lg border-t pt-2">
                   <span>Total</span>
-                  <span className="text-primary">{formatCurrency(previewTotals?.total ?? rawSubtotal)}</span>
+                  <span className="text-primary">{formatCurrency(previewTotal)}</span>
                 </div>
               </div>
             </div>
@@ -598,26 +578,7 @@ export function QuotesPage() {
                 </div>
 
                 <div className="p-4 rounded-lg bg-muted/30 space-y-2">
-                  <div className="flex justify-between text-sm">
-                    <span>Subtotal</span>
-                    <span>{formatCurrency(viewingQuotation.subtotal)}</span>
-                  </div>
-                  {(viewingQuotation.taxAmount || 0) > 0 && (
-                    <div className="flex justify-between text-sm">
-                      <span>Tax ({viewingQuotation.taxRate}%)</span>
-                      <span>{formatCurrency(viewingQuotation.taxAmount || 0)}</span>
-                    </div>
-                  )}
-                  {(viewingQuotation.discount || 0) > 0 && (
-                    <div className="flex justify-between text-sm text-destructive">
-                      <span>Discount</span>
-                      <span>-{formatCurrency(viewingQuotation.discount || 0)}</span>
-                    </div>
-                  )}
-                  <div className="flex justify-between font-bold text-lg border-t pt-2">
-                    <span>Total</span>
-                    <span className="text-primary">{formatCurrency(viewingQuotation.total)}</span>
-                  </div>
+                  <DocumentTotalsSummary accent subtotal={viewingQuotation.subtotal} taxRate={viewingQuotation.taxRate} taxAmount={viewingQuotation.taxAmount} discount={viewingQuotation.discount} total={viewingQuotation.total} />
                 </div>
 
                 {viewingQuotation.validUntil && (
@@ -647,11 +608,8 @@ export function QuotesPage() {
                     documentId={viewingQuotation.$id}
                     items={quotationLines}
                     onChanged={async () => {
-                      const [items, fresh] = await Promise.all([
-                        getQuotationItems(viewingQuotation.$id),
-                        getQuotation(viewingQuotation.$id),
-                      ])
-                      setQuotationLines(toLines(items))
+                      await mutateQuotationItems()
+                      const fresh = await getQuotation(viewingQuotation.$id)
                       setViewingQuotation(fresh)
                       mutate()
                     }}

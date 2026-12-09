@@ -26,14 +26,15 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Textarea } from "@/components/ui/textarea"
 import { TableSkeleton } from "@/components/dashboard/loading-skeleton"
-import { useInvoicesInfinite, useInvoiceStats, useClients, useProjects, useWorkspacePayments, usePaymentProviders } from "@/hooks/use-data"
+import { useInvoiceItems, useInvoicesInfinite, useInvoiceStats, useClients, useProjects, useWorkspacePayments, usePaymentProviders } from "@/hooks/use-data"
 import { PaymentOptions } from "@/components/payments/payment-options"
-import { createInvoice, createStaffPaymentLink, updateInvoice, deleteInvoice, recordPayment, getInvoice, getInvoiceItems } from "@/lib/appwrite/data-actions"
+import { createInvoice, createStaffPaymentLink, updateInvoice, deleteInvoice, recordPayment, getInvoice } from "@/lib/appwrite/data-actions"
 import { useToast } from "@/hooks/use-toast"
 import { formatCurrency } from "@/lib/finance/money"
 import { remainingCents } from "@/lib/finance/invoice-state"
-import { calculateDocumentTotals } from "@/lib/finance/documents"
-import { DraftLineItemsEditor, LineItemsEditor as DocumentLineItemsEditor, type LineItem as DocumentLineItem } from "@/components/finance/line-items-editor"
+import { useDocumentPreview } from "@/components/finance/use-document-preview"
+import { DocumentTotalsSummary } from "@/components/finance/document-totals-summary"
+import { DraftLineItemsEditor, LineItemsEditor as DocumentLineItemsEditor } from "@/components/finance/line-items-editor"
 import type { Invoice, Client, Project } from "@/lib/appwrite/types"
 import {
   Plus, MoreHorizontal, Send, Trash2, FileText,
@@ -116,21 +117,10 @@ export function InvoicesPage() {
   const { providers: paymentProviders } = usePaymentProviders()
   const [addInvoiceOpen, setAddInvoiceOpen] = useState(false)
   const [viewInvoice, setViewInvoice] = useState<Invoice | null>(null)
-  const [invoiceLines, setInvoiceLines] = useState<DocumentLineItem[]>([])
-
-  const toLines = (items: { $id: string; description: string; quantity: number; unitPrice: number; amount?: number }[]) =>
-    items.map(item => ({ $id: item.$id, description: item.description, quantity: item.quantity, unitPrice: item.unitPrice, amount: item.amount }))
+  const { items: invoiceLines, mutate: mutateInvoiceItems } = useInvoiceItems(viewInvoice?.$id)
 
   const openInvoice = (invoice: Invoice) => {
     setViewInvoice(invoice)
-    setInvoiceLines([])
-    startTransition(async () => {
-      try {
-        setInvoiceLines(toLines(await getInvoiceItems(invoice.$id)))
-      } catch {
-        setInvoiceLines([])
-      }
-    })
   }
   const [paymentDialogInvoice, setPaymentDialogInvoice] = useState<Invoice | null>(null)
   const [isPending, startTransition] = useTransition()
@@ -156,20 +146,7 @@ export function InvoicesPage() {
 
   // Preview with the server's own totals (same rounding and rules), falling
   // back to raw sums while the form is still incomplete.
-  const previewItems = form.items.filter(i => i.description.trim() && i.unitPrice > 0)
-  const rawSubtotal = previewItems.reduce((s, i) => s + i.quantity * i.unitPrice, 0)
-  const previewTotals = (() => {
-    try {
-      return previewItems.length > 0
-        ? calculateDocumentTotals(previewItems, form.taxRate || 0, form.discount || 0)
-        : null
-    } catch {
-      return null
-    }
-  })()
-  const formSubtotal = previewTotals?.subtotal ?? rawSubtotal
-  const formTax = previewTotals?.taxAmount ?? rawSubtotal * (form.taxRate / 100)
-  const formTotal = previewTotals?.total ?? rawSubtotal + formTax - form.discount
+  const { subtotal: formSubtotal, tax: formTax, total: formTotal } = useDocumentPreview(form.items, form.taxRate, form.discount)
 
   // ── Handlers ──────────────────────────────────────────────────────────
 
@@ -619,11 +596,8 @@ export function InvoicesPage() {
                   documentId={viewInvoice.$id}
                   items={invoiceLines}
                   onChanged={async () => {
-                    const [items, fresh] = await Promise.all([
-                      getInvoiceItems(viewInvoice.$id),
-                      getInvoice(viewInvoice.$id),
-                    ])
-                    setInvoiceLines(toLines(items))
+                    await mutateInvoiceItems()
+                    const fresh = await getInvoice(viewInvoice.$id)
                     setViewInvoice(fresh)
                     mutate(); refreshStats()
                   }}
@@ -631,26 +605,7 @@ export function InvoicesPage() {
               )}
 
               <div className="border rounded-lg p-3 space-y-2">
-                <div className="flex justify-between text-sm">
-                  <span className="text-muted-foreground">Subtotal</span>
-                  <span>{formatCurrency(viewInvoice.subtotal)}</span>
-                </div>
-                {(viewInvoice.taxRate ?? 0) > 0 && (
-                  <div className="flex justify-between text-sm">
-                    <span className="text-muted-foreground">Tax ({viewInvoice.taxRate}%)</span>
-                    <span>{formatCurrency(viewInvoice.taxAmount ?? 0)}</span>
-                  </div>
-                )}
-                {(viewInvoice.discount ?? 0) > 0 && (
-                  <div className="flex justify-between text-sm">
-                    <span className="text-muted-foreground">Discount</span>
-                    <span>-{formatCurrency(viewInvoice.discount ?? 0)}</span>
-                  </div>
-                )}
-                <div className="flex justify-between font-bold border-t pt-2">
-                  <span>Total</span>
-                  <span>{formatCurrency(viewInvoice.total)}</span>
-                </div>
+                <DocumentTotalsSummary subtotal={viewInvoice.subtotal} taxRate={viewInvoice.taxRate} taxAmount={viewInvoice.taxAmount} discount={viewInvoice.discount} total={viewInvoice.total} />
               </div>
 
               {viewInvoice.notes && (

@@ -1,6 +1,7 @@
 "use client"
 
 import { EmptyState } from "@/components/ui/empty-state"
+import { DocumentTotalsSummary } from "@/components/finance/document-totals-summary"
 
 import { formatDate } from "@/lib/dates"
 import { PageHeading } from "@/components/ui/page-heading"
@@ -129,18 +130,9 @@ export function PortalInvoices() {
                   </li>
                 ))}
               </ul>
-              <dl className="space-y-1 border-t pt-3">
-                <div className="flex justify-between"><dt className="text-muted-foreground">Subtotal</dt><dd>{formatCurrency(detail.invoice.subtotal)}</dd></div>
-                {Number(detail.invoice.taxRate ?? 0) > 0 && (
-                  <div className="flex justify-between"><dt className="text-muted-foreground">Tax ({detail.invoice.taxRate}%)</dt><dd>{formatCurrency(detail.invoice.taxAmount ?? 0)}</dd></div>
-                )}
-                {Number(detail.invoice.discount ?? 0) > 0 && (
-                  <div className="flex justify-between"><dt className="text-muted-foreground">Discount</dt><dd>-{formatCurrency(detail.invoice.discount ?? 0)}</dd></div>
-                )}
-                <div className="flex justify-between font-semibold"><dt>Total</dt><dd>{formatCurrency(detail.invoice.total)}</dd></div>
-                {detail.paid > 0 && <div className="flex justify-between"><dt className="text-muted-foreground">Paid so far</dt><dd>{formatCurrency(detail.paid)}</dd></div>}
-                {detail.paid > 0 && detail.balance > 0 && <div className="flex justify-between font-medium"><dt>Balance due</dt><dd>{formatCurrency(detail.balance)}</dd></div>}
-              </dl>
+              <div className="space-y-1 border-t pt-3">
+                <DocumentTotalsSummary subtotal={detail.invoice.subtotal} taxRate={detail.invoice.taxRate} taxAmount={detail.invoice.taxAmount} discount={detail.invoice.discount} total={detail.invoice.total} paid={detail.paid} balance={detail.balance} />
+              </div>
               {detail.invoice.notes && <p className="text-muted-foreground">{detail.invoice.notes}</p>}
               {detail.invoice.status !== "paid" && detail.invoice.status !== "cancelled" && detail.balance > 0 && !viewOnly && (
                 <PaymentOptions
