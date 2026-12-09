@@ -1,7 +1,8 @@
 import { redirect } from "next/navigation"
 import { getLoggedInUser } from "@/lib/appwrite/server"
-import { getMyClient } from "@/lib/appwrite/data-actions"
+import { getMyClient, getMyPortalTermsStatus } from "@/lib/appwrite/data-actions"
 import { PortalLayout } from "@/components/portal/portal-layout"
+import { TermsGate } from "@/components/legal/terms-gate"
 
 export default async function PortalAccess({ children }: { children: React.ReactNode }) {
   if (!(await getLoggedInUser())) redirect("/login")
@@ -14,5 +15,12 @@ export default async function PortalAccess({ children }: { children: React.React
     redirect("/access")
   }
   if (!client) redirect("/access")
+  let termsAccepted = true
+  try {
+    termsAccepted = (await getMyPortalTermsStatus()).accepted
+  } catch (error) {
+    console.error("[portal] terms status check failed; allowing portal access", error)
+  }
+  if (!termsAccepted) return <TermsGate />
   return <PortalLayout>{children}</PortalLayout>
 }

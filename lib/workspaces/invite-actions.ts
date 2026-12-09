@@ -206,6 +206,21 @@ export async function acceptWorkspaceInvite(token: string): Promise<{ error?: st
       return {}
     })
     await logInviteActivity(user, "created", user.email, `${invite.kind} invitation accepted`, invite.targetId)
+    if (invite.kind === "client") {
+      const prefs = (user.prefs ?? {}) as unknown as Record<string, unknown>
+      const termsVersion = typeof prefs.termsVersion === "string" && prefs.termsVersion ? prefs.termsVersion : null
+      if (termsVersion) {
+        try {
+          const acceptedAt = typeof prefs.termsAcceptedAt === "string" && prefs.termsAcceptedAt ? prefs.termsAcceptedAt : new Date().toISOString()
+          await databases.createRow({
+            databaseId, tableId: C.termsAcceptances, rowId: ID.unique(),
+            data: { clientId: invite.targetId, userId: user.$id, userEmail: user.email, termsVersion, ipAddress: null, userAgent: null, acceptedAt },
+          })
+        } catch (error) {
+          console.error("[invite] recording terms acceptance failed", error)
+        }
+      }
+    }
     return result
   } catch (error) {
     if (error instanceof TxAbort) return error.reason as { error: string }

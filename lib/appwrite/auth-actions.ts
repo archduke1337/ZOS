@@ -23,6 +23,7 @@ import { currentSlot, workspaceDatabaseId } from "@/lib/workspaces/current"
 import { findInvitation } from "@/lib/workspaces/invite-store"
 import { getSignupMode, verifySignupAllowed } from "@/lib/auth/signup-policy"
 import { getSessionRoleName } from "@/lib/auth/guards"
+import { TERMS_VERSION } from "@/lib/legal/content"
 import { firstIssue, loginSchema, nameSchema, signupSchema, emailSchema, passwordSchema } from "@/lib/validations"
 
 export interface AuthResult {
@@ -79,6 +80,14 @@ export async function signUp(formData: FormData): Promise<AuthResult> {
       await sessionAccount.createVerification({ url: `${await siteOrigin()}/verify-email` })
     } catch (error) {
       console.error("[auth] verification email could not be sent", error)
+    }
+
+    try {
+      const { account: sessionAccount } = await createSessionClient()
+      const me = await sessionAccount.get()
+      await sessionAccount.updatePrefs({ ...(me.prefs ?? {}), termsVersion: TERMS_VERSION, termsAcceptedAt: new Date().toISOString() })
+    } catch (error) {
+      console.error("[auth] recording terms acceptance on sign-up failed", error)
     }
 
     return { success: true }

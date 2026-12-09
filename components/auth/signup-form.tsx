@@ -2,9 +2,10 @@
 
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
+import { z } from "zod"
 import Link from "next/link"
 import { signUp } from "@/lib/appwrite/auth-actions"
-import { signupSchema, type SignupInput } from "@/lib/validations/auth"
+import { signupSchema } from "@/lib/validations/auth"
 import { authHref, postAuthDestination } from "@/lib/auth/destination"
 import { Input } from "@/components/ui/input"
 import { Card, CardContent, CardHeader } from "@/components/ui/card"
@@ -13,20 +14,26 @@ import { AuthField } from "./auth-field"
 import { AuthSubmitButton } from "./auth-submit-button"
 import { useAuthSubmit } from "./use-auth-submit"
 
+const signupFormSchema = signupSchema.extend({
+  agreeTerms: z.boolean().refine(value => value === true, "Please accept the terms to continue"),
+})
+
+type SignupFormInput = z.infer<typeof signupFormSchema>
+
 export function SignupForm({ inviteRequired, createOrganization, invitation, invitedEmail, redirectPath }: { inviteRequired: boolean; createOrganization: boolean; invitation?: string; invitedEmail?: string; redirectPath?: string }) {
   const {
     register,
     handleSubmit,
     formState: { errors, isSubmitting },
-  } = useForm<SignupInput>({
-    resolver: zodResolver(signupSchema),
-    defaultValues: { email: invitedEmail ?? "" },
+  } = useForm<SignupFormInput>({
+    resolver: zodResolver(signupFormSchema),
+    defaultValues: { email: invitedEmail ?? "", agreeTerms: false },
   })
   const { error, submit } = useAuthSubmit(signUp, "Failed to create account", () => {
     window.location.replace(postAuthDestination({ invitation, createOrganization, redirectPath, origin: window.location.origin, fallback: "/access" }))
   })
 
-  async function onSubmit(data: SignupInput) {
+  async function onSubmit(data: SignupFormInput) {
     await submit(formData => {
       formData.append("name", data.name)
       formData.append("email", data.email)
@@ -70,6 +77,27 @@ export function SignupForm({ inviteRequired, createOrganization, invitation, inv
               />
             </AuthField>
           )}
+          <div className="space-y-2">
+            <div className="flex items-start gap-3">
+              <input
+                id="agreeTerms"
+                type="checkbox"
+                className="mt-0.5 h-4 w-4 shrink-0 accent-primary"
+                {...register("agreeTerms")}
+              />
+              <p className="text-sm leading-relaxed">
+                <label htmlFor="agreeTerms" className="cursor-pointer">I agree to the </label>
+                <Link href="/terms" target="_blank" rel="noreferrer" className="text-primary hover:underline">
+                  Terms of Service
+                </Link>
+                {" and "}
+                <Link href="/privacy" target="_blank" rel="noreferrer" className="text-primary hover:underline">
+                  Privacy Policy
+                </Link>
+              </p>
+            </div>
+            {errors.agreeTerms?.message && <p className="text-sm text-destructive">{errors.agreeTerms.message}</p>}
+          </div>
           <AuthSubmitButton pending={isSubmitting} label="Create account" pendingLabel="Creating account..." />
         </form>
         <p className="mt-4 text-center text-sm text-muted-foreground">
