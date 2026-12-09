@@ -4,7 +4,7 @@ import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import { ArrowLeft, Printer } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { getClients, getInvoice, getInvoiceItems, getWorkspacePayments } from "@/lib/appwrite/data-actions"
+import { getClients, getCreditNotes, getInvoice, getInvoiceItems, getWorkspacePayments } from "@/lib/appwrite/data-actions"
 import { relationId } from "@/lib/appwrite/activity-project"
 import { formatDate } from "@/lib/dates"
 import { formatCurrency } from "@/lib/finance/money"
@@ -32,11 +32,12 @@ export function InvoicePrint({ invoiceId, workspaceName, paymentLinkUrl, paid: p
     let cancelled = false
     void (async () => {
       try {
-        const [invoiceRow, invoiceItems, clients, payments] = await Promise.all([
+        const [invoiceRow, invoiceItems, clients, payments, credits] = await Promise.all([
           getInvoice(invoiceId),
           getInvoiceItems(invoiceId),
           getClients(),
           getWorkspacePayments(),
+          getCreditNotes(invoiceId).catch(() => []),
         ])
         if (cancelled) return
         if (!invoiceRow) {
@@ -48,7 +49,8 @@ export function InvoicePrint({ invoiceId, workspaceName, paymentLinkUrl, paid: p
         setItems(invoiceItems)
         setClient(clients.find(row => row.$id === relationId(invoiceRow.client)) ?? null)
         setFetchedPaid(paidCents(invoicePayments) / 100)
-        setFetchedBalance(Math.max(0, remainingCents(Number(invoiceRow.total), invoicePayments)) / 100)
+        const creditsCents = credits.reduce((sum, credit) => sum + Math.round(Number(credit.amount ?? 0) * 100), 0)
+        setFetchedBalance(Math.max(0, remainingCents(Number(invoiceRow.total), invoicePayments) - creditsCents) / 100)
       } catch (loadError) {
         if (!cancelled) setError(loadError instanceof Error && loadError.message ? loadError.message : "Failed to load the invoice.")
       } finally {
@@ -121,6 +123,7 @@ export function InvoicePrint({ invoiceId, workspaceName, paymentLinkUrl, paid: p
             {client?.address && <p className="whitespace-pre-line text-neutral-700">{client.address}</p>}
             {client?.email && <p className="text-neutral-700">{client.email}</p>}
             {client?.phone && <p className="text-neutral-700">{client.phone}</p>}
+            {client?.gstin && <p className="text-neutral-700">GSTIN: {client.gstin}</p>}
           </div>
           <div className="sm:text-right">
             <p><span className="text-neutral-500">Issue date: </span>{formatDate(invoice.issueDate)}</p>
@@ -153,9 +156,16 @@ export function InvoicePrint({ invoiceId, workspaceName, paymentLinkUrl, paid: p
 
         <section className="ml-auto mt-6 w-full max-w-xs space-y-1 text-sm">
           <div className="flex justify-between"><span className="text-neutral-600">Subtotal</span><span>{formatCurrency(Number(invoice.subtotal))}</span></div>
-          {taxRate > 0 && (
+          {taxRate > 0 && Number(invoice.cgstAmount ?? 0) + Number(invoice.sgstAmount ?? 0) > 0 ? (
+            <>
+              <div className="flex justify-between"><span className="text-neutral-600">CGST ({taxRate / 2}%)</span><span>{formatCurrency(Number(invoice.cgstAmount ?? 0))}</span></div>
+              <div className="flex justify-between"><span className="text-neutral-600">SGST ({taxRate / 2}%)</span><span>{formatCurrency(Number(invoice.sgstAmount ?? 0))}</span></div>
+            </>
+          ) : taxRate > 0 && Number(invoice.igstAmount ?? 0) > 0 ? (
+            <div className="flex justify-between"><span className="text-neutral-600">IGST ({invoice.taxRate}%)</span><span>{formatCurrency(Number(invoice.igstAmount))}</span></div>
+          ) : taxRate > 0 ? (
             <div className="flex justify-between"><span className="text-neutral-600">Tax ({invoice.taxRate}%)</span><span>{formatCurrency(Number(invoice.taxAmount ?? 0))}</span></div>
-          )}
+          ) : null}
           {discount !== 0 && (
             <div className="flex justify-between"><span className="text-neutral-600">Discount</span><span>-{formatCurrency(discount)}</span></div>
           )}

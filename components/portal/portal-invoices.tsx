@@ -150,7 +150,13 @@ export function PortalInvoices() {
                 </div>
               ) : null}
               <div className="space-y-1 border-t pt-3">
-                <DocumentTotalsSummary subtotal={detail.invoice.subtotal} taxRate={detail.invoice.taxRate} taxAmount={detail.invoice.taxAmount} discount={detail.invoice.discount} total={detail.invoice.total} paid={detail.paid} balance={detail.balance} />
+                <DocumentTotalsSummary subtotal={detail.invoice.subtotal} taxRate={detail.invoice.taxRate} taxAmount={detail.invoice.taxAmount} cgstAmount={detail.invoice.cgstAmount} sgstAmount={detail.invoice.sgstAmount} igstAmount={detail.invoice.igstAmount} discount={detail.invoice.discount} total={detail.invoice.total} paid={detail.paid} balance={detail.balance} />
+                {detail.creditsTotal > 0 && (
+                  <p className="flex justify-between text-sm">
+                    <span className="text-muted-foreground">Credit notes applied</span>
+                    <span>-{formatCurrency(detail.creditsTotal)}</span>
+                  </p>
+                )}
               </div>
               {detail.invoice.notes && <p className="text-muted-foreground">{detail.invoice.notes}</p>}
               {detail.invoice.status !== "paid" && detail.invoice.status !== "cancelled" && detail.balance > 0 && (

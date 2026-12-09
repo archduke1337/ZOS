@@ -61,6 +61,16 @@ export function ClientFormFields({ idPrefix, client }: { idPrefix: string; clien
           <Input id={id("address")} name="address" placeholder="City, Country" defaultValue={client?.address || ""} />
         </div>
       </div>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div className="grid gap-2">
+          <Label htmlFor={id("state")}>State</Label>
+          <Input id={id("state")} name="state" placeholder="e.g., Maharashtra" defaultValue={client?.state || ""} />
+        </div>
+        <div className="grid gap-2">
+          <Label htmlFor={id("gstin")}>GSTIN</Label>
+          <Input id={id("gstin")} name="gstin" placeholder="22AAAAA0000A1Z5" maxLength={15} defaultValue={client?.gstin || ""} />
+        </div>
+      </div>
     </>
   )
 }
@@ -77,6 +87,8 @@ export function readClientForm(formData: FormData) {
     description: optional("description"),
     website: optional("website"),
     address: optional("address"),
+    state: optional("state"),
+    gstin: optional("gstin")?.toUpperCase(),
     status: value("status") || "active",
   }
 }
