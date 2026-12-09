@@ -56,6 +56,7 @@ export function DashboardOverview() {
   const billingTrend = overview?.billingTrend ?? []
   const upcomingDeadlines = overview?.upcomingDeadlines ?? []
   const recentProjects = overview?.recentProjects ?? []
+  const projectHealth = overview?.projectHealth ?? []
   const lastUpdated = overview?.lastUpdated ? new Date(overview.lastUpdated) : null
 
   const taskDistribution = overview ? [
@@ -259,6 +260,52 @@ export function DashboardOverview() {
           </CardContent>
         </Card>
       </div>
+
+      {/* Project health */}
+      {projectHealth.length > 0 && (
+        <Card>
+          <CardHeader className="pb-3">
+            <div className="flex items-center justify-between">
+              <div>
+                <CardTitle className="text-base">Project health</CardTitle>
+                <CardDescription>Recent projects by overdue work, budget use, and unpaid invoices</CardDescription>
+              </div>
+              <Button variant="outline" size="sm" asChild>
+                <Link href="/projects">View all</Link>
+              </Button>
+            </div>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {projectHealth.map(project => {
+              const ragMeta = {
+                "at-risk": { label: "At risk", dot: "bg-red-500" },
+                warning: { label: "Warning", dot: "bg-amber-500" },
+                ok: { label: "OK", dot: "bg-emerald-500" },
+              }[project.rag]
+              return (
+                <div key={project.$id} className="flex flex-wrap items-center gap-3 rounded-lg border border-border px-3 py-2.5">
+                  <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${ragMeta.dot}`} aria-hidden="true" />
+                  <div className="min-w-0 flex-1">
+                    <Link href="/projects" className="font-medium text-primary hover:underline">{project.name}</Link>
+                    <p className="truncate text-xs text-muted-foreground">{project.clientName} · {ragMeta.label}</p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {project.overdueTasks > 0 && (
+                      <Badge variant="outline" className="text-xs">{project.overdueTasks} overdue task{project.overdueTasks === 1 ? "" : "s"}</Badge>
+                    )}
+                    <Badge variant="secondary" className="text-xs">
+                      {project.budgetUtilizationPct !== null ? `${project.budgetUtilizationPct.toFixed(0)}% of budget` : "No budget"}
+                    </Badge>
+                    {project.unpaidInvoicesCount > 0 && (
+                      <Badge variant="outline" className="text-xs">{project.unpaidInvoicesCount} unpaid invoice{project.unpaidInvoicesCount === 1 ? "" : "s"}</Badge>
+                    )}
+                  </div>
+                </div>
+              )
+            })}
+          </CardContent>
+        </Card>
+      )}
 
       {/* Secondary Stats Row */}
       <div className="grid gap-4 md:grid-cols-3">

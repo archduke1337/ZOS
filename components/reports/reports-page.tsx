@@ -16,7 +16,7 @@ import type { ReportsRange } from "@/lib/reports/overview"
 import {
   Download, TrendingUp, Users, DollarSign,
   BarChart3, FileText, CheckCircle2, Calendar, Target, Wallet,
-  PieChartIcon, RefreshCw, Loader2,
+  PieChartIcon, RefreshCw, Loader2, Clock, Receipt,
 } from "lucide-react"
 import {
   XAxis, YAxis, CartesianGrid, Tooltip,
@@ -38,6 +38,8 @@ export function ReportsPage() {
   const invoiceStatus = overview?.invoiceStatus ?? []
   const taskMetrics = overview?.taskMetrics
   const teamWorkload = overview?.teamWorkload ?? []
+  const receivablesAging = overview?.receivablesAging ?? []
+  const clientProfit = overview?.clientProfit ?? []
   const lastUpdated = overview?.lastUpdated ? new Date(overview.lastUpdated) : null
 
   const handleRefresh = () => { refresh() }
@@ -211,6 +213,32 @@ export function ReportsPage() {
             </p>
           </CardContent>
         </Card>
+
+        <Card className="relative overflow-hidden">
+          <div className="absolute top-0 right-0 w-32 h-32 bg-gradient-to-br from-neutral-500/20 to-transparent rounded-bl-full" />
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-2">
+              <Clock className="h-4 w-4 text-neutral-500" /> Billable hours
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">{overviewMetrics.billableHours ?? 0}h</div>
+            <p className="text-xs text-muted-foreground mt-1">Billable time logged in period</p>
+          </CardContent>
+        </Card>
+
+        <Card className="relative overflow-hidden">
+          <div className="absolute top-0 right-0 w-32 h-32 bg-gradient-to-br from-neutral-500/20 to-transparent rounded-bl-full" />
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-2">
+              <Receipt className="h-4 w-4 text-neutral-500" /> Expense GST
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">{formatCurrency(overviewMetrics.expenseGstTotal ?? 0)}</div>
+            <p className="text-xs text-muted-foreground mt-1">GST on expenses (input credit)</p>
+          </CardContent>
+        </Card>
       </div>
 
       {/* Payments and expenses */}
@@ -353,6 +381,78 @@ export function ReportsPage() {
                 )
               })}
             </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Receivables aging & client profit */}
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Calendar className="h-5 w-5 text-primary" /> Receivables aging
+            </CardTitle>
+            <CardDescription>Open invoice balances by days overdue, after payments and credit notes, as of today</CardDescription>
+          </CardHeader>
+          <CardContent>
+            {paymentsError ? (
+              <p className="py-12 text-center text-muted-foreground">Payments unavailable</p>
+            ) : receivablesAging.some(bucket => bucket.count > 0) ? (
+              <div className="space-y-3">
+                {receivablesAging.map(bucket => (
+                  <div key={bucket.key} className="flex items-center justify-between text-sm">
+                    <div className="flex items-center gap-2">
+                      <span>{bucket.label}</span>
+                      <Badge variant="secondary" className="text-xs">{bucket.count}</Badge>
+                    </div>
+                    <span className="font-medium">{formatCurrency(bucket.amount)}</span>
+                  </div>
+                ))}
+                <div className="flex items-center justify-between border-t border-border pt-3 text-sm">
+                  <span className="font-medium">Total outstanding</span>
+                  <span className="font-bold">{formatCurrency(receivablesAging.reduce((sum, bucket) => sum + bucket.amount, 0))}</span>
+                </div>
+              </div>
+            ) : (
+              <p className="py-12 text-center text-muted-foreground">No outstanding receivables</p>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <TrendingUp className="h-5 w-5 text-primary" /> Client profit
+            </CardTitle>
+            <CardDescription>Cash payments in the selected period less expenses allocated via projects</CardDescription>
+          </CardHeader>
+          <CardContent>
+            {!paymentsError && clientProfit.length > 0 ? (
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[420px]">
+                  <thead>
+                    <tr className="border-b border-border">
+                      <th className="py-2 pr-2 text-left text-sm font-medium text-muted-foreground">Client</th>
+                      <th className="py-2 px-2 text-right text-sm font-medium text-muted-foreground">Payments</th>
+                      <th className="py-2 px-2 text-right text-sm font-medium text-muted-foreground">Expenses</th>
+                      <th className="py-2 pl-2 text-right text-sm font-medium text-muted-foreground">Profit</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {clientProfit.map(row => (
+                      <tr key={row.clientId ?? "unassigned"} className="border-b border-border/50">
+                        <td className="py-2 pr-2 text-sm font-medium">{row.name}</td>
+                        <td className="py-2 px-2 text-right text-sm">{formatCurrency(row.revenue)}</td>
+                        <td className="py-2 px-2 text-right text-sm">{formatCurrency(row.expenses)}</td>
+                        <td className={`py-2 pl-2 text-right text-sm font-bold ${row.profit < 0 ? "text-destructive" : ""}`}>{formatCurrency(row.profit)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <p className="py-12 text-center text-muted-foreground">{paymentsError ? "Payments unavailable" : "No client profit data for this period"}</p>
+            )}
           </CardContent>
         </Card>
       </div>
