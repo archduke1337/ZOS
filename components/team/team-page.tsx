@@ -168,13 +168,13 @@ export function TeamPage() {
             <div className="flex items-center justify-between">
               <CardTitle className="text-base">Weekly Capacity Overview</CardTitle>
               <div className="flex items-center gap-2">
-                <Button variant="ghost" size="icon" aria-label="Previous week" className="h-8 w-8" onClick={() => setWeekOffset(weekOffset - 1)}>
+                <Button variant="ghost" size="icon" aria-label="Previous week" className="h-10 w-10 sm:h-8 sm:w-8" onClick={() => setWeekOffset(weekOffset - 1)}>
                   <ChevronLeft className="h-4 w-4" />
                 </Button>
                 <span className="text-sm text-muted-foreground min-w-[100px] text-center">
                   {weekOffset === 0 ? "This Week" : weekOffset > 0 ? `+${weekOffset} week` : `${weekOffset} week`}
                 </span>
-                <Button variant="ghost" size="icon" aria-label="Next week" className="h-8 w-8" onClick={() => setWeekOffset(weekOffset + 1)}>
+                <Button variant="ghost" size="icon" aria-label="Next week" className="h-10 w-10 sm:h-8 sm:w-8" onClick={() => setWeekOffset(weekOffset + 1)}>
                   <ChevronRight className="h-4 w-4" />
                 </Button>
               </div>

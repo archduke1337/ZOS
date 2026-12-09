@@ -155,10 +155,10 @@ export function TimeLogsPage() {
       {/* Task Selector */}
       <Card>
         <CardContent className="pt-6">
-          <div className="flex items-center gap-4">
+          <div className="flex flex-col items-stretch gap-4 sm:flex-row sm:items-center">
             <Label>View logs for task</Label>
             <Select value={selectedTask} onValueChange={setSelectedTask}>
-              <SelectTrigger className="w-[350px]">
+              <SelectTrigger className="w-full sm:w-[350px]">
                 <SelectValue placeholder="Select a task to view logs" />
               </SelectTrigger>
               <SelectContent>

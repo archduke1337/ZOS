@@ -470,10 +470,10 @@ export function InvoicesPage() {
       </div>
 
       {/* Filters */}
-      <div className="flex items-center gap-3">
-        <Filter className="h-4 w-4 text-muted-foreground" />
+      <div className="flex flex-wrap items-center gap-3">
+        <Filter className="h-4 w-4 shrink-0 text-muted-foreground" />
         <Select value={selectedStatus} onValueChange={setSelectedStatus}>
-          <SelectTrigger className="w-[160px]"><SelectValue placeholder="Status" /></SelectTrigger>
+          <SelectTrigger className="w-full min-w-0 flex-1 sm:w-[160px] sm:flex-none"><SelectValue placeholder="Status" /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All Statuses</SelectItem>
             {Object.entries(statusConfig).map(([key, { label }]) => (
@@ -482,7 +482,7 @@ export function InvoicesPage() {
           </SelectContent>
         </Select>
         <Select value={selectedClient} onValueChange={setSelectedClient}>
-          <SelectTrigger className="w-[200px]"><SelectValue placeholder="Client" /></SelectTrigger>
+          <SelectTrigger className="w-full min-w-0 flex-1 sm:w-[200px] sm:flex-none"><SelectValue placeholder="Client" /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All Clients</SelectItem>
             {(clients || []).map((c: Client) => (
@@ -500,7 +500,7 @@ export function InvoicesPage() {
               <TableRow>
                 <TableHead isRowHeader>Invoice #</TableHead>
                 <TableHead>Client</TableHead>
-                <TableHead>Issue Date</TableHead>
+                <TableHead className="hidden md:table-cell">Issue Date</TableHead>
                 <TableHead>Due Date</TableHead>
                 <TableHead className="text-right">Amount</TableHead>
                 <TableHead>Status</TableHead>
@@ -523,7 +523,7 @@ export function InvoicesPage() {
                     <TableRow key={inv.$id}>
                       <TableCell className="font-medium">{inv.invoiceNumber}</TableCell>
                       <TableCell>{clientNameFor(clients || [], inv.client)}</TableCell>
-                      <TableCell>{formatDate(inv.issueDate)}</TableCell>
+                      <TableCell className="hidden md:table-cell">{formatDate(inv.issueDate)}</TableCell>
                       <TableCell>{formatDate(inv.dueDate)}</TableCell>
                       <TableCell className="text-right font-medium">{formatCurrency(inv.total)}</TableCell>
                       <TableCell>

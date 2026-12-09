@@ -217,10 +217,10 @@ export function BudgetsPage() {
       {/* Project Selector */}
       <Card>
         <CardContent className="pt-6">
-          <div className="flex items-center gap-4">
+          <div className="flex flex-col items-stretch gap-4 sm:flex-row sm:items-center">
             <Label htmlFor="budget-project-filter">Project</Label>
             <Select value={selectedProject} onValueChange={v => { setSelectedProject(v); setSelectedBudget(null) }} isDisabled={projectsLoading}>
-              <SelectTrigger id="budget-project-filter" className="w-[300px]">
+              <SelectTrigger id="budget-project-filter" className="w-full sm:w-[300px]">
                 <SelectValue placeholder={projectsLoading ? "Loading projects…" : "Select a project"} />
               </SelectTrigger>
               <SelectContent>

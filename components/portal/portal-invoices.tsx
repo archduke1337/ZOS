@@ -53,13 +53,13 @@ export function PortalInvoices() {
   return (
     <>
       <div className="space-y-6">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <PageHeading title="Invoices" />
           <Input
             placeholder="Search by invoice #..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="max-w-xs"
+            className="w-full sm:max-w-xs"
           />
         </div>
 
@@ -73,7 +73,7 @@ export function PortalInvoices() {
               <TableHeader>
                 <TableRow>
                   <TableHead isRowHeader>Invoice #</TableHead>
-                  <TableHead>Issue Date</TableHead>
+                  <TableHead className="hidden md:table-cell">Issue Date</TableHead>
                   <TableHead>Due Date</TableHead>
                   <TableHead className="text-right">Amount</TableHead>
                   <TableHead>Payment status</TableHead>
@@ -84,7 +84,7 @@ export function PortalInvoices() {
                 {filtered.map((inv) => (
                   <TableRow key={inv.$id}>
                     <TableCell className="font-medium">{inv.invoiceNumber}</TableCell>
-                    <TableCell>{formatDate(inv.issueDate)}</TableCell>
+                    <TableCell className="hidden md:table-cell">{formatDate(inv.issueDate)}</TableCell>
                     <TableCell>{formatDate(inv.dueDate)}</TableCell>
                     <TableCell className="text-right">{formatWholeRupees(inv.total)}</TableCell>
                     <TableCell>

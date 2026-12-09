@@ -69,7 +69,7 @@ function Navigation({ collapsed, onNavigate }: { collapsed?: boolean; onNavigate
               onClick={onNavigate}
               aria-current={pathname === href ? "page" : undefined}
               title={collapsed ? name : undefined}
-              className={cn("flex min-h-9 items-center gap-3 rounded-md px-3 text-sm hover:bg-sidebar-accent",
+              className={cn("flex min-h-11 items-center gap-3 rounded-md px-3 text-sm hover:bg-sidebar-accent md:min-h-9",
                 pathname === href && "bg-sidebar-accent font-semibold", collapsed && "justify-center")}
             >
               <Icon className="size-4 shrink-0" aria-hidden />

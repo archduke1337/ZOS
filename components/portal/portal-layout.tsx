@@ -43,7 +43,7 @@ export function PortalLayout({ children }: { children: React.ReactNode }) {
           </div>
           <nav aria-label="Client portal navigation" className="flex gap-1 overflow-x-auto pb-2">
             {portalNav.map(({ name, href, icon: Icon }) => (
-              <Button asChild key={href} variant={pathname === href ? "secondary" : "ghost"} size="sm">
+              <Button asChild key={href} variant={pathname === href ? "secondary" : "ghost"} size="sm" className="min-h-11 shrink-0 sm:min-h-8">
                 <Link href={href} aria-current={pathname === href ? "page" : undefined}>
                   <Icon className="hidden size-4 sm:block" aria-hidden /> {name}
                 </Link>
