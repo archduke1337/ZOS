@@ -12,8 +12,6 @@ import type { Invoice, InvoicePayment } from "@/lib/appwrite/types"
 
 export type InvoiceStatus = Invoice["status"]
 
-export const INVOICE_STATUSES: InvoiceStatus[] = ["draft", "sent", "paid", "partially_paid", "overdue", "cancelled"]
-
 export type PaymentLike = Pick<InvoicePayment, "amount">
 
 export function toCents(amount: number): number {

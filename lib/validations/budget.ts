@@ -22,7 +22,6 @@ export const budgetSchema = z.object({
   notes: z.string().trim().max(1000).optional(),
 })
 
-export type BudgetInput = z.infer<typeof budgetSchema>
 
 // ── Budget Installment ──────────────────────────────────────────────────
 
@@ -38,4 +37,3 @@ export const installmentUpdateSchema = installmentSchema.partial().extend({
   paidDate: optionalDateTimeSchema,
 })
 
-export type InstallmentInput = z.infer<typeof installmentSchema>

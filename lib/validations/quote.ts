@@ -24,5 +24,3 @@ export const quotationSchema = z.object({
   notes: z.string().trim().max(10000).optional(),
 })
 
-export type QuotationItemInput = z.infer<typeof quotationItemSchema>
-export type QuotationInput = z.infer<typeof quotationSchema>

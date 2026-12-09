@@ -16,7 +16,6 @@ export const projectSchema = z.object({
   expectedEndDate: optionalDateTimeSchema,
 })
 
-export type ProjectInput = z.infer<typeof projectSchema>
 
 // ── Milestone ───────────────────────────────────────────────────────────
 
@@ -30,4 +29,3 @@ export const milestoneSchema = z.object({
   sortOrder: z.coerce.number().int().min(0).default(0),
 })
 
-export type MilestoneInput = z.infer<typeof milestoneSchema>

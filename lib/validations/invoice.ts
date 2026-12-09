@@ -44,7 +44,3 @@ export const paymentSchema = z.object({
   notes: z.string().trim().max(500).optional(),
 })
 
-export type InvoiceItemInput = z.infer<typeof invoiceItemSchema>
-export type CreateInvoiceInput = z.infer<typeof createInvoiceSchema>
-export type UpdateInvoiceInput = z.infer<typeof updateInvoiceSchema>
-export type PaymentInput = z.infer<typeof paymentSchema>

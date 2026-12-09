@@ -19,6 +19,7 @@ import path from "node:path"
 import { randomBytes } from "node:crypto"
 import { Client, ID, Query, TablesDB, Users } from "node-appwrite"
 import dotenv from "dotenv"
+import { validateSlot as validateSlotId } from "../lib/workspaces/resources"
 
 dotenv.config({
   path: [
@@ -52,8 +53,11 @@ function fail(message: string): never {
 }
 
 function validateSlot(slot: string) {
-  if (!/^[a-z][a-z0-9-]{0,17}[a-z0-9]$/.test(slot)) fail("Workspace IDs must be 2–19 lowercase letters, numbers or hyphens.")
-  return slot
+  try {
+    return validateSlotId(slot)
+  } catch (error) {
+    return fail(error instanceof Error ? error.message : "Invalid workspace ID.")
+  }
 }
 
 const slot = arg("slot") ? validateSlot(arg("slot")!) : null

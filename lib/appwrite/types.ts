@@ -4,9 +4,6 @@ import type { Models } from "appwrite";
 // Enum Types (matching schema.ts enum elements)
 // ============================================================================
 
-// Identity & Access
-export type RolePermission = string;
-
 // Client Management
 export type ClientStatus = "active" | "inactive" | "lead";
 export type ClientUserRole = "owner" | "contact" | "viewer";
@@ -401,15 +398,3 @@ export interface Activity extends Models.Row {
 // Utility Types
 // ============================================================================
 
-/** Appwrite user from the Auth system */
-export interface AppwriteUser {
-  $id: string;
-  $createdAt: string;
-  $updatedAt: string;
-  name: string;
-  email: string;
-  phone: string;
-  status: boolean;
-  labels: string[];
-  prefs: Record<string, unknown>;
-}

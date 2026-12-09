@@ -66,6 +66,3 @@ export const appwriteConfig = {
   },
 } as const;
 
-// Type for collection keys
-export type CollectionKey = keyof typeof appwriteConfig.collections;
-export type BucketKey = keyof typeof appwriteConfig.buckets;

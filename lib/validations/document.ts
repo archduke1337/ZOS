@@ -9,4 +9,3 @@ export const documentLinkSchema = z.object({
   entityId: refId("Entity ID is required"),
 })
 
-export type DocumentLinkInput = z.infer<typeof documentLinkSchema>

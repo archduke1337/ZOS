@@ -78,15 +78,15 @@ export function ClientsPage() {
   const [invitePending, setInvitePending] = useState(false)
 
   const [invitesError, setInvitesError] = useState("")
+  const selectedClientId = selectedClient?.$id
   useEffect(() => {
-    if (!clientModalOpen || !selectedClient || !canInvite) return
+    if (!clientModalOpen || !selectedClientId || !canInvite) return
     let cancelled = false
-    const clientId = selectedClient.$id
     listWorkspaceInvites()
       .then(all => {
         if (!cancelled) {
           setInvitesError("")
-          setPendingInvites(all.filter(i => i.kind === "client" && i.targetId === clientId).map(({ id, email, expiresAt }) => ({ id, email, expiresAt })))
+          setPendingInvites(all.filter(i => i.kind === "client" && i.targetId === selectedClientId).map(({ id, email, expiresAt }) => ({ id, email, expiresAt })))
         }
       })
       .catch(error => {
@@ -96,7 +96,7 @@ export function ClientsPage() {
         }
       })
     return () => { cancelled = true }
-  }, [clientModalOpen, selectedClient?.$id, canInvite])
+  }, [clientModalOpen, selectedClientId, canInvite])
 
   function revokePendingInvite(id: string) {
     startTransition(async () => {

@@ -14,7 +14,6 @@ export const clientSchema = z.object({
   status: z.enum(["active", "inactive", "lead"]).default("active"),
 })
 
-export type ClientInput = z.infer<typeof clientSchema>
 
 // ── Client User ─────────────────────────────────────────────────────────
 
@@ -24,4 +23,3 @@ export const clientUserSchema = z.object({
   role: z.enum(["owner", "contact", "viewer"]).default("contact"),
 })
 
-export type ClientUserInput = z.infer<typeof clientUserSchema>

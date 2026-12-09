@@ -20,7 +20,6 @@ export const taskSchema = z.object({
   sortOrder: z.coerce.number().int().min(0).default(0),
 })
 
-export type TaskInput = z.infer<typeof taskSchema>
 
 // ── Task Comment ────────────────────────────────────────────────────────
 
@@ -29,7 +28,6 @@ export const taskCommentSchema = z.object({
   content: z.string().trim().min(1, "Comment cannot be empty").max(10000),
 })
 
-export type TaskCommentInput = z.infer<typeof taskCommentSchema>
 
 // ── Task Dependency ──────────────────────────────────────────────────────
 
@@ -39,7 +37,6 @@ export const taskDependencySchema = z.object({
   type: z.enum(["blocks", "blocked_by", "related"]).default("blocks"),
 }).refine(dependency => dependency.taskId !== dependency.dependsOnTaskId, { message: "A task cannot depend on itself.", path: ["dependsOnTaskId"] })
 
-export type TaskDependencyInput = z.infer<typeof taskDependencySchema>
 
 // ── Time Log ────────────────────────────────────────────────────────────
 
@@ -50,4 +47,3 @@ export const timeLogSchema = z.object({
   logDate: optionalDateTimeSchema,
 })
 
-export type TimeLogInput = z.infer<typeof timeLogSchema>

@@ -20,7 +20,3 @@ export type PublicPaymentProvider = {
   name: string
   configured: boolean
 }
-
-export const GATEWAY_PROVIDERS: { id: GatewayProviderId; name: string }[] = [
-  { id: "razorpay", name: "Razorpay" },
-]

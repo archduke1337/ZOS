@@ -10,7 +10,6 @@ export const serviceSchema = z.object({
   defaultPrice: z.coerce.number().min(0, "Price must be positive").optional(),
 })
 
-export type ServiceInput = z.infer<typeof serviceSchema>
 
 // ── Deliverable ─────────────────────────────────────────────────────────
 
@@ -21,7 +20,6 @@ export const deliverableSchema = z.object({
   estimatedHours: z.coerce.number().min(0).optional(),
 })
 
-export type DeliverableInput = z.infer<typeof deliverableSchema>
 
 // ── Case Study ──────────────────────────────────────────────────────────
 
@@ -35,4 +33,3 @@ export const caseStudySchema = z.object({
   status: z.enum(["draft", "published"]).default("draft"),
 })
 
-export type CaseStudyInput = z.infer<typeof caseStudySchema>

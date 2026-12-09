@@ -627,7 +627,6 @@ async function bootstrapAdmin() {
   const tableId = collectionId("user_roles");
   const existing = await databases.listRows({ databaseId, tableId, queries: [
     Query.equal("userId", BOOTSTRAP_ADMIN_USER_ID),
-    Query.select(["*", "role.*"]),
     Query.limit(1),
   ] });
   const assignment = existing.rows[0];

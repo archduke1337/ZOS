@@ -14,4 +14,3 @@ export const expenseSchema = z.object({
   expenseDate: optionalDateTimeSchema,
 })
 
-export type ExpenseInput = z.infer<typeof expenseSchema>
