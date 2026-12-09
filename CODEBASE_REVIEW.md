@@ -31,6 +31,30 @@ The review covers application routes, shared UI primitives, feature components, 
 - [Appwrite TablesDB queries](https://appwrite.io/docs/products/databases/queries)
 - [Next.js Proxy](https://nextjs.org/docs/app/getting-started/proxy)
 
+## Onboarding and visibility
+
+Account lifecycle has five entry paths, all converging on session + role resolution (`workspaceDestination`):
+
+1. **Workspace invite link** (`/invite?token=…`, 256-bit token, SHA-256 at rest, 7-day expiry, bound to the invited email, single-use). Signed-out visitors are routed through login/signup with the token preserved; acceptance grants exactly one of staff-member or a client link, transactionally.
+2. **Manual access grant** — an administrator pastes an existing account ID on the Team page (assign staff role, or link a client). No email involved.
+3. **First owner bootstrap** — `npm run create-owner` (refuses a second owner without `--force`).
+4. **Organization registration** (apex only) — a signed-in account claims a provisioned slot and becomes its super_admin.
+5. **Self-signup** — gated by signup mode (invite code / open / closed); a fresh account lands on `/access` until path 1 or 2 grants a role/link.
+
+| Surface | Anonymous | No-access account | Staff member | Administrator / super_admin | Portal client |
+| --- | --- | --- | --- | --- | --- |
+| Marketing, login, signup, password reset | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Invite acceptance | token only | ✓ (own email) | — | — | — |
+| Dashboard, activity, reports | — | — | ✓ | ✓ | — |
+| Projects, tasks, milestones, time logs, documents | — | — | ✓ read/write | ✓ | projects list only (no tasks) |
+| Clients, team, services, case studies | — | — | ✓ | ✓ | — |
+| Quotes, invoices, budgets, installments | — | — | read only (writes refused server-side) | ✓ read/write | own issued records; detail lines; pay; accept/decline sent quotes |
+| Expenses | — | — | ✓ | ✓ | — |
+| Access directory & grants | — | — | — | ✓ (admin grants reserved to super_admin) | — |
+| Own account/password | — | limited | ✓ profile | ✓ profile | ✓ portal account |
+
+Portal queries always scope to the linked client and exclude drafts; foreign records answer `not_found`. An account holding both a staff role and a portal link is refused staff access unless it is an administrator.
+
 ## Financial reporting definitions
 
 Payments received comes from recorded payment rows. Reports attribute payments to their payment date and expenses to their expense date, with record creation as the fallback when an expense date is absent. Period comparisons use adjacent UTC calendar-day windows of equal length. The monthly chart covers six UTC calendar months. An older invoice marked paid without a payment row stays out of outstanding balances. Its receipt cannot appear in payment-based reports until the underlying payment is recorded.
