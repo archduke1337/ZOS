@@ -303,7 +303,7 @@ export function QuotesPage() {
           pendingLabel="Creating..."
           onSubmit={handleCreateQuotation}
           contentClassName="sm:max-w-[650px] max-h-[90vh] overflow-y-auto"
-          trigger={<DialogTrigger asChild><Button className="bg-primary hover:bg-primary/90 text-primary-foreground" onClick={() => setQuotationNumber(generateQuotationNumber())}><Plus className="h-4 w-4 mr-2" />Create Quotation</Button></DialogTrigger>}
+          trigger={<DialogTrigger asChild><Button onClick={() => setQuotationNumber(generateQuotationNumber())}><Plus className="h-4 w-4 mr-2" />Create Quotation</Button></DialogTrigger>}
         >
             <div className="grid gap-5 py-4">
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">

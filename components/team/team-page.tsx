@@ -219,8 +219,8 @@ export function TeamPage() {
                             >
                               <div className="h-6 bg-secondary rounded overflow-hidden">
                                 <div
-                                  className={`h-full transition-all ${isDayOverloaded ? "bg-destructive" : dayLoad > 70 ? "bg-muted-foreground" : "bg-muted-foreground"}`}
-                                  style={{ width: `${dayLoad}%` }}
+                                  className={`h-full w-full origin-left transition-transform ${isDayOverloaded ? "bg-destructive" : "bg-muted-foreground"}`}
+                                  style={{ transform: `scaleX(${dayLoad / 100})` }}
                                 />
                               </div>
                               <div className="text-[10px] text-center mt-1 text-muted-foreground min-h-[14px]">
@@ -317,7 +317,8 @@ export function TeamPage() {
                             draggable
                             onDragStart={(event) => handleDragStart(event, task)}
                             onDragEnd={clearDragged}
-                            className="flex items-center gap-2 p-2 rounded-lg bg-muted/50 hover:bg-muted transition-colors cursor-grab active:cursor-grabbing"
+                            tabIndex={0}
+                            className="flex items-center gap-2 p-2 rounded-lg bg-muted/50 hover:bg-muted transition-colors cursor-grab focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing"
                           >
                             <div
                               className={`h-2 w-2 rounded-full shrink-0 ${

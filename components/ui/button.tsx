@@ -14,7 +14,7 @@ const buttonVariants = cva("", {
       outline: "",
       secondary: "",
       ghost: "",
-      link: "underline-offset-4 hover:underline",
+      link: "underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:rounded-sm",
     },
     size: {
       default: "",

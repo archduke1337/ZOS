@@ -177,7 +177,7 @@ export function PortalContracts() {
                       </div>
                       <div className="grid gap-2">
                         <Label htmlFor="signer-email">Email *</Label>
-                        <Input id="signer-email" type="email" required maxLength={254} value={form.signerEmail} onChange={e => setForm(f => ({ ...f, signerEmail: e.target.value }))} autoComplete="email" />
+                        <Input id="signer-email" name="email" type="email" autoComplete="email" required maxLength={254} value={form.signerEmail} onChange={e => setForm(f => ({ ...f, signerEmail: e.target.value }))} />
                       </div>
                       <div className="grid gap-2">
                         <Label htmlFor="signer-designation">Designation</Label>
@@ -189,7 +189,7 @@ export function PortalContracts() {
                       </div>
                       <div className="grid gap-2">
                         <Label htmlFor="signer-phone">Phone</Label>
-                        <Input id="signer-phone" type="tel" maxLength={20} value={form.signerPhone} onChange={e => setForm(f => ({ ...f, signerPhone: e.target.value }))} autoComplete="tel" />
+                        <Input id="signer-phone" name="phone" type="tel" autoComplete="tel" maxLength={20} value={form.signerPhone} onChange={e => setForm(f => ({ ...f, signerPhone: e.target.value }))} />
                       </div>
                       <div className="grid gap-2">
                         <Label htmlFor="signer-signature">Typed signature *</Label>

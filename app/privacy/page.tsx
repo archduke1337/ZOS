@@ -15,7 +15,7 @@ export default function PrivacyPage() {
         <p className="text-muted-foreground">Version {PRIVACY_VERSION} · {agency}</p>
         <p className="leading-relaxed">
           This policy explains how {agency} handles personal data when you use our services and client portal, alongside our{" "}
-          <a href="/terms" className="text-primary hover:underline">Terms of Service</a> (version {TERMS_VERSION}).
+          <a href="/terms" className="text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:rounded-sm">Terms of Service</a> (version {TERMS_VERSION}).
         </p>
       </header>
       <div className="space-y-10 py-8">

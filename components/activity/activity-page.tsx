@@ -298,7 +298,7 @@ export function ActivityPage() {
                           </div>
 
                           {/* Activity Card */}
-                          <div className="flex-1 p-4 rounded-lg border border-border bg-card hover:bg-muted/30 transition-colors">
+                          <div className="flex-1 rounded-lg border border-border bg-card p-4">
                             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2">
                               <div className="flex items-center gap-2 flex-wrap">
                                 <Avatar className="h-7 w-7">

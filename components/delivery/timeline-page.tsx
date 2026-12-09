@@ -51,7 +51,7 @@ function EventRow({ event, showDate }: { event: TimelineEvent; showDate?: boolea
     <li className="flex items-center gap-3 rounded-lg border border-border bg-card px-3 py-2.5">
       <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${meta.dot}`} aria-hidden="true" />
       <div className="min-w-0 flex-1">
-        <Link href={KIND_HREF[event.kind](event.refId)} className="block truncate text-sm font-medium hover:underline">
+        <Link href={KIND_HREF[event.kind](event.refId)} className="block truncate rounded-sm text-sm font-medium hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
           {event.label}
         </Link>
         {showDate && <p className="text-xs text-muted-foreground">{formatLongDate(event.date)}</p>}

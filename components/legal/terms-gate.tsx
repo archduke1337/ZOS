@@ -48,9 +48,9 @@ export function TermsGate() {
           </ul>
           <p className="text-sm leading-relaxed">
             Read the full{" "}
-            <a href="/terms" target="_blank" rel="noreferrer" className="text-primary hover:underline">Terms of Service</a>
+            <a href="/terms" target="_blank" rel="noreferrer" className="text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:rounded-sm">Terms of Service</a>
             {" "}and{" "}
-            <a href="/privacy" target="_blank" rel="noreferrer" className="text-primary hover:underline">Privacy Policy</a>.
+            <a href="/privacy" target="_blank" rel="noreferrer" className="text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:rounded-sm">Privacy Policy</a>.
           </p>
           <div className="flex flex-wrap items-center gap-3">
             <Button onClick={accept} disabled={isPending} className="w-full sm:w-auto">

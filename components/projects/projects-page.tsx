@@ -365,7 +365,7 @@ export function ProjectsPage() {
           pendingLabel="Creating..."
           onSubmit={handleAddProject}
           contentClassName="sm:max-w-[550px] max-h-[90vh] overflow-y-auto"
-          trigger={<DialogTrigger asChild><Button className="bg-primary hover:bg-primary/90 text-primary-foreground"><Plus className="h-4 w-4 mr-2" />New Project</Button></DialogTrigger>}
+          trigger={<DialogTrigger asChild><Button><Plus className="h-4 w-4 mr-2" />New Project</Button></DialogTrigger>}
         >
           <div className="grid gap-4 py-4">
             <ProjectFormFields idPrefix="" values={createFormState} onChange={(patch) => setCreateFormState({ ...createFormState, ...patch })} clients={clients} />
@@ -491,9 +491,10 @@ export function ProjectsPage() {
                       <Card
                         key={project.$id}
                         draggable
+                        tabIndex={0}
                         onDragStart={(event) => handleDragStart(event, project.$id)}
                         onDragEnd={clearDragged}
-                        className={`cursor-grab active:cursor-grabbing transition-all hover:shadow-md border-border ${
+                        className={`cursor-grab transition-[box-shadow,opacity,transform] hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [@media(prefers-reduced-motion:reduce)]:transition-none active:cursor-grabbing border-border ${
                           draggedProject === project.$id ? "opacity-50 scale-95" : ""
                         } ${isOverdueDate(project.expectedEndDate) && project.status !== "completed" && project.status !== "cancelled" ? "border-destructive/50" : ""}`}
                       >

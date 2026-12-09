@@ -13,7 +13,7 @@ export function Home({ mode, canCreateOrganization, nonce }: { mode: SignupMode;
       <header className="flex items-center justify-between gap-4 border-b py-5">
         <Link href="/" className="text-lg font-semibold tracking-tight">ZOS</Link>
         <nav aria-label="Main navigation" className="flex items-center gap-4 sm:gap-7">
-          <a href="#product" className="text-sm underline-offset-4 hover:underline">Product</a>
+          <a href="#product" className="text-sm underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:rounded-sm">Product</a>
           <Button asChild variant="outline"><Link href="/login">Sign in</Link></Button>
         </nav>
       </header>

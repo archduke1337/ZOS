@@ -22,28 +22,28 @@ export default function GlobalError({ error, reset }: { error: Error & { digest?
             flexDirection: "column",
             alignItems: "center",
             justifyContent: "center",
-            gap: "1rem",
-            padding: "0 1.5rem",
+            gap: "16px",
+            padding: "0 24px",
             textAlign: "center",
           }}
         >
-          <h1 style={{ fontSize: "1.875rem", fontWeight: 600, margin: 0 }}>Something went wrong</h1>
-          <p style={{ maxWidth: "28rem", color: "#737373", margin: 0 }}>
+          <h1 style={{ fontSize: "30px", fontWeight: 600, margin: 0 }}>Something went wrong</h1>
+          <p style={{ maxWidth: "448px", color: "#737373", margin: 0 }}>
             The page could not finish loading. Your data was not changed by this.
           </p>
           {error.digest && (
-            <p style={{ fontFamily: "monospace", fontSize: "0.75rem", color: "#737373", margin: 0 }}>
+            <p style={{ fontFamily: "monospace", fontSize: "12px", color: "#737373", margin: 0 }}>
               Reference: {error.digest}
             </p>
           )}
           <button
             onClick={reset}
             style={{
-              borderRadius: "0.375rem",
+              borderRadius: "6px",
               border: "1px solid #111827",
               background: "#111827",
               color: "#fff",
-              padding: "0.5rem 1rem",
+              padding: "8px 16px",
               cursor: "pointer",
             }}
           >

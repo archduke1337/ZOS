@@ -56,7 +56,7 @@ export function DataErrorProvider({ children }: { children: ReactNode }) {
             type="button"
             variant="ghost"
             size="icon"
-            className="h-11 w-11 shrink-0 text-destructive hover:bg-destructive/10 md:h-8 md:w-8"
+            className="h-11 w-11 shrink-0 text-destructive hover:bg-destructive/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:h-8 md:w-8"
             onClick={() => { setMessage(null); lastReportAt.current = 0 }}
             aria-label="Dismiss error"
           >

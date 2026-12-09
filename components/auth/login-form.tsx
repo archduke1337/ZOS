@@ -109,7 +109,7 @@ export function LoginForm({ createOrganization, invitation, signInIssues, redire
               Verify and sign in
             </Button>
             <p className="text-center text-sm">
-              <button type="button" className="text-muted-foreground hover:text-foreground hover:underline" onClick={() => setMfaFactor(null)}>
+              <button type="button" className="text-muted-foreground hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:rounded-sm" onClick={() => setMfaFactor(null)}>
                 Back to sign in
               </button>
             </p>

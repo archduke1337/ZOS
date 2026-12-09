@@ -235,7 +235,7 @@ export function TemplatesPage() {
         <div className="space-y-8">
           {grouped.map(group => (
             <section key={group.kind} className="space-y-3">
-              <h2 className="text-sm font-medium uppercase tracking-wide text-muted-foreground">{KIND_LABELS[group.kind]}</h2>
+              <h2 className="text-sm font-medium text-muted-foreground">{KIND_LABELS[group.kind]}</h2>
               <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
                 {group.items.map(template => {
                   const variables = extractTemplateVariables(template.body)

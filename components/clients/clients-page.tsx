@@ -312,7 +312,7 @@ export function ClientsPage() {
         </div>
         <Dialog open={addDialogOpen} onOpenChange={setAddDialogOpen}>
           <DialogTrigger asChild>
-            <Button className="bg-primary hover:bg-primary/90 text-primary-foreground">
+            <Button>
               <Plus className="h-4 w-4 mr-2" />
               Add Client
             </Button>
@@ -327,7 +327,7 @@ export function ClientsPage() {
                 <ClientFormFields idPrefix="add" />
               </div>
               <DialogFooter>
-                <Button type="submit" className="bg-primary hover:bg-primary/90" disabled={isPending}>
+                <Button type="submit" disabled={isPending}>
                   {isPending ? (
                     <>
                       <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -464,8 +464,9 @@ export function ClientsPage() {
           {/* Desktop Table */}
           <Card className="hidden md:block">
             <CardContent className="p-0">
-              <table className="w-full">
-                <thead>
+              <div className="overflow-x-auto">
+              <table className="w-full min-w-[640px] overflow-x-auto">
+                <thead className="sticky top-0 z-10 bg-card">
                   <tr className="border-b border-border bg-muted/30">
                     <th className="text-left py-4 px-4 text-sm font-medium text-muted-foreground">Client</th>
                     <th className="text-left py-4 px-4 text-sm font-medium text-muted-foreground">Industry</th>
@@ -476,7 +477,7 @@ export function ClientsPage() {
                 </thead>
                 <tbody>
                   {filteredClients.map((client) => (
-                    <tr key={client.$id} className="border-b border-border/50 hover:bg-muted/30 transition-colors">
+                    <tr key={client.$id} className="border-b border-border/50 transition-colors hover:bg-muted/30 focus-within:bg-muted/30">
                       <td className="py-4 px-4">
                         <div className="flex items-center gap-3">
                           <Avatar className="h-9 w-9">
@@ -536,6 +537,7 @@ export function ClientsPage() {
                   ))}
                 </tbody>
               </table>
+              </div>
             </CardContent>
           </Card>
 
@@ -544,8 +546,15 @@ export function ClientsPage() {
             {filteredClients.map((client) => (
               <Card
                 key={client.$id}
-                className="cursor-pointer hover:border-primary/50 transition-colors"
+                tabIndex={0}
+                className="cursor-pointer transition-colors hover:border-primary/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 onClick={() => setSelectedClient(client)}
+                onKeyDown={event => {
+                  if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault()
+                    setSelectedClient(client)
+                  }
+                }}
               >
                 <CardContent className="p-4">
                   <div className="flex items-start justify-between mb-3">
@@ -744,7 +753,7 @@ export function ClientsPage() {
                 <Button type="button" variant="outline" onClick={() => setEditingClient(null)} disabled={isPending}>
                   Cancel
                 </Button>
-                <Button type="submit" className="bg-primary hover:bg-primary/90" disabled={isPending}>
+                <Button type="submit" disabled={isPending}>
                   {isPending ? (
                     <>
                       <Loader2 className="mr-2 h-4 w-4 animate-spin" />

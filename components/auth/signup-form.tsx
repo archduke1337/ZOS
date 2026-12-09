@@ -98,11 +98,11 @@ export function SignupForm({ inviteRequired, createOrganization, invitation, inv
               />
               <p className="text-sm leading-relaxed">
                 I agree to the{" "}
-                <Link href="/terms" target="_blank" rel="noreferrer" className="text-primary hover:underline">
+                <Link href="/terms" target="_blank" rel="noreferrer" className="text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:rounded-sm">
                   Terms of Service
                 </Link>
                 {" and "}
-                <Link href="/privacy" target="_blank" rel="noreferrer" className="text-primary hover:underline">
+                <Link href="/privacy" target="_blank" rel="noreferrer" className="text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:rounded-sm">
                   Privacy Policy
                 </Link>
               </p>

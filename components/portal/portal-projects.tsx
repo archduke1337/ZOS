@@ -54,7 +54,7 @@ export function PortalProjects() {
                 <CardHeader className="pb-2">
                   <div className="flex items-start justify-between gap-2">
                     <CardTitle className="text-base">
-                      <Link href={`/portal/projects/${p.$id}`} className="hover:underline">{p.name}</Link>
+                      <Link href={`/portal/projects/${p.$id}`} className="rounded-sm hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{p.name}</Link>
                     </CardTitle>
                     <Badge variant={projectStatusConfig[p.status]?.variant ?? "secondary"}>{projectStatusConfig[p.status]?.label ?? p.status}</Badge>
                   </div>

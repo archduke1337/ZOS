@@ -15,7 +15,7 @@ export default function TermsPage() {
         <p className="text-muted-foreground">Version {TERMS_VERSION} · {agency}</p>
         <p className="leading-relaxed">
           These terms apply to services provided by {agency} and to your use of the client portal. By accepting a quotation, making a payment or using the portal, you agree to these terms and to our{" "}
-          <a href="/privacy" className="text-primary hover:underline">Privacy Policy</a> (version {PRIVACY_VERSION}).
+          <a href="/privacy" className="text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:rounded-sm">Privacy Policy</a> (version {PRIVACY_VERSION}).
         </p>
       </header>
       <div className="space-y-10 py-8">

@@ -55,7 +55,7 @@ export function CaseStudyFormFields({ idPrefix, values, onChange, projects, show
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div className="grid gap-2">
             <Label htmlFor={id("liveUrl")}>Live URL</Label>
-            <Input id={id("liveUrl")} type="url" value={values.liveUrl} onChange={e => onChange({ liveUrl: e.target.value })} />
+            <Input id={id("liveUrl")} type="url" autoComplete="url" value={values.liveUrl} onChange={e => onChange({ liveUrl: e.target.value })} />
           </div>
           <div className="grid gap-2">
             <Label htmlFor={id("status")}>Status</Label>
@@ -71,7 +71,7 @@ export function CaseStudyFormFields({ idPrefix, values, onChange, projects, show
       ) : (
         <div className="grid gap-2">
           <Label htmlFor={id("liveUrl")}>Live URL</Label>
-          <Input id={id("liveUrl")} type="url" value={values.liveUrl} onChange={e => onChange({ liveUrl: e.target.value })} placeholder="https://..." />
+          <Input id={id("liveUrl")} type="url" autoComplete="url" value={values.liveUrl} onChange={e => onChange({ liveUrl: e.target.value })} placeholder="https://..." />
         </div>
       )}
     </>

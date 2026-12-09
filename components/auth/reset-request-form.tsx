@@ -57,7 +57,7 @@ export function ResetRequestForm({ redirectPath }: { redirectPath?: string }) {
               <AuthSubmitButton pending={isSubmitting} label="Send reset link" pendingLabel="Sending…" />
             </form>
             <p className="text-center text-sm text-muted-foreground">
-              <Link href={loginHref} className="text-primary hover:underline">Back to sign in</Link>
+              <Link href={loginHref} className="text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:rounded-sm">Back to sign in</Link>
             </p>
           </>
         )}

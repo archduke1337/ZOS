@@ -101,7 +101,7 @@ export function PortalOverview() {
               </ul>
             )}
             {projects.length > 5 && (
-              <Link href="/portal/projects" className="mt-2 block text-sm text-primary hover:underline">
+              <Link href="/portal/projects" className="mt-2 block w-fit rounded-sm text-sm text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                 View all projects &rarr;
               </Link>
             )}

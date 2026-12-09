@@ -61,21 +61,21 @@ export function ClientFormFields({ idPrefix, client }: { idPrefix: string; clien
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div className="grid gap-2">
           <Label htmlFor={id("email")}>Email</Label>
-          <Input id={id("email")} name="email" type="email" placeholder="contact@company.com" defaultValue={client?.email || ""} />
+          <Input id={id("email")} name="email" type="email" autoComplete="email" placeholder="contact@company.com" defaultValue={client?.email || ""} />
         </div>
         <div className="grid gap-2">
           <Label htmlFor={id("phone")}>Phone</Label>
-          <Input id={id("phone")} name="phone" type="tel" placeholder="+1 555-0100" defaultValue={client?.phone || ""} />
+          <Input id={id("phone")} name="phone" type="tel" autoComplete="tel" placeholder="+1 555-0100" defaultValue={client?.phone || ""} />
         </div>
       </div>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div className="grid gap-2">
           <Label htmlFor={id("website")}>Website</Label>
-          <Input id={id("website")} name="website" type="url" placeholder="https://example.com" defaultValue={client?.website || ""} />
+          <Input id={id("website")} name="website" type="url" autoComplete="url" placeholder="https://example.com" defaultValue={client?.website || ""} />
         </div>
         <div className="grid gap-2">
           <Label htmlFor={id("address")}>Address</Label>
-          <Input id={id("address")} name="address" placeholder="City, Country" defaultValue={client?.address || ""} />
+          <Input id={id("address")} name="address" autoComplete="street-address" placeholder="City, Country" defaultValue={client?.address || ""} />
         </div>
       </div>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">

@@ -375,7 +375,7 @@ export function TasksPage() {
           pendingLabel="Creating..."
           onSubmit={handleCreateTask}
           contentClassName="sm:max-w-[500px] max-h-[90vh] overflow-y-auto"
-          trigger={<DialogTrigger asChild><Button className="bg-primary hover:bg-primary/90"><Plus className="h-4 w-4 mr-2" />New Task</Button></DialogTrigger>}
+          trigger={<DialogTrigger asChild><Button><Plus className="h-4 w-4 mr-2" />New Task</Button></DialogTrigger>}
         >
           <div className="space-y-4">
             <TaskFormFields idPrefix="" values={formData} onChange={(patch) => setFormData({ ...formData, ...patch })} projects={projects} staff={staff} />
@@ -465,9 +465,10 @@ export function TasksPage() {
                     <Card
                       key={task.$id}
                       draggable
+                      tabIndex={0}
                       onDragStart={(event) => handleDragStart(event, task)}
                       onDragEnd={clearDragged}
-                      className={`cursor-grab active:cursor-grabbing transition-all hover:shadow-md border-border ${
+                      className={`cursor-grab transition-[box-shadow,opacity,transform] hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [@media(prefers-reduced-motion:reduce)]:transition-none active:cursor-grabbing border-border ${
                         draggedTask?.$id === task.$id ? "opacity-50 scale-95" : ""
                       } ${isOverdueDate(task.dueDate) && task.status !== "done" && task.status !== "cancelled" ? "border-destructive/50 bg-destructive/5" : ""}`}
                     >
