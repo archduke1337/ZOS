@@ -483,9 +483,11 @@ export function ClientsPage() {
                                 Invite to portal
                               </DropdownMenuItem>
                             )}
-                            <DropdownMenuItem className="text-destructive" onClick={() => handleDeleteClient(client.$id)}>
-                              Delete
-                            </DropdownMenuItem>
+                            {canInvite && (
+                              <DropdownMenuItem className="text-destructive" onClick={() => handleDeleteClient(client.$id)}>
+                                Delete
+                              </DropdownMenuItem>
+                            )}
                           </DropdownMenuContent>
                         </DropdownMenu>
                       </td>

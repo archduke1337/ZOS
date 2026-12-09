@@ -827,10 +827,6 @@ export const DEFAULT_ROLES = [
     name: "member",
     description: "Standard team member access: delivery, time logs and documents",
   },
-  {
-    name: "client",
-    description: "External client portal access, scoped to the linked client record",
-  },
 ];
 
 export const WORKSPACE_REGISTRY_TABLES: CollDef[] = [

@@ -642,7 +642,7 @@ export async function updateClient(id: string, data: Record<string, unknown>) {
 
 export async function deleteClient(id: string) {
   return mutate("delete client", async () => {
-    await requireStaff()
+    await requireAdmin()
     assertInput(idSchema, id)
     const { databases } = await createStaffClient()
     const client = await databases.getRow({ databaseId: await workspaceDatabaseId(), tableId: C.clients, rowId: id })
@@ -767,7 +767,7 @@ export async function updateProject(id: string, data: Record<string, unknown>) {
 
 export async function deleteProject(id: string) {
   return mutate("delete project", async () => {
-    await requireStaff()
+    await requireAdmin()
     assertInput(idSchema, id)
     const { databases } = await createStaffClient()
     const project = await databases.getRow({ databaseId: await workspaceDatabaseId(), tableId: C.projects, rowId: id })
@@ -842,7 +842,7 @@ export async function updateMilestone(id: string, data: Record<string, unknown>)
 
 export async function deleteMilestone(id: string) {
   return mutate("delete milestone", async () => {
-    await requireStaff()
+    await requireAdmin()
     assertInput(idSchema, id)
     const { databases } = await createStaffClient()
     const databaseId = await workspaceDatabaseId()
@@ -962,7 +962,7 @@ export async function updateTask(id: string, data: Record<string, unknown>) {
 
 export async function deleteTask(id: string) {
   return mutate("delete task", async () => {
-    await requireStaff()
+    await requireAdmin()
     assertInput(idSchema, id)
     const { databases } = await createStaffClient()
     const databaseId = await workspaceDatabaseId()
@@ -1417,7 +1417,7 @@ export async function createExpense(data: {
 
 export async function deleteExpense(id: string) {
   return mutate("delete expense", async () => {
-    await requireStaff()
+    await requireAdmin()
     assertInput(idSchema, id)
     const { databases } = await createStaffClient()
     const expense = await databases.getRow({ databaseId: await workspaceDatabaseId(), tableId: C.expenses, rowId: id })
@@ -2105,6 +2105,7 @@ export async function uploadDocument(formData: FormData) {
 
 export async function deleteDocument(id: string) {
   try {
+    await requireAdmin()
     assertInput(idSchema, id)
     const { databases, storage } = await createStaffClient()
     const databaseId = await workspaceDatabaseId()
@@ -2247,7 +2248,7 @@ export async function updateService(id: string, data: Record<string, unknown>) {
 
 export async function deleteService(id: string) {
   return mutate("delete service", async () => {
-    await requireStaff()
+    await requireAdmin()
     assertInput(idSchema, id)
     const { databases } = await createStaffClient()
     const service = await databases.getRow({ databaseId: await workspaceDatabaseId(), tableId: C.services, rowId: id })
@@ -2298,7 +2299,7 @@ export async function createDeliverable(data: {
 
 export async function deleteDeliverable(id: string) {
   return mutate("delete deliverable", async () => {
-    await requireStaff()
+    await requireAdmin()
     assertInput(idSchema, id)
     const { databases } = await createStaffClient()
     await databases.deleteRow({ databaseId: await workspaceDatabaseId(), tableId: C.deliverables, rowId: id })
@@ -2371,7 +2372,7 @@ export async function updateCaseStudy(id: string, data: Record<string, unknown>)
 
 export async function deleteCaseStudy(id: string) {
   return mutate("delete case study", async () => {
-    await requireStaff()
+    await requireAdmin()
     assertInput(idSchema, id)
     const { databases } = await createStaffClient()
     const cs = await databases.getRow({ databaseId: await workspaceDatabaseId(), tableId: C.caseStudies, rowId: id })

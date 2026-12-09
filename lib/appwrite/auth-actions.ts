@@ -225,6 +225,7 @@ export async function updateProfile(formData: FormData): Promise<AuthResult> {
 
 
     revalidatePath("/profile")
+    revalidatePath("/portal/account")
     revalidatePath("/team")
     return { success: true }
   } catch (error: unknown) {
