@@ -462,7 +462,7 @@ export const workspacePaymentsKey = ["workspacePayments"] as const
 
 export function useWorkspacePayments(options = realtimeOptions) {
   const { data, isLoading, isValidating, isError, refresh } = useAction(workspacePaymentsKey, () => getWorkspacePayments(), options)
-  return { payments: data ?? [], isLoading, isValidating, isError, refresh }
+  return { payments: data?.payments ?? [], credits: data?.credits ?? [], isLoading, isValidating, isError, refresh }
 }
 
 export function usePortalProjectDetail(projectId: string | null | undefined) {

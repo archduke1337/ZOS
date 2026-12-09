@@ -31,6 +31,7 @@ export const creditNoteSchema = z.object({
   amount: positiveMoneySchema,
   reason: z.string().trim().max(500).optional(),
   notes: z.string().trim().max(2000).optional(),
+  idempotencyKey: z.string().trim().min(8).max(64).optional(),
 })
 
 export type CreditNoteInput = z.infer<typeof creditNoteSchema>

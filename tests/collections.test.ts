@@ -14,7 +14,7 @@ test("calculates remaining balances and includes partial payments in cash receiv
   const summary = summarizeCollections(invoices, [
     { $id: "p1", invoice: "partial", amount: 30.23, paymentDate: "2026-12-03" },
     { $id: "p2", invoice: "partial", amount: 10.01, paymentDate: "2026-12-04" },
-  ], "2026-12-05")
+  ], [], "2026-12-05")
   assert.deepEqual(summary, { invoiced: 195.24, collected: 40.24, outstanding: 105, overdue: 85 })
 })
 
@@ -27,10 +27,27 @@ test("TDS settles balances without inflating cash collected", () => {
     { $id: "p1", invoice: "tds-partial", amount: 80, tdsAmount: 10, paymentDate: "2026-12-03" },
     { $id: "p2", invoice: "tds-full", amount: 45, tdsAmount: 5, paymentDate: "2026-12-03" },
     { $id: "p3", invoice: "tds-full", amount: 0, tdsAmount: null, paymentDate: "2026-12-03" },
-  ], "2026-12-05")
+  ], [], "2026-12-05")
   // Collected is cash only (80 + 45); outstanding/overdue are settled-based:
   // tds-partial owes 100 - 90 = 10 (past due), tds-full owes 50 - 50 = 0.
   assert.deepEqual(summary, { invoiced: 150, collected: 125, outstanding: 10, overdue: 10 })
+})
+
+test("credit notes settle balances without cash, non-INR invoices are excluded", () => {
+  const invoices = [
+    { $id: "inr", total: 200, dueDate: "2026-12-01", status: "partially_paid" },
+    { $id: "usd", total: 500, dueDate: "2026-12-01", status: "sent", currency: "USD" },
+  ] as Invoice[]
+  const summary = summarizeCollections(invoices, [
+    { $id: "p1", invoice: "inr", amount: 50, paymentDate: "2026-12-03" },
+    { $id: "p2", invoice: "usd", amount: 500, paymentDate: "2026-12-03" },
+  ], [
+    { invoiceId: "inr", amount: 75 },
+    { invoiceId: "usd", amount: 500 },
+    { invoiceId: "ghost", amount: 999 },
+  ], "2026-12-05")
+  // INR only: invoiced 200, cash 50, outstanding 200-50-75=75 (past due).
+  assert.deepEqual(summary, { invoiced: 200, collected: 50, outstanding: 75, overdue: 75 })
 })
 
 test("reports change only when there is a previous-period denominator", () => {

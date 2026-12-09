@@ -25,7 +25,7 @@ export type OverviewTask = {
   projectId?: string | null
 }
 
-export type OverviewInvoice = Pick<Invoice, "$id" | "status" | "total" | "issueDate" | "dueDate"> & {
+export type OverviewInvoice = Pick<Invoice, "$id" | "status" | "total" | "issueDate" | "dueDate" | "currency"> & {
   $createdAt?: string | null
   $updatedAt?: string | null
   projectId?: string | null
@@ -129,7 +129,7 @@ export type DashboardOverviewData = {
  * trend window, the team slice) can be tested without Appwrite.
  */
 export function buildDashboardOverview(input: DashboardOverviewInput, now = new Date()): DashboardOverviewData {
-  const { projects, tasks, clients, expenses, invoices, quotations, budgets, staff, payments } = input
+  const { projects, tasks, clients, expenses, invoices, quotations, budgets, staff, payments, credits } = input
 
   const clientNames = new Map(clients.map(client => [client.$id, client.name]))
   const clientNameFor = (value: unknown) => {
@@ -149,6 +149,7 @@ export function buildDashboardOverview(input: DashboardOverviewInput, now = new 
   const { collected: totalRevenue, outstanding: pendingRevenue } = summarizeCollections(
     invoices as unknown as Invoice[],
     payments,
+    credits ?? [],
   )
   const totalExpenses = expenses.reduce((acc, e) => acc + toCents(e.amount || 0), 0) / 100
   const totalBudget = budgets.reduce((sum, budget) => sum + toCents(budget.totalAmount || 0), 0) / 100

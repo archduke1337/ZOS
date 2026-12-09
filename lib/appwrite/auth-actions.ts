@@ -83,12 +83,17 @@ export async function signUp(formData: FormData): Promise<AuthResult> {
       console.error("[auth] verification email could not be sent", error)
     }
 
-    try {
-      const { account: sessionAccount } = await createSessionClient()
-      const me = await sessionAccount.get()
-      await sessionAccount.updatePrefs({ ...(me.prefs ?? {}), termsVersion: TERMS_VERSION, termsAcceptedAt: new Date().toISOString() })
-    } catch (error) {
-      console.error("[auth] recording terms acceptance on sign-up failed", error)
+    // Only record acceptance the user actually asserted via the checkbox
+    // (the form cannot submit unchecked). Direct action calls without the
+    // flag skip recording — the portal gate will prompt them properly.
+    if (formData.get("agreeTerms") === "true") {
+      try {
+        const { account: sessionAccount } = await createSessionClient()
+        const me = await sessionAccount.get()
+        await sessionAccount.updatePrefs({ ...(me.prefs ?? {}), termsVersion: TERMS_VERSION, termsAcceptedAt: new Date().toISOString() })
+      } catch (error) {
+        console.error("[auth] recording terms acceptance on sign-up failed", error)
+      }
     }
 
     return { success: true }
@@ -446,15 +451,20 @@ export async function requestMagicLink(formData: FormData): Promise<AuthResult> 
     if (links.rows.length === 0) return { success: true }
 
     const { account: publicAccount } = await createPublicClient()
+    // Pass the EXISTING account id: Appwrite keeps it for known emails, and
+    // a fresh ID would silently mint an orphan account if the account were
+    // deleted between the lookup and token creation.
     await publicAccount.createMagicURLToken({
-      userId: ID.unique(),
+      userId: account.$id,
       email,
       url: `${await siteOrigin()}/auth/magic`,
     })
     return { success: true }
   } catch (error) {
+    // Silent success even on failure: returning an error only for eligible
+    // addresses would reveal which emails have portal accounts.
     console.error("[auth] magic link request failed", error)
-    return { success: false, error: "We could not send the sign-in link right now. Please try again." }
+    return { success: true }
   }
 }
 
@@ -466,11 +476,28 @@ export async function completeMagicLogin(tokenId: string, secret: string): Promi
   ) {
     return { success: false, error: "That sign-in link is incomplete. Request a new one." }
   }
+  const requestHeaders = await headers()
+  if (rateLimitExceeded(`magic-complete-ip:${rateLimitClientKey(requestHeaders)}`, 10, 15 * 60_000)) {
+    return { success: false, error: "Too many sign-in attempts. Please request a new link and try again in a few minutes." }
+  }
   try {
     await deleteSessionCookie()
     await deletePendingMfaCookie()
     const { account } = await createPublicClient()
     const session = await account.createSession({ tokenId, secret })
+
+    // Re-check eligibility at completion (request-time checks are advisory):
+    // a portal link revoked after the email was sent must not mint a session.
+    const { databases } = await createAdminClient()
+    const links = await databases.listRows({
+      databaseId: await workspaceDatabaseId(), tableId: appwriteConfig.collections.clientUsers,
+      queries: [Query.equal("userId", session.userId), Query.limit(1)],
+    })
+    if (links.rows.length === 0) {
+      const { account: sessionAccount } = await createClientWithSession(session.secret)
+      await sessionAccount.deleteSession({ sessionId: "current" }).catch(() => undefined)
+      return { success: false, error: "This sign-in link is no longer valid for an active portal account. Request a new link or sign in with your password." }
+    }
 
     const mfaOutcome = await beginMfaChallengeIfRequired(session.secret)
     if (mfaOutcome === "unavailable") {

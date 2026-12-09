@@ -8,7 +8,7 @@ import { getClients, getCreditNotes, getInvoice, getInvoiceItems, getWorkspacePa
 import { relationId } from "@/lib/appwrite/activity-project"
 import { formatDate } from "@/lib/dates"
 import { formatCurrency } from "@/lib/finance/money"
-import { paidCents, remainingCents } from "@/lib/finance/invoice-state"
+import { remainingCents, settledCents } from "@/lib/finance/invoice-state"
 import { invoiceStatusConfig } from "@/lib/ui/status"
 import type { Client, Invoice, InvoiceItem } from "@/lib/appwrite/types"
 
@@ -32,11 +32,13 @@ export function InvoicePrint({ invoiceId, workspaceName, paymentLinkUrl, paid: p
     let cancelled = false
     void (async () => {
       try {
-        const [invoiceRow, invoiceItems, clients, payments, credits] = await Promise.all([
+        const [invoiceRow, invoiceItems, clients, paymentsData, credits] = await Promise.all([
           getInvoice(invoiceId),
           getInvoiceItems(invoiceId),
-          getClients(),
-          getWorkspacePayments(),
+          // Secondary data degrades gracefully: a clients/payments failure
+          // must not blank the whole sheet.
+          getClients().catch(() => []),
+          getWorkspacePayments().catch(() => ({ payments: [], credits: [] })),
           getCreditNotes(invoiceId).catch(() => []),
         ])
         if (cancelled) return
@@ -44,12 +46,12 @@ export function InvoicePrint({ invoiceId, workspaceName, paymentLinkUrl, paid: p
           setError("Invoice not found.")
           return
         }
-        const invoicePayments = payments.filter(payment => relationId(payment.invoice) === invoiceId)
+        const invoicePayments = paymentsData.payments.filter(payment => relationId(payment.invoice) === invoiceId)
         setInvoice(invoiceRow)
         setItems(invoiceItems)
         setClient(clients.find(row => row.$id === relationId(invoiceRow.client)) ?? null)
-        setFetchedPaid(paidCents(invoicePayments) / 100)
         const creditsCents = credits.reduce((sum, credit) => sum + Math.round(Number(credit.amount ?? 0) * 100), 0)
+        setFetchedPaid((settledCents(invoicePayments) + creditsCents) / 100)
         setFetchedBalance(Math.max(0, remainingCents(Number(invoiceRow.total), invoicePayments) - creditsCents) / 100)
       } catch (loadError) {
         if (!cancelled) setError(loadError instanceof Error && loadError.message ? loadError.message : "Failed to load the invoice.")
@@ -109,26 +111,26 @@ export function InvoicePrint({ invoiceId, workspaceName, paymentLinkUrl, paid: p
         <header className="flex flex-wrap items-start justify-between gap-4 border-b-2 border-black pb-6">
           <div>
             <p className="text-2xl font-bold">{agencyName}</p>
-            <p className="mt-1 text-sm text-neutral-600">Invoice</p>
+            <p className="mt-1 text-sm text-foreground">Invoice</p>
           </div>
           <div className="text-right text-sm">
             <p className="text-lg font-semibold">{invoice.invoiceNumber}</p>
-            <p className="text-neutral-600">{statusLabel}</p>
+            <p className="text-foreground">{statusLabel}</p>
           </div>
         </header>
 
         <section className="grid gap-6 py-6 text-sm sm:grid-cols-2">
           <div>
-            <p className="font-medium text-neutral-500">Billed to</p>
+            <p className="font-medium text-muted-foreground">Billed to</p>
             <p className="mt-1 font-semibold">{client?.name ?? "—"}</p>
-            {client?.address && <p className="whitespace-pre-line text-neutral-700">{client.address}</p>}
-            {client?.email && <p className="text-neutral-700">{client.email}</p>}
-            {client?.phone && <p className="text-neutral-700">{client.phone}</p>}
-            {client?.gstin && <p className="text-neutral-700">GSTIN: {client.gstin}</p>}
+            {client?.address && <p className="whitespace-pre-line text-foreground">{client.address}</p>}
+            {client?.email && <p className="text-foreground">{client.email}</p>}
+            {client?.phone && <p className="text-foreground">{client.phone}</p>}
+            {client?.gstin && <p className="text-foreground">GSTIN: {client.gstin}</p>}
           </div>
           <div className="sm:text-right">
-            <p><span className="text-neutral-500">Issue date: </span>{formatDate(invoice.issueDate)}</p>
-            <p><span className="text-neutral-500">Due date: </span>{formatDate(invoice.dueDate)}</p>
+            <p><span className="text-muted-foreground">Issue date: </span>{formatDate(invoice.issueDate)}</p>
+            <p><span className="text-muted-foreground">Due date: </span>{formatDate(invoice.dueDate)}</p>
           </div>
         </section>
 
@@ -143,7 +145,7 @@ export function InvoicePrint({ invoiceId, workspaceName, paymentLinkUrl, paid: p
           </thead>
           <tbody>
             {items.length === 0 ? (
-              <tr className="border-b"><td colSpan={4} className="py-3 text-neutral-500">No line items</td></tr>
+              <tr className="border-b"><td colSpan={4} className="py-3 text-muted-foreground">No line items</td></tr>
             ) : items.map(item => (
               <tr key={item.$id} className="border-b">
                 <td className="py-2 pr-4">{item.description}</td>
@@ -156,23 +158,23 @@ export function InvoicePrint({ invoiceId, workspaceName, paymentLinkUrl, paid: p
         </table>
 
         <section className="ml-auto mt-6 w-full max-w-xs space-y-1 text-sm">
-          <div className="flex justify-between"><span className="text-neutral-600">Subtotal</span><span>{formatCurrency(Number(invoice.subtotal), currency)}</span></div>
+          <div className="flex justify-between"><span className="text-foreground">Subtotal</span><span>{formatCurrency(Number(invoice.subtotal), currency)}</span></div>
           {taxRate > 0 && Number(invoice.cgstAmount ?? 0) + Number(invoice.sgstAmount ?? 0) > 0 ? (
             <>
-              <div className="flex justify-between"><span className="text-neutral-600">CGST ({taxRate / 2}%)</span><span>{formatCurrency(Number(invoice.cgstAmount ?? 0), currency)}</span></div>
-              <div className="flex justify-between"><span className="text-neutral-600">SGST ({taxRate / 2}%)</span><span>{formatCurrency(Number(invoice.sgstAmount ?? 0), currency)}</span></div>
+              <div className="flex justify-between"><span className="text-foreground">CGST ({taxRate / 2}%)</span><span>{formatCurrency(Number(invoice.cgstAmount ?? 0), currency)}</span></div>
+              <div className="flex justify-between"><span className="text-foreground">SGST ({taxRate / 2}%)</span><span>{formatCurrency(Number(invoice.sgstAmount ?? 0), currency)}</span></div>
             </>
           ) : taxRate > 0 && Number(invoice.igstAmount ?? 0) > 0 ? (
-            <div className="flex justify-between"><span className="text-neutral-600">IGST ({invoice.taxRate}%)</span><span>{formatCurrency(Number(invoice.igstAmount), currency)}</span></div>
+            <div className="flex justify-between"><span className="text-foreground">IGST ({invoice.taxRate}%)</span><span>{formatCurrency(Number(invoice.igstAmount), currency)}</span></div>
           ) : taxRate > 0 ? (
-            <div className="flex justify-between"><span className="text-neutral-600">Tax ({invoice.taxRate}%)</span><span>{formatCurrency(Number(invoice.taxAmount ?? 0), currency)}</span></div>
+            <div className="flex justify-between"><span className="text-foreground">Tax ({invoice.taxRate}%)</span><span>{formatCurrency(Number(invoice.taxAmount ?? 0), currency)}</span></div>
           ) : null}
           {discount !== 0 && (
-            <div className="flex justify-between"><span className="text-neutral-600">Discount</span><span>-{formatCurrency(discount, currency)}</span></div>
+            <div className="flex justify-between"><span className="text-foreground">Discount</span><span>-{formatCurrency(discount, currency)}</span></div>
           )}
           <div className="flex justify-between border-t pt-2 text-base font-bold"><span>Total</span><span>{formatCurrency(Number(invoice.total), currency)}</span></div>
           {paid > 0 && (
-            <div className="flex justify-between"><span className="text-neutral-600">Paid so far</span><span>{formatCurrency(paid, currency)}</span></div>
+            <div className="flex justify-between"><span className="text-foreground">Paid so far</span><span>{formatCurrency(paid, currency)}</span></div>
           )}
           {balance > 0 && (
             <div className="flex justify-between font-semibold"><span>Balance due</span><span>{formatCurrency(balance, currency)}</span></div>
@@ -181,12 +183,12 @@ export function InvoicePrint({ invoiceId, workspaceName, paymentLinkUrl, paid: p
 
         {invoice.notes && (
           <section className="mt-8 text-sm">
-            <p className="font-medium text-neutral-500">Notes</p>
+            <p className="font-medium text-muted-foreground">Notes</p>
             <p className="mt-1 whitespace-pre-line">{invoice.notes}</p>
           </section>
         )}
 
-        <footer className="mt-10 border-t pt-4 text-sm text-neutral-600">
+        <footer className="mt-10 border-t pt-4 text-sm text-foreground">
           {paymentLinkUrl?.trim() && (
             <p className="mb-2 break-all"><span className="font-medium text-black">Payment link:</span> {paymentLinkUrl.trim()}</p>
           )}

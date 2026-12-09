@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { calculateDocumentTotals, lineAmount, roundMoney, splitTax } from "../lib/finance/documents"
+import { calculateDocumentTotals, lineAmount, roundMoney, splitTax, stateFromGstin } from "../lib/finance/documents"
 import { AppError } from "../lib/errors"
 
 test("document totals are calculated and rounded to cents", () => {
@@ -51,6 +51,28 @@ test("splitTax charges IGST across states or when either state is unknown", () =
   assert.deepEqual(splitTax(18, null, "Goa"), { cgstAmount: 0, sgstAmount: 0, igstAmount: 18 })
   assert.deepEqual(splitTax(18), { cgstAmount: 0, sgstAmount: 0, igstAmount: 18 })
   assert.deepEqual(splitTax(18, "", "  "), { cgstAmount: 0, sgstAmount: 0, igstAmount: 18 })
+})
+
+test("splitTax normalizes state aliases, codes and spacing before comparing", () => {
+  const intra = { cgstAmount: 9, sgstAmount: 9, igstAmount: 0 }
+  assert.deepEqual(splitTax(18, "MH", "Maharashtra"), intra)
+  assert.deepEqual(splitTax(18, "Tamil Nadu", "TN"), intra)
+  assert.deepEqual(splitTax(18, "West-Bengal", "wb"), intra)
+  assert.deepEqual(splitTax(18, "Orissa", "OD"), intra)
+  assert.deepEqual(splitTax(18, "Jammu and Kashmir", "JK"), intra)
+  assert.deepEqual(splitTax(18, "DL", "Delhi"), intra)
+  // Different states even after normalization stay IGST.
+  assert.deepEqual(splitTax(18, "UK", "Uttar Pradesh"), { cgstAmount: 0, sgstAmount: 0, igstAmount: 18 })
+})
+
+test("stateFromGstin maps state codes and ignores junk", () => {
+  assert.equal(stateFromGstin("27AAECR1834F1Z5"), "Maharashtra")
+  assert.equal(stateFromGstin(" 29abcde1234f1z5"), "Karnataka")
+  assert.equal(stateFromGstin("07AAECR1834F1Z5"), "Delhi")
+  assert.equal(stateFromGstin("99AAECR1834F1Z5"), null)
+  assert.equal(stateFromGstin(""), null)
+  assert.equal(stateFromGstin(null), null)
+  assert.equal(stateFromGstin(undefined), null)
 })
 
 test("splitTax rejects negative and nonfinite tax amounts", () => {

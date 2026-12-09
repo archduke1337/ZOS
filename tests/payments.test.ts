@@ -10,6 +10,7 @@ test("razorpay payload uses paise, a bounded reference, and the remaining balanc
   )
   assert.equal(payload.amount, 125025)
   assert.equal(payload.currency, "INR")
+  assert.equal("upi_link" in payload, false)
   assert.equal(payload.accept_partial, false)
   assert.equal(payload.reference_id.length <= 40, true)
   assert.equal(payload.callback_url, "https://agency.example.com/invoices")

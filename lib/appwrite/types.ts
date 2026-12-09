@@ -408,6 +408,7 @@ export interface ContractAcceptance extends Models.Row {
   userAgent: string | null;
   bodyHash: string;
   acceptedAt: string;
+  signedCopyDocumentId: string | null;
 }
 
 export interface TermsAcceptance extends Models.Row {
@@ -440,6 +441,7 @@ export interface CreditNote extends Models.Row {
   reason: string | null;
   notes: string | null;
   createdBy: string | null;
+  idempotencyKey: string | null;
 }
 
 export interface RecurringInvoice extends Models.Row {

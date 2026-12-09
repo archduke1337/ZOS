@@ -198,7 +198,8 @@ async function notifyClientOfGatewayPayment(
     if (!clientEmail) return
     const clientName = typeof clientRow?.name === "string" && clientRow.name ? clientRow.name : "there"
     const tdsAmount = typeof payment.tdsAmount === "number" && payment.tdsAmount > 0 ? payment.tdsAmount : null
-    const balanceAfter = Math.max(0, remainingCents(Number(invoice.total), payments)) / 100
+    const creditsCents = await creditCentsForInvoice(databases, parsed.invoiceId)
+    const balanceAfter = Math.max(0, remainingCents(Number(invoice.total), payments) - creditsCents) / 100
     const email = buildPaymentReceiptEmail({
       invoiceNumber: typeof invoice.invoiceNumber === "string" && invoice.invoiceNumber ? invoice.invoiceNumber : parsed.invoiceId,
       clientName,

@@ -5,13 +5,14 @@ import { createAdminClient } from "@/lib/appwrite/server"
 import { appwriteConfig } from "@/lib/appwrite/config"
 import { workspaceDatabaseId } from "@/lib/workspaces/current"
 import { listAllDocuments } from "@/lib/appwrite/list"
-import type { DatabasesClient } from "@/lib/appwrite/transaction"
+import { withTransaction, type DatabasesClient } from "@/lib/appwrite/transaction"
 import { remainingCents, settledCents, toCents } from "@/lib/finance/invoice-state"
 import { utcTodayKey } from "@/lib/dates"
 import { sendEmail } from "@/lib/email/send"
 import { buildDailyDigestEmail, buildInvoiceReminderEmail } from "@/lib/email/invoice-mail"
 import { relationId } from "@/lib/appwrite/activity-project"
-import type { Client, Invoice, InvoicePayment, RecurringExpense, RecurringInvoice } from "@/lib/appwrite/types"
+import { advanceNextDate, daysOverdueFor } from "./date-helpers"
+import type { Client, CreditNote, Invoice, InvoicePayment, RecurringExpense, RecurringInvoice } from "@/lib/appwrite/types"
 
 /**
  * Daily cron work: invoice payment reminders, the agency digest, and
@@ -35,38 +36,33 @@ export interface CronSummary {
   expensesCreated: number
 }
 
-function utcMidnightMs(dayKey: string | null | undefined): number | null {
-  if (!dayKey) return null
-  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(dayKey.trim().slice(0, 10))
-  if (!match) return null
-  return Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]))
-}
-
-function daysOverdueFor(dueDate: string | null | undefined, todayKey: string): number | null {
-  const dueMs = utcMidnightMs(dueDate)
-  const todayMs = utcMidnightMs(todayKey)
-  if (dueMs === null || todayMs === null) return null
-  return Math.round((todayMs - dueMs) / DAY_MS)
-}
-
-function advanceNextDate(nextDate: string, intervalMonths: number): string {
-  const date = new Date(nextDate)
-  const months = Number.isFinite(intervalMonths) && intervalMonths >= 1 ? Math.trunc(intervalMonths) : 1
-  date.setMonth(date.getMonth() + months)
-  return date.toISOString()
-}
-
 function isDue(nextDate: string | null | undefined, nowMs: number): boolean {
   if (!nextDate) return false
   const time = new Date(nextDate).getTime()
   return Number.isFinite(time) && time <= nowMs
 }
 
-async function loadOpenInvoicesAndPayments(databases: DatabasesClient) {
+export interface OpenInvoicesLoaded {
+  invoices: Invoice[]
+  payments: InvoicePayment[]
+  paymentsByInvoiceId: Map<string, InvoicePayment[]>
+  creditsByInvoiceId: Map<string, number>
+}
+
+async function loadOpenInvoicesAndPayments(databases: DatabasesClient): Promise<OpenInvoicesLoaded> {
+  // Earliest due first so a capped run always reaches the oldest debts.
   const invoices = await listAllDocuments<Invoice>(databases, C.invoices, [
-    Query.equal("status", OPEN_INVOICE_STATUSES), Query.orderAsc("$id"),
+    Query.equal("status", OPEN_INVOICE_STATUSES), Query.orderAsc("dueDate"), Query.orderAsc("$id"),
   ])
-  const payments = await listAllDocuments<InvoicePayment>(databases, C.invoicePayments, [Query.orderAsc("$id")])
+  const invoiceIds = invoices.map(invoice => invoice.$id)
+  const [payments, credits] = invoiceIds.length === 0 ? [[], []] : await Promise.all([
+    listAllDocuments<InvoicePayment>(databases, C.invoicePayments, [
+      Query.equal("invoice", invoiceIds), Query.orderAsc("$id"),
+    ]),
+    listAllDocuments<CreditNote>(databases, C.creditNotes, [
+      Query.equal("invoiceId", invoiceIds), Query.orderAsc("$id"),
+    ]),
+  ])
   const paymentsByInvoiceId = new Map<string, InvoicePayment[]>()
   for (const payment of payments) {
     const invoiceId = relationId(payment.invoice)
@@ -75,12 +71,20 @@ async function loadOpenInvoicesAndPayments(databases: DatabasesClient) {
     existing.push(payment)
     paymentsByInvoiceId.set(invoiceId, existing)
   }
-  return { invoices, payments, paymentsByInvoiceId }
+  const creditsByInvoiceId = new Map<string, number>()
+  for (const credit of credits) {
+    const amount = Number(credit.amount ?? 0)
+    if (!credit.invoiceId || !Number.isFinite(amount)) continue
+    creditsByInvoiceId.set(credit.invoiceId, (creditsByInvoiceId.get(credit.invoiceId) ?? 0) + toCents(amount))
+  }
+  return { invoices, payments, paymentsByInvoiceId, creditsByInvoiceId }
 }
 
-export async function runInvoiceReminders(databases: DatabasesClient): Promise<number> {
+const REMINDER_EMAIL_CAP = 100
+
+export async function runInvoiceReminders(databases: DatabasesClient, preloaded?: OpenInvoicesLoaded): Promise<number> {
   const todayKey = utcTodayKey()
-  const { invoices, paymentsByInvoiceId } = await loadOpenInvoicesAndPayments(databases)
+  const { invoices, paymentsByInvoiceId, creditsByInvoiceId } = preloaded ?? await loadOpenInvoicesAndPayments(databases)
   if (invoices.length === 0) return 0
 
   const clients = await listAllDocuments<Client>(databases, C.clients, [Query.orderAsc("$id")])
@@ -88,12 +92,17 @@ export async function runInvoiceReminders(databases: DatabasesClient): Promise<n
 
   let sent = 0
   for (const invoice of invoices) {
+    if (sent >= REMINDER_EMAIL_CAP) {
+      console.error("[cron] reminder cap reached; remaining invoices wait for the next run", { cap: REMINDER_EMAIL_CAP })
+      break
+    }
     try {
       const daysOverdue = daysOverdueFor(invoice.dueDate, todayKey)
       if (daysOverdue === null || !(daysOverdue === 0 || REMINDER_DAYS_OVERDUE.has(daysOverdue))) continue
 
       const payments = paymentsByInvoiceId.get(invoice.$id) ?? []
-      const remaining = remainingCents(Number(invoice.total ?? 0), payments)
+      const creditsCents = creditsByInvoiceId.get(invoice.$id) ?? 0
+      const remaining = remainingCents(Number(invoice.total ?? 0), payments) - creditsCents
       if (remaining <= 0) continue
 
       const clientId = relationId(invoice.client)
@@ -106,7 +115,7 @@ export async function runInvoiceReminders(databases: DatabasesClient): Promise<n
         clientName: client?.name?.trim() || "there",
         amountDue: remaining / 100,
         total: Number(invoice.total ?? 0),
-        paid: settledCents(payments) / 100,
+        paid: (settledCents(payments) + creditsCents) / 100,
         dueDate: invoice.dueDate,
         daysOverdue,
       })
@@ -123,12 +132,12 @@ export async function runInvoiceReminders(databases: DatabasesClient): Promise<n
   return sent
 }
 
-export async function runDailyDigest(databases: DatabasesClient): Promise<boolean> {
+export async function runDailyDigest(databases: DatabasesClient, preloaded?: OpenInvoicesLoaded): Promise<boolean> {
   const to = process.env.ZOS_PAYMENT_ALERT_EMAIL?.trim()
   if (!to) return false
 
   const todayKey = utcTodayKey()
-  const { invoices, payments, paymentsByInvoiceId } = await loadOpenInvoicesAndPayments(databases)
+  const { invoices, payments, paymentsByInvoiceId, creditsByInvoiceId } = preloaded ?? await loadOpenInvoicesAndPayments(databases)
 
   const collectedTodayPayments = payments.filter(payment => payment.paymentDate?.slice(0, 10) === todayKey)
   const collectedTodayCents = collectedTodayPayments.reduce((sum, payment) => sum + toCents(Number(payment.amount ?? 0)), 0)
@@ -140,7 +149,7 @@ export async function runDailyDigest(databases: DatabasesClient): Promise<boolea
   for (const invoice of invoices) {
     const dueKey = invoice.dueDate?.slice(0, 10)
     if (!dueKey) continue
-    const remaining = remainingCents(Number(invoice.total ?? 0), paymentsByInvoiceId.get(invoice.$id) ?? [])
+    const remaining = remainingCents(Number(invoice.total ?? 0), paymentsByInvoiceId.get(invoice.$id) ?? []) - (creditsByInvoiceId.get(invoice.$id) ?? 0)
     if (remaining <= 0) continue
     if (dueKey < todayKey) {
       overdueCount++
@@ -204,44 +213,56 @@ export async function runRecurringInvoices(databases: DatabasesClient): Promise<
     if (!isDue(row.nextDate, nowMs)) continue
     try {
       const amount = Number(row.amount)
-      if (!row.clientId || !Number.isFinite(amount) || amount < 0) {
-        console.error("[cron] recurring invoice schedule skipped (missing client or amount)", { recurringInvoiceId: row.$id })
+      const clientExists = row.clientId
+        ? await databases.getRow({ databaseId, tableId: C.clients, rowId: row.clientId }).then(() => true).catch(() => false)
+        : false
+      if (!clientExists || !Number.isFinite(amount) || amount <= 0) {
+        // Poison row (deleted client / invalid amount): quarantine so it
+        // stops retrying daily instead of failing forever.
+        console.error("[cron] recurring invoice schedule quarantined (missing client or invalid amount)", { recurringInvoiceId: row.$id })
+        await databases.updateRow({
+          databaseId, tableId: C.recurringInvoices, rowId: row.$id, data: { active: false },
+        }).catch(() => undefined)
         continue
       }
       const invoiceNumber = await uniqueCronInvoiceNumber(databases, databaseId)
       // Draft only: staff review and Send from the invoices page issues the
       // payment link; the cron never contacts the client money-side.
-      const invoice = await databases.createRow({
-        databaseId, tableId: C.invoices, rowId: ID.unique(), data: {
-          client: row.clientId,
-          projectId: row.projectId || null,
-          invoiceNumber,
-          status: "draft",
-          subtotal: amount,
-          taxRate: 0,
-          taxAmount: 0,
-          discount: 0,
-          total: amount,
-          issueDate: now.toISOString(),
-          dueDate: new Date(nowMs + 14 * DAY_MS).toISOString(),
-          notes: row.description || null,
-          createdBy: "system-cron",
-          version: 0,
-        },
-      })
-      await databases.createRow({
-        databaseId, tableId: C.invoiceItems, rowId: ID.unique(), data: {
-          invoice: invoice.$id,
-          description: row.description || "Recurring service",
-          quantity: 1,
-          unitPrice: amount,
-          amount,
-          sortOrder: 0,
-        },
-      })
-      await databases.updateRow({
-        databaseId, tableId: C.recurringInvoices, rowId: row.$id,
-        data: { nextDate: advanceNextDate(row.nextDate, Number(row.intervalMonths)) },
+      // Invoice + item + schedule advance commit atomically: a failure
+      // anywhere creates nothing and retries cleanly tomorrow.
+      await withTransaction(databases, async transactionId => {
+        const invoice = await databases.createRow({
+          databaseId, tableId: C.invoices, rowId: ID.unique(), transactionId, data: {
+            client: row.clientId,
+            projectId: row.projectId || null,
+            invoiceNumber,
+            status: "draft",
+            subtotal: amount,
+            taxRate: 0,
+            taxAmount: 0,
+            discount: 0,
+            total: amount,
+            issueDate: now.toISOString(),
+            dueDate: new Date(nowMs + 14 * DAY_MS).toISOString(),
+            notes: row.description || null,
+            createdBy: "system-cron",
+            version: 0,
+          },
+        })
+        await databases.createRow({
+          databaseId, tableId: C.invoiceItems, rowId: ID.unique(), transactionId, data: {
+            invoice: invoice.$id,
+            description: row.description || "Recurring service",
+            quantity: 1,
+            unitPrice: amount,
+            amount,
+            sortOrder: 0,
+          },
+        })
+        await databases.updateRow({
+          databaseId, tableId: C.recurringInvoices, rowId: row.$id, transactionId,
+          data: { nextDate: advanceNextDate(row.nextDate, Number(row.intervalMonths)) },
+        })
       })
       created++
     } catch (error) {
@@ -264,27 +285,38 @@ export async function runRecurringExpenses(databases: DatabasesClient): Promise<
     if (!isDue(row.nextDate, nowMs)) continue
     try {
       const amount = Number(row.amount)
-      if (!row.projectId || !Number.isFinite(amount) || amount < 0) {
-        console.error("[cron] recurring expense schedule skipped (missing project or amount)", { recurringExpenseId: row.$id })
+      const projectExists = row.projectId
+        ? await databases.getRow({ databaseId, tableId: C.projects, rowId: row.projectId }).then(() => true).catch(() => false)
+        : false
+      if (!projectExists || !Number.isFinite(amount) || amount <= 0) {
+        console.error("[cron] recurring expense schedule quarantined (missing project or invalid amount)", { recurringExpenseId: row.$id })
+        await databases.updateRow({
+          databaseId, tableId: C.recurringExpenses, rowId: row.$id, data: { active: false },
+        }).catch(() => undefined)
         continue
       }
       // `expenses.category` is an enum while the schedule stores free text:
-      // keep known categories, fold anything else into "other".
+      // keep known categories, fold anything else into "other" (logged).
       const normalizedCategory = String(row.category ?? "").trim().toLowerCase()
       const category = EXPENSE_CATEGORIES.has(normalizedCategory) ? normalizedCategory : "other"
-      await databases.createRow({
-        databaseId, tableId: C.expenses, rowId: ID.unique(), data: {
-          projectId: row.projectId,
-          category,
-          amount,
-          description: row.description || null,
-          expenseDate: now.toISOString(),
-          addedBy: "system-cron",
-        },
-      })
-      await databases.updateRow({
-        databaseId, tableId: C.recurringExpenses, rowId: row.$id,
-        data: { nextDate: advanceNextDate(row.nextDate, Number(row.intervalMonths)) },
+      if (category === "other" && normalizedCategory && normalizedCategory !== "other") {
+        console.error("[cron] recurring expense category folded to other", { recurringExpenseId: row.$id, category: row.category })
+      }
+      await withTransaction(databases, async transactionId => {
+        await databases.createRow({
+          databaseId, tableId: C.expenses, rowId: ID.unique(), transactionId, data: {
+            projectId: row.projectId,
+            category,
+            amount,
+            description: row.description || null,
+            expenseDate: now.toISOString(),
+            addedBy: "system-cron",
+          },
+        })
+        await databases.updateRow({
+          databaseId, tableId: C.recurringExpenses, rowId: row.$id, transactionId,
+          data: { nextDate: advanceNextDate(row.nextDate, Number(row.intervalMonths)) },
+        })
       })
       created++
     } catch (error) {
@@ -298,18 +330,8 @@ export async function runRemindersCron(): Promise<CronSummary> {
   const summary: CronSummary = { remindersSent: 0, digestSent: false, invoicesCreated: 0, expensesCreated: 0 }
   const { databases } = await createAdminClient()
 
-  try {
-    summary.remindersSent = await runInvoiceReminders(databases)
-  } catch (error) {
-    console.error("[cron] invoice reminders failed", { error: error instanceof Error ? error.message : "unknown" })
-  }
-
-  try {
-    summary.digestSent = await runDailyDigest(databases)
-  } catch (error) {
-    console.error("[cron] daily digest failed", { error: error instanceof Error ? error.message : "unknown" })
-  }
-
+  // Money creation first: recurring drafts must not wait behind courtesy
+  // reminder mail if the platform time budget runs out mid-run.
   try {
     summary.invoicesCreated = await runRecurringInvoices(databases)
   } catch (error) {
@@ -320,6 +342,26 @@ export async function runRemindersCron(): Promise<CronSummary> {
     summary.expensesCreated = await runRecurringExpenses(databases)
   } catch (error) {
     console.error("[cron] recurring expenses failed", { error: error instanceof Error ? error.message : "unknown" })
+  }
+
+  // One shared preload for reminders + digest (previously loaded twice).
+  let preloaded: OpenInvoicesLoaded | undefined
+  try {
+    preloaded = await loadOpenInvoicesAndPayments(databases)
+  } catch (error) {
+    console.error("[cron] open-invoice preload failed", { error: error instanceof Error ? error.message : "unknown" })
+  }
+
+  try {
+    summary.remindersSent = await runInvoiceReminders(databases, preloaded)
+  } catch (error) {
+    console.error("[cron] invoice reminders failed", { error: error instanceof Error ? error.message : "unknown" })
+  }
+
+  try {
+    summary.digestSent = await runDailyDigest(databases, preloaded)
+  } catch (error) {
+    console.error("[cron] daily digest failed", { error: error instanceof Error ? error.message : "unknown" })
   }
 
   return summary

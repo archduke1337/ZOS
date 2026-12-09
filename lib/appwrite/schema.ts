@@ -719,6 +719,9 @@ const creditNotes: CollDef = {
     { key: "reason", type: "string", size: 500, required: false },
     { key: "notes", type: "string", size: 2000, required: false },
     { key: "createdBy", type: "string", size: 36, required: false },
+    // Client-generated per dialog submission: a lost-response retry replays
+    // the same key and returns the original credit instead of duplicating it.
+    { key: "idempotencyKey", type: "string", size: 64, required: false },
   ],
 };
 
@@ -806,6 +809,8 @@ const contractAcceptances: CollDef = {
     { key: "userAgent", type: "string", size: 500, required: false },
     { key: "bodyHash", type: "string", size: 64, required: true },
     { key: "acceptedAt", type: "datetime", required: true },
+    // Set when the signed-copy document was filed successfully after signing.
+    { key: "signedCopyDocumentId", type: "string", size: 36, required: false },
   ],
 };
 
@@ -1078,6 +1083,8 @@ export const INDEXES: IdxDef[] = [
   { collection: "payment_links", key: "idx_referenceId", type: "unique", attributes: ["referenceId"] },
   { collection: "gateway_events", key: "idx_invoiceId", type: "key", attributes: ["invoiceId"] },
   { collection: "credit_notes", key: "idx_invoiceId", type: "key", attributes: ["invoiceId"] },
+  { collection: "credit_notes", key: "idx_unique_idempotencyKey", type: "unique", attributes: ["idempotencyKey"] },
+  { collection: "invoices", key: "idx_installmentId", type: "key", attributes: ["installmentId"] },
 
   // Recurring billing
   { collection: "recurring_invoices", key: "idx_nextDate", type: "key", attributes: ["nextDate"] },

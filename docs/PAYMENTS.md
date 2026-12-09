@@ -23,8 +23,11 @@ staff can always record payments received by any means manually.
   hosted payment page (UPI intent into GPay/PhonePe/etc., card, netbanking —
   whatever methods are enabled in Dashboard → Settings → Payment Methods).
   There is no push/collect API that charges a phone number directly.
-  A UPI-only variant (`upi_link: true`, live mode only) exists but is not
-  used: standard links let the payer choose UPI or card.
+  Links are standard all-methods links: the hosted page offers every method
+  enabled on the merchant account (UPI intent on mobile / QR on desktop,
+  cards, netbanking, wallets). A UPI-only variant (`upi_link: true`) exists
+  and was verified live on this account, but standard links are used so
+  payers are never restricted to a single method.
 - `lib/payments/config.ts` — server-only env reading; the browser only ever
   receives provider names and configured/not-configured flags
 - Server actions in `lib/appwrite/data-actions.ts`:

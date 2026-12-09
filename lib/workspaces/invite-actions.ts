@@ -15,6 +15,7 @@ import { toActionError } from "@/lib/errors"
 import { workspaceDatabaseId } from "./current"
 import { findInvitation, inviteTable } from "./invite-store"
 import { hashInvite, isAllowedStaffEmail } from "./invite-token"
+import { TERMS_VERSION } from "@/lib/legal/content"
 
 const C = appwriteConfig.collections
 const input = z.object({
@@ -208,7 +209,9 @@ export async function acceptWorkspaceInvite(token: string): Promise<{ error?: st
     await logInviteActivity(user, "created", user.email, `${invite.kind} invitation accepted`, invite.targetId)
     if (invite.kind === "client") {
       const prefs = (user.prefs ?? {}) as unknown as Record<string, unknown>
-      const termsVersion = typeof prefs.termsVersion === "string" && prefs.termsVersion ? prefs.termsVersion : null
+      // Only backfill an acceptance the server itself recorded at sign-up
+      // for the CURRENT version — never a user-writable pref of any vintage.
+      const termsVersion = prefs.termsVersion === TERMS_VERSION ? TERMS_VERSION : null
       if (termsVersion) {
         try {
           const acceptedAt = typeof prefs.termsAcceptedAt === "string" && prefs.termsAcceptedAt ? prefs.termsAcceptedAt : new Date().toISOString()

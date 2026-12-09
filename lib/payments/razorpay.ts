@@ -33,6 +33,8 @@ export function buildRazorpayPayload(request: PaymentLinkRequest, callbackUrl: s
   return {
     amount: toCents(request.amount),
     currency: "INR",
+    // Standard all-methods link: the hosted page offers every method enabled
+    // on the merchant account (UPI intent/QR, cards, netbanking, wallets).
     accept_partial: false,
     // Links expire in 48h by default so a stale forwarded link cannot collect
     // money long after the invoice was settled another way; callers may align
