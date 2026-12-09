@@ -13,7 +13,7 @@ Agency operations and client portal software from Zocav Studios for small market
 | Catalog & content | `/services`, `/case-studies`, `/documents` |
 | Reporting & audit | `/reports`, `/activity` |
 | Account and onboarding | `/profile`, `/login`, `/signup`, `/access`, `/invite`, `/organizations/new` |
-| Client portal | `/portal`, `/portal/projects`, `/portal/invoices`, `/portal/quotes` |
+| Client portal | `/portal`, `/portal/projects`, `/portal/invoices`, `/portal/quotes`, `/portal/account` |
 
 ## Architecture
 

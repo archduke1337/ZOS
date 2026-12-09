@@ -34,6 +34,7 @@ export async function signUp(formData: FormData): Promise<AuthResult> {
   const email = (formData.get("email") as string | null) ?? ""
   const password = (formData.get("password") as string | null) ?? ""
   const name = (formData.get("name") as string | null) ?? ""
+  // Static self-serve code (SIGNUP_INVITE_CODE) — distinct from the per-email workspace invitation token below.
   const inviteCode = (formData.get("inviteCode") as string | null) ?? undefined
 
   const parsed = signupSchema.safeParse({ name, email, password, inviteCode })

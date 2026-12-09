@@ -1,6 +1,7 @@
 "use client"
 
 import { initials } from "@/lib/ui/names"
+import { formatDate } from "@/lib/dates"
 import { PageHeading } from "@/components/ui/page-heading"
 
 import { useEffect, useState, useTransition } from "react"
@@ -18,7 +19,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
-import { createWorkspaceInvite } from "@/lib/workspaces/invite-actions"
+import { createWorkspaceInvite, listWorkspaceInvites, revokeWorkspaceInvite } from "@/lib/workspaces/invite-actions"
 import { useAuth } from "@/components/auth/auth-provider"
 import { isAdminRole } from "@/lib/auth/capabilities"
 import {
@@ -76,10 +77,32 @@ export function ClientsPage() {
   const [isPending, startTransition] = useTransition()
   const [editingClient, setEditingClient] = useState<Client | null>(null)
   const [editDialogOpen, setEditDialogOpen] = useState(false)
+  const [pendingInvites, setPendingInvites] = useState<{ id: string; email: string; expiresAt: string }[]>([])
   const [inviteClient, setInviteClient] = useState<Client | null>(null)
   const [inviteEmail, setInviteEmail] = useState("")
   const [inviteResult, setInviteResult] = useState<{ link?: string; sentTo?: string; error?: string } | null>(null)
   const [invitePending, setInvitePending] = useState(false)
+
+  useEffect(() => {
+    if (!clientModalOpen || !selectedClient || !canInvite) return
+    let cancelled = false
+    listWorkspaceInvites()
+      .then(all => { if (!cancelled) setPendingInvites(all.filter(i => i.kind === "client" && i.targetId === selectedClient.$id).map(({ id, email, expiresAt }) => ({ id, email, expiresAt }))) })
+      .catch(() => { if (!cancelled) setPendingInvites([]) })
+    return () => { cancelled = true }
+  }, [clientModalOpen, selectedClient, canInvite])
+
+  function revokePendingInvite(id: string) {
+    startTransition(async () => {
+      try {
+        await revokeWorkspaceInvite(id)
+        setPendingInvites(prev => prev.filter(i => i.id !== id))
+        toast({ title: "Invitation revoked" })
+      } catch (error) {
+        toast({ title: "Error", description: actionErrorMessage(error, "Failed to revoke invitation"), variant: "destructive" })
+      }
+    })
+  }
 
   function openInvite(client: Client) {
     setInviteClient(client)
@@ -657,6 +680,30 @@ export function ClientsPage() {
                     )}
                   </div>
                 </div>
+
+                {canInvite && (
+                  <div>
+                    <Label className="flex items-center gap-2 mb-3">
+                      <Mail className="h-4 w-4" />
+                      Pending portal invitations ({pendingInvites.length})
+                    </Label>
+                    <div className="space-y-2">
+                      {pendingInvites.length > 0 ? (
+                        pendingInvites.map(invite => (
+                          <div key={invite.id} className="flex items-center justify-between p-3 rounded-lg bg-muted/50">
+                            <div>
+                              <p className="text-sm font-medium">{invite.email}</p>
+                              <p className="text-xs text-muted-foreground">Expires {formatDate(invite.expiresAt)}</p>
+                            </div>
+                            <Button size="sm" variant="outline" disabled={isPending} onClick={() => revokePendingInvite(invite.id)}>Revoke</Button>
+                          </div>
+                        ))
+                      ) : (
+                        <p className="text-sm text-muted-foreground text-center py-4">No pending invitations</p>
+                      )}
+                    </div>
+                  </div>
+                )}
               </div>
             </>
           )}

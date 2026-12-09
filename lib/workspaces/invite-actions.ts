@@ -124,9 +124,9 @@ export async function listWorkspaceInvites() {
   await Promise.all(expired.rows.map(row => databases.deleteRow({ databaseId, tableId: inviteTable, rowId: row.$id }).catch(() => undefined)))
   const result = await databases.listRows({ databaseId, tableId: inviteTable, queries: [
     Query.greaterThan("expiresAt", now), Query.orderDesc("expiresAt"), Query.limit(100),
-    Query.select(["$id", "email", "kind", "expiresAt"]),
+    Query.select(["$id", "email", "kind", "targetId", "expiresAt"]),
   ] })
-  return result.rows.map(row => ({ id: row.$id, email: String(row.email), kind: String(row.kind), expiresAt: String(row.expiresAt) }))
+  return result.rows.map(row => ({ id: row.$id, email: String(row.email), kind: String(row.kind), targetId: String(row.targetId), expiresAt: String(row.expiresAt) }))
 }
 
 export async function revokeWorkspaceInvite(id: string) {
