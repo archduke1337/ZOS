@@ -14,3 +14,17 @@ export function invitationMatches(invite: { email?: unknown; expiresAt?: unknown
     && typeof invite.expiresAt === "string"
     && Date.parse(invite.expiresAt) > now
 }
+
+export type InvitationState = "valid" | "unavailable" | "email_mismatch"
+
+/**
+ * Display state for the /invite page. Acceptance stays email-bound in
+ * `acceptWorkspaceInvite`; this only decides which message to render, and
+ * the token itself is the credential, so revealing expiry/mismatch to its
+ * holder leaks nothing.
+ */
+export function invitationState(invite: { email?: unknown; expiresAt?: unknown } | null, email: string | null, now = Date.now()): InvitationState {
+  if (!invite || typeof invite.expiresAt !== "string" || Date.parse(invite.expiresAt) <= now) return "unavailable"
+  if (!email) return "valid"
+  return invite.email === email.trim().toLowerCase() ? "valid" : "email_mismatch"
+}

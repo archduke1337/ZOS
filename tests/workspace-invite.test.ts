@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { hashInvite, invitationMatches, validInviteToken } from "../lib/workspaces/invite-token"
+import { hashInvite, invitationMatches, invitationState, validInviteToken } from "../lib/workspaces/invite-token"
 
 test("validates invitation tokens before querying Appwrite", () => {
   const token = "a".repeat(64)
@@ -18,4 +18,15 @@ test("matches only the invited email before expiry", () => {
   assert.equal(invitationMatches(invite, " MEMBER@example.com ", expiry - 1), true)
   assert.equal(invitationMatches(invite, "other@example.com", expiry - 1), false)
   assert.equal(invitationMatches(invite, "member@example.com", expiry), false)
+})
+
+test("classifies invitation display state for the invite page", () => {
+  const expiresAt = "2026-12-10T12:00:00Z"
+  const invite = { email: "member@example.com", expiresAt }
+  const expiry = Date.parse(expiresAt)
+  assert.equal(invitationState(invite, "member@example.com", expiry - 1), "valid")
+  assert.equal(invitationState(invite, null, expiry - 1), "valid")
+  assert.equal(invitationState(invite, "other@example.com", expiry - 1), "email_mismatch")
+  assert.equal(invitationState(invite, "member@example.com", expiry), "unavailable")
+  assert.equal(invitationState(null, "member@example.com", expiry - 1), "unavailable")
 })

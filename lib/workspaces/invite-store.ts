@@ -9,15 +9,25 @@ export const inviteTable = appwriteConfig.collections.workspaceInvites
 
 import { hashInvite, invitationMatches, validInviteToken } from "./invite-token"
 
-export async function findInvitation(token: unknown, email: string) {
-  if (!validInviteToken(token)) return null
+async function fetchInviteRow(token: string) {
   const { databases } = await createAdminClient()
   const databaseId = await workspaceDatabaseId()
   const result = await databases.listRows({ databaseId, tableId: inviteTable, queries: [
     Query.equal("tokenHash", hashInvite(token)), Query.limit(1),
     Query.select(["$id", "email", "kind", "targetId", "expiresAt"]),
   ] })
-  const invite = result.rows[0]
+  return result.rows[0] ?? null
+}
+
+/** Invite row by token alone (no email check) — for /invite display state only. */
+export async function findInvitationByToken(token: unknown) {
+  if (!validInviteToken(token)) return null
+  return fetchInviteRow(token)
+}
+
+export async function findInvitation(token: unknown, email: string) {
+  if (!validInviteToken(token)) return null
+  const invite = await fetchInviteRow(token)
   if (!invite || !invitationMatches({ email: invite.email, expiresAt: invite.expiresAt }, email)) return null
   return invite
 }

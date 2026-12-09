@@ -90,6 +90,13 @@ export async function createWorkspaceInvite(data: unknown) {
     const databaseId = await workspaceDatabaseId()
     const target = await databases.getRow({ databaseId, tableId: kind === "staff" ? C.roles : C.clients, rowId: targetId })
     if (kind === "staff" && target.name !== "member") return { error: "Invitations can grant staff member access. Use the Team page to assign administrators." }
+    // One live link per email/access pair: sending again replaces the old one.
+    const now = new Date().toISOString()
+    const pending = await databases.listRows({ databaseId, tableId: inviteTable, queries: [
+      Query.equal("email", email), Query.equal("kind", kind), Query.equal("targetId", targetId),
+      Query.greaterThan("expiresAt", now), Query.limit(100),
+    ] })
+    await Promise.all(pending.rows.map(row => databases.deleteRow({ databaseId, tableId: inviteTable, rowId: row.$id })))
     const token = randomBytes(32).toString("hex")
     await databases.createRow({ databaseId, tableId: inviteTable, rowId: ID.unique(), data: {
       email, kind, targetId, tokenHash: hashInvite(token),
@@ -106,8 +113,15 @@ export async function createWorkspaceInvite(data: unknown) {
 export async function listWorkspaceInvites() {
   await requireAdmin()
   const { databases } = await createAdminClient()
-  const result = await databases.listRows({ databaseId: await workspaceDatabaseId(), tableId: inviteTable, queries: [
-    Query.greaterThan("expiresAt", new Date().toISOString()), Query.orderDesc("expiresAt"), Query.limit(100),
+  const databaseId = await workspaceDatabaseId()
+  const now = new Date().toISOString()
+  // Opportunistic cleanup: expired rows otherwise linger forever.
+  const expired = await databases.listRows({ databaseId, tableId: inviteTable, queries: [
+    Query.lessThan("expiresAt", now), Query.limit(100), Query.select(["$id"]),
+  ] })
+  await Promise.all(expired.rows.map(row => databases.deleteRow({ databaseId, tableId: inviteTable, rowId: row.$id }).catch(() => undefined)))
+  const result = await databases.listRows({ databaseId, tableId: inviteTable, queries: [
+    Query.greaterThan("expiresAt", now), Query.orderDesc("expiresAt"), Query.limit(100),
     Query.select(["$id", "email", "kind", "expiresAt"]),
   ] })
   return result.rows.map(row => ({ id: row.$id, email: String(row.email), kind: String(row.kind), expiresAt: String(row.expiresAt) }))
@@ -149,9 +163,8 @@ export async function acceptWorkspaceInvite(token: string) {
     await databases.deleteRow({ databaseId, tableId: inviteTable, rowId: invite.$id, transactionId })
     await databases.updateTransaction({ transactionId, commit: true })
     return {}
-  } catch (error) {
+  } catch {
     if (transactionId) await databases.updateTransaction({ transactionId, rollback: true }).catch(() => undefined)
-    toActionError(error, "accept workspace invitation")
     return { error: "Access could not be saved. Sign in again to check your access or ask for a new invitation." }
   }
 }
