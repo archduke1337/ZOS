@@ -14,8 +14,8 @@ import { cancelPaymentLink, createPaymentLink, initiateGatewayRefund, notifyPaym
 import { stageInvoiceForPayment, syncInvoicePaymentStatus } from "@/lib/payments/record"
 import type { GatewayProviderId } from "@/lib/payments/types"
 import { summarizeCollections } from "@/lib/finance/collections"
-import { utcTodayKey } from "@/lib/dates"
-import { rupeeLabel } from "@/lib/finance/money"
+import { formatLongDate, utcTodayKey } from "@/lib/dates"
+import { currencyOrInr, rupeeLabel } from "@/lib/finance/money"
 import { buildDashboardOverview } from "@/lib/dashboard/overview"
 import { buildReportsOverview, type ReportsRange } from "@/lib/reports/overview"
 import { calculateDocumentTotals, lineAmount, splitTax, stateFromGstin } from "@/lib/finance/documents"
@@ -3329,7 +3329,7 @@ export async function getPortalInvoices() {
       const remaining = remainingCents(Number(total), rowPayments.filter(p => relationId(p.invoice) === $id))
         - rowCredits.filter(c => c.invoiceId === $id).reduce((sum, c) => sum + toCents(Number(c.amount ?? 0)), 0)
       return {
-        $id, invoiceNumber, status, total, issueDate, dueDate, currency: currency ?? "INR",
+        $id, invoiceNumber, status, total, issueDate, dueDate, currency: currencyOrInr(currency),
         // Stale links (amount no longer equals the live balance) stay hidden.
         paymentUrl: link && remaining > 0 && toCents(link.amount) === remaining ? link.url : null,
       }
@@ -3721,7 +3721,7 @@ export async function acceptMyTerms() {
       acceptedAt,
     } })
     try {
-      const acceptedDate = new Date(acceptedAt).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" })
+      const acceptedDate = formatLongDate(acceptedAt)
       const text = `You accepted ZOS Terms v${TERMS_VERSION} on ${acceptedDate}.`
       await sendEmail({
         to: user.email,
@@ -5312,7 +5312,7 @@ export async function getPortalStatement() {
         number: invoice.invoiceNumber,
         date: invoice.issueDate,
         total: invoice.total,
-        currency: invoice.currency ?? "INR",
+        currency: currencyOrInr(invoice.currency),
         status: invoice.status,
       })),
       payments: payments.map(payment => ({

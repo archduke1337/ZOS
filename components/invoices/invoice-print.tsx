@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation"
 import { ArrowLeft, Printer } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { InvoiceSheet } from "@/components/invoices/invoice-sheet"
+import { currencyOrInr } from "@/lib/finance/money"
 import { getClients, getCreditNotes, getInvoice, getInvoiceItems, getWorkspacePayments } from "@/lib/appwrite/data-actions"
 import { relationId } from "@/lib/appwrite/activity-project"
 import { creditsTotalCents, remainingCents, settledCents } from "@/lib/finance/invoice-state"
@@ -127,7 +128,7 @@ export function InvoicePrint({ invoiceId, workspaceName, paymentLinkUrl, paid: p
         balance={balance}
         notes={invoice.notes}
         paymentLinkUrl={paymentLinkUrl}
-        currency={invoice.currency ?? "INR"}
+        currency={currencyOrInr(invoice.currency)}
       />
     </div>
   )

@@ -13,8 +13,9 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Input } from "@/components/ui/input"
 import { useState, useTransition } from "react"
-import { formatCurrency } from "@/lib/finance/money"
+import { currencyOrInr, formatCurrency } from "@/lib/finance/money"
 import { isPastDue } from "@/lib/finance/invoice-state"
+import { downloadTextFile } from "@/lib/ui/download"
 import { Button } from "@/components/ui/button"
 import { humanizeStatus, invoiceStatusConfig } from "@/lib/ui/status"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
@@ -80,13 +81,7 @@ function downloadDueDateIcs(invoiceNumber: string, dueDate: string, balance: num
     "END:VEVENT",
     "END:VCALENDAR",
   ]
-  const blob = new Blob([lines.join("\r\n")], { type: "text/calendar;charset=utf-8" })
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement("a")
-  a.href = url
-  a.download = `invoice-${invoiceNumber}-due-date.ics`
-  a.click()
-  URL.revokeObjectURL(url)
+  downloadTextFile(`invoice-${invoiceNumber}-due-date.ics`, lines.join("\r\n"), "text/calendar;charset=utf-8")
 }
 
 export function PortalInvoices() {
@@ -97,7 +92,7 @@ export function PortalInvoices() {
   const [isPending] = useTransition()
   const [selectedInvoiceId, setSelectedInvoiceId] = useState<string | null>(null)
   const { detail, isLoading: detailLoading, isError: detailIsError, mutate: mutateDetail } = usePortalInvoiceDetail(selectedInvoiceId)
-  const detailCurrency = detail?.invoice.currency ?? "INR"
+  const detailCurrency = currencyOrInr(detail?.invoice.currency)
   const detailOverdue = detail ? isPastDue(detail.invoice.dueDate, localToday()) : false
 
   function openInvoice(invoiceId: string) {
@@ -144,7 +139,7 @@ export function PortalInvoices() {
                     <TableCell className="font-medium">{inv.invoiceNumber}</TableCell>
                     <TableCell className="hidden md:table-cell">{formatDate(inv.issueDate)}</TableCell>
                     <TableCell>{formatDate(inv.dueDate)}</TableCell>
-                    <TableCell className="text-right">{formatCurrency(inv.total, inv.currency ?? "INR")}</TableCell>
+                    <TableCell className="text-right">{formatCurrency(inv.total, currencyOrInr(inv.currency))}</TableCell>
                     <TableCell>
                       <Badge variant={invoiceStatusConfig[inv.status]?.variant ?? "secondary"}>
                         {portalPaymentLabel(inv.status, inv.dueDate)}

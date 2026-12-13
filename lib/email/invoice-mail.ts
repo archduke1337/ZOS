@@ -1,3 +1,6 @@
+import { escapeHtml } from "./templates"
+import { formatCurrency } from "@/lib/finance/money"
+
 export interface InvoiceEmailItem {
   description: string
   quantity: number
@@ -5,13 +8,9 @@ export interface InvoiceEmailItem {
   amount?: number | null
 }
 
-function escapeHtml(value: string) {
-  return value.replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char] as string)
-}
-
 function formatMoney(amount: number | null | undefined) {
   const value = typeof amount === "number" && Number.isFinite(amount) ? amount : 0
-  return `₹${value.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+  return formatCurrency(value)
 }
 
 function formatQuantity(quantity: number | null | undefined) {

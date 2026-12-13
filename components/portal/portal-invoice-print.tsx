@@ -4,6 +4,7 @@ import Link from "next/link"
 import { ArrowLeft, Printer } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { InvoiceSheet } from "@/components/invoices/invoice-sheet"
+import { currencyOrInr } from "@/lib/finance/money"
 import { portalPaymentLabel } from "@/components/portal/portal-invoices"
 import type { getPortalInvoicePrintData } from "@/lib/appwrite/data-actions"
 
@@ -69,7 +70,7 @@ export function PortalInvoicePrint({ data }: { data: PrintData | null }) {
         balance={data.balance}
         notes={invoice.notes}
         paymentLinkUrl={data.paymentLinkUrl}
-        currency={invoice.currency ?? "INR"}
+        currency={currencyOrInr(invoice.currency)}
       />
     </div>
   )

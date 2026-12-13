@@ -31,7 +31,7 @@ import { useInvoiceItems, useInvoicesInfinite, useInvoiceStats, useClients, useP
 import { PaymentOptions } from "@/components/payments/payment-options"
 import { createCreditNote, createInvoice, createStaffPaymentLink, deleteCreditNote, getCreditNotes, refundGatewayPayment, resendStaffPaymentLinkNotification, sendInvoiceEmail, updateInvoice, deleteInvoice, recordPayment, getInvoice, getInvoiceItems, getInstallmentDraftSource, getQuotationDraftSource, getTimeLogsDraftSource, getRecurringInvoices, createRecurringInvoice, updateRecurringInvoice, deleteRecurringInvoice } from "@/lib/appwrite/data-actions"
 import { useToast } from "@/hooks/use-toast"
-import { formatCurrency } from "@/lib/finance/money"
+import { currencyOrInr, formatCurrency } from "@/lib/finance/money"
 import { randomNumericSuffix } from "@/lib/finance/documents"
 import { creditsTotalCents, isPastDue, remainingCents } from "@/lib/finance/invoice-state"
 import { useDocumentPreview } from "@/components/finance/use-document-preview"
@@ -649,7 +649,7 @@ export function InvoicesPage() {
           dueDate: dateInDays(14),
           taxRate: String(fresh.taxRate ?? 0),
           discount: String(fresh.discount ?? 0),
-          currency: fresh.currency ?? "INR",
+          currency: currencyOrInr(fresh.currency),
           notes: fresh.notes ?? "",
           internalNotes: fresh.internalNotes ?? "",
           items: items.length > 0
@@ -797,7 +797,7 @@ export function InvoicesPage() {
   function handleRefundGatewayPayment(payment: (typeof payments)[number]) {
     const invoiceId = relationId(payment.invoice)
     if (!invoiceId || !viewInvoice) return
-    const currency = viewInvoice.currency ?? "INR"
+    const currency = currencyOrInr(viewInvoice.currency)
     startTransition(async () => {
       if (!(await confirmAction(`Refund this Razorpay payment of ${formatCurrency(payment.amount, currency)}? The full amount will be refunded to the client and this payment will be removed from ${viewInvoice.invoiceNumber}.`))) return
       let result: Awaited<ReturnType<typeof refundGatewayPayment>>
@@ -1113,7 +1113,7 @@ export function InvoicesPage() {
                       <TableCell>{clientNameFor(clients || [], inv.client)}</TableCell>
                       <TableCell className="hidden md:table-cell">{formatDate(inv.issueDate)}</TableCell>
                       <TableCell>{formatDate(inv.dueDate)}</TableCell>
-                      <TableCell className="text-right font-medium">{formatCurrency(inv.total, inv.currency ?? "INR")}</TableCell>
+                      <TableCell className="text-right font-medium">{formatCurrency(inv.total, currencyOrInr(inv.currency))}</TableCell>
                       <TableCell>
                         <Badge variant={sc.variant}>{sc.label}</Badge>
                       </TableCell>
@@ -1226,7 +1226,7 @@ export function InvoicesPage() {
               )}
 
               <div className="border rounded-lg p-3 space-y-2">
-                <DocumentTotalsSummary subtotal={viewInvoice.subtotal} taxRate={viewInvoice.taxRate} taxAmount={viewInvoice.taxAmount} cgstAmount={viewInvoice.cgstAmount} sgstAmount={viewInvoice.sgstAmount} igstAmount={viewInvoice.igstAmount} discount={viewInvoice.discount} total={viewInvoice.total} currency={viewInvoice.currency ?? "INR"} />
+                <DocumentTotalsSummary subtotal={viewInvoice.subtotal} taxRate={viewInvoice.taxRate} taxAmount={viewInvoice.taxAmount} cgstAmount={viewInvoice.cgstAmount} sgstAmount={viewInvoice.sgstAmount} igstAmount={viewInvoice.igstAmount} discount={viewInvoice.discount} total={viewInvoice.total} currency={currencyOrInr(viewInvoice.currency)} />
               </div>
 
               <div className="space-y-2">
@@ -1243,8 +1243,8 @@ export function InvoicesPage() {
                       return (
                         <li key={payment.$id} className="flex items-center justify-between gap-2 rounded-md border px-3 py-2 text-sm">
                           <span className="min-w-0">
-                            <span className="font-medium">{formatCurrency(payment.amount, viewInvoice.currency ?? "INR")}</span>
-                            {tdsAmount > 0 && <span className="text-muted-foreground"> + {formatCurrency(tdsAmount, viewInvoice.currency ?? "INR")} TDS</span>}
+                            <span className="font-medium">{formatCurrency(payment.amount, currencyOrInr(viewInvoice.currency))}</span>
+                            {tdsAmount > 0 && <span className="text-muted-foreground"> + {formatCurrency(tdsAmount, currencyOrInr(viewInvoice.currency))} TDS</span>}
                             <span className="block text-xs text-muted-foreground">
                               {formatDate(payment.paymentDate)} · {methodLabel}
                               {referenceLabel && <span className="mt-0.5 block font-mono text-[11px] break-all">{referenceLabel}</span>}

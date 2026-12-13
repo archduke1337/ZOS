@@ -4,7 +4,7 @@ import Link from "next/link"
 import { ArrowLeft, Printer } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { formatDate } from "@/lib/dates"
-import { formatCurrency } from "@/lib/finance/money"
+import { currencyOrInr, formatCurrency } from "@/lib/finance/money"
 import { portalPaymentMethodLabel } from "@/components/portal/portal-invoices"
 import type { getPortalPaymentReceipt } from "@/lib/appwrite/data-actions"
 
@@ -26,7 +26,7 @@ export function PortalPaymentReceipt({ data }: { data: ReceiptData | null }) {
   }
 
   const { invoice, payment, agency } = data
-  const currency = invoice.currency ?? "INR"
+  const currency = currencyOrInr(invoice.currency)
   const amount = Number(payment.amount ?? 0)
   const tds = Number(payment.tdsAmount ?? 0)
 

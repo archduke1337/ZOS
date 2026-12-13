@@ -2,6 +2,7 @@
 
 import { formatCurrency, formatCompactCurrency } from "@/lib/finance/money"
 import { humanizeStatus } from "@/lib/ui/status"
+import { downloadTextFile } from "@/lib/ui/download"
 import { PageHeading } from "@/components/ui/page-heading"
 
 import { useState } from "react"
@@ -55,13 +56,7 @@ export function ReportsPage() {
       expenses: overview.expensesByCategory,
       tasks: overview.taskMetrics,
     }
-    const blob = new Blob([JSON.stringify(reportData, null, 2)], { type: "application/json" })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement("a")
-    a.href = url
-    a.download = `report-${dateRange}-${new Date().toISOString().split("T")[0]}.json`
-    a.click()
-    URL.revokeObjectURL(url)
+    downloadTextFile(`report-${dateRange}-${new Date().toISOString().split("T")[0]}.json`, JSON.stringify(reportData, null, 2), "application/json")
   }
 
   // ── Loading ───────────────────────────────────────────────────────────

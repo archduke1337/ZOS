@@ -8,6 +8,7 @@ import { PasswordChangeForm } from "@/components/auth/password-change-form"
 import { DisplayNameForm } from "@/components/auth/display-name-form"
 import { getPortalStatement } from "@/lib/appwrite/data-actions"
 import { actionErrorMessage } from "@/lib/ui/action-error"
+import { downloadTextFile } from "@/lib/ui/download"
 
 function csvCell(value: string | number) {
   const text = String(value)
@@ -57,13 +58,7 @@ export function PortalAccount({ name, email }: { name?: string; email?: string }
           csvCell(credit.invoiceNumber),
         ].join(",")),
       ]
-      const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8" })
-      const url = URL.createObjectURL(blob)
-      const link = document.createElement("a")
-      link.href = url
-      link.download = "statement.csv"
-      link.click()
-      URL.revokeObjectURL(url)
+      downloadTextFile("statement.csv", lines.join("\n"), "text/csv;charset=utf-8")
     } catch (error) {
       setStatementError(actionErrorMessage(error, "Could not download your statement. Try again."))
     } finally {

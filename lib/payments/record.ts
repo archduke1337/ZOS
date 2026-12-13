@@ -7,6 +7,7 @@ import { workspaceDatabaseId } from "@/lib/workspaces/current"
 import { listAllDocuments } from "@/lib/appwrite/list"
 import { TxAbort, withTransaction } from "@/lib/appwrite/transaction"
 import { creditsTotalCents, remainingCents, statusAfterPaymentChange } from "@/lib/finance/invoice-state"
+import { formatCurrency } from "@/lib/finance/money"
 import { utcTodayKey } from "@/lib/dates"
 import { isNotFoundError } from "@/lib/errors"
 import { mapGatewayMethod, type ParsedGatewayPayment } from "./webhook"
@@ -151,7 +152,7 @@ async function notifyAgencyOfGatewayPayment(
       ? await databases.getRow({ databaseId: await workspaceDatabaseId(), tableId: C.clients, rowId: clientId }).catch(() => null)
       : null
     const clientName = typeof clientRow?.name === "string" ? clientRow.name : "A client"
-    const amount = `₹${(parsed.amountPaise / 100).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+    const amount = formatCurrency(parsed.amountPaise / 100)
     const subject = `Payment received — ${invoiceNumber} (${amount})`
     await sendEmail({
       to: alertEmail,
