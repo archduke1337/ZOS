@@ -125,7 +125,7 @@ export function InvoiceSheet({
         </table>
       </div>
 
-      <section className="ml-auto mt-6 w-full max-w-xs space-y-1 text-sm">
+      <section className="ml-auto mt-6 w-full max-w-xs space-y-1 text-sm tabular-nums">
         <div className="flex justify-between"><span className="text-foreground">Subtotal</span><span>{formatCurrency(Number(subtotal), currency)}</span></div>
         {taxRate > 0 && Number(cgstAmount ?? 0) + Number(sgstAmount ?? 0) > 0 ? (
           <>

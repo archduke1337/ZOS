@@ -108,7 +108,7 @@ function TableCell({
   ...props
 }: React.ComponentProps<typeof HeroTable.Cell>) {
   return (
-    <HeroTable.Cell data-slot="table-cell" className={cn(className)} {...props} />
+    <HeroTable.Cell data-slot="table-cell" className={cn("tabular-nums", className)} {...props} />
   )
 }
 
