@@ -248,7 +248,7 @@ export function ContractsPage() {
           {selectedTemplate && (
             <div className="grid gap-2">
               <Label>Preview</Label>
-              <pre className="max-h-64 overflow-y-auto whitespace-pre-wrap rounded-lg border bg-muted/40 p-4 text-sm">{preview || "Preview will appear here."}</pre>
+              <pre className="max-h-64 overflow-y-auto whitespace-pre-wrap rounded-lg border bg-muted-bg/40 p-4 text-sm">{preview || "Preview will appear here."}</pre>
               <p className="text-xs text-muted-foreground">{preview.length}/10000 characters</p>
             </div>
           )}
@@ -359,7 +359,7 @@ export function ContractsPage() {
                 </div>
               </div>
 
-              <pre className="max-h-[45vh] overflow-y-auto whitespace-pre-wrap rounded-lg border bg-muted/40 p-4 text-sm">{detail.contract.body}</pre>
+              <pre className="max-h-[45vh] overflow-y-auto whitespace-pre-wrap rounded-lg border bg-muted-bg/40 p-4 text-sm">{detail.contract.body}</pre>
 
               {detail.acceptance ? (
                 <div className="space-y-3 rounded-lg border p-4">

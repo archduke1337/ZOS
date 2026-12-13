@@ -8,6 +8,6 @@ export function EmptyState({ message, action, contentClassName = "py-12 text-cen
   contentClassName?: string
 }) {
   return (
-    <Card><CardContent className={`${contentClassName} space-y-3`}><p>{message}</p>{action}</CardContent></Card>
+    <Card><CardContent className={contentClassName}><div className="flex flex-col items-center gap-3"><p>{message}</p>{action}</div></CardContent></Card>
   )
 }

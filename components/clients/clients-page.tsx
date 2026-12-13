@@ -467,7 +467,7 @@ export function ClientsPage() {
               <div className="overflow-x-auto">
               <table className="w-full min-w-[640px] overflow-x-auto">
                 <thead className="sticky top-0 z-10 bg-card">
-                  <tr className="border-b border-border bg-muted/30">
+                  <tr className="border-b border-border bg-muted-bg/30">
                     <th className="text-left py-4 px-4 text-sm font-medium text-muted-foreground">Client</th>
                     <th className="text-left py-4 px-4 text-sm font-medium text-muted-foreground">Industry</th>
                     <th className="text-left py-4 px-4 text-sm font-medium text-muted-foreground">Status</th>
@@ -477,7 +477,7 @@ export function ClientsPage() {
                 </thead>
                 <tbody>
                   {filteredClients.map((client) => (
-                    <tr key={client.$id} className="border-b border-border/50 transition-colors hover:bg-muted/30 focus-within:bg-muted/30">
+                    <tr key={client.$id} className="border-b border-border/50 transition-colors hover:bg-muted-bg/30 focus-within:bg-muted-bg/30">
                       <td className="py-4 px-4">
                         <div className="flex items-center gap-3">
                           <Avatar className="h-9 w-9">
@@ -683,7 +683,7 @@ export function ClientsPage() {
                   <div className="space-y-2">
                     {getClientProjects(selectedClient.$id).length > 0 ? (
                       getClientProjects(selectedClient.$id).map((project) => (
-                        <div key={project.$id} className="flex items-center justify-between p-3 rounded-lg bg-muted/50">
+                        <div key={project.$id} className="flex items-center justify-between p-3 rounded-lg bg-muted-bg/50">
                           <div>
                             <p className="font-medium text-sm">{project.name}</p>
                             <p className="text-xs text-muted-foreground">{project.priority} priority</p>
@@ -695,7 +695,7 @@ export function ClientsPage() {
                                 ? "bg-muted-foreground/10 text-muted-foreground border-muted-foreground/20"
                                 : project.status === "active"
                                   ? "bg-primary/10 text-primary border-primary/20"
-                                  : "bg-muted text-muted-foreground"
+                                  : "bg-muted-bg text-muted-foreground"
                             }
                           >
                             {humanizeStatus(project.status)}
@@ -717,7 +717,7 @@ export function ClientsPage() {
                     <div className="space-y-2">
                       {pendingInvites.length > 0 ? (
                         pendingInvites.map(invite => (
-                          <div key={invite.id} className="flex items-center justify-between p-3 rounded-lg bg-muted/50">
+                          <div key={invite.id} className="flex items-center justify-between p-3 rounded-lg bg-muted-bg/50">
                             <div>
                               <p className="text-sm font-medium">{invite.email}</p>
                               <p className="text-xs text-muted-foreground">Expires {formatDate(invite.expiresAt)}</p>

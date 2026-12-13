@@ -310,7 +310,7 @@ export function PortalProjectDetail({ projectId }: { projectId: string }) {
                 const isStaff = comment.authorType === "staff"
                 return (
                   <div key={comment.$id} className={`flex ${isStaff ? "justify-start" : "justify-end"}`}>
-                    <div className={`max-w-[85%] rounded-lg border p-3 sm:max-w-[75%] ${isStaff ? "bg-muted/40" : "border-primary/20 bg-primary/10"}`}>
+                    <div className={`max-w-[85%] rounded-lg border p-3 sm:max-w-[75%] ${isStaff ? "bg-muted-bg/40" : "border-primary/20 bg-primary/10"}`}>
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="text-sm font-medium">{comment.userName}</span>
                         {isStaff

@@ -100,7 +100,11 @@
   --color-primary-foreground: var(--primary-foreground);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
-  --color-muted: var(--muted-bg);
+  /* HeroUI semantics: text-muted must be the muted FOREGROUND (its internal
+     styles use text-muted for labels/descriptions). The pale background tint
+     is exposed as bg-muted-bg instead — see --muted-bg below. */
+  --color-muted: var(--muted-foreground);
+  --color-muted-bg: var(--muted-bg);
   --color-muted-foreground: var(--muted-foreground);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);

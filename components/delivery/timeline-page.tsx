@@ -129,8 +129,8 @@ export function TimelinePage() {
         </Card>
       ) : isLoading ? (
         <div className="space-y-4" aria-busy="true" aria-label="Loading timeline">
-          <div className="h-11 animate-pulse rounded-lg bg-muted" />
-          <div className="h-80 animate-pulse rounded-lg bg-muted" />
+          <div className="h-11 animate-pulse rounded-lg bg-muted-bg" />
+          <div className="h-80 animate-pulse rounded-lg bg-muted-bg" />
         </div>
       ) : mode === "list" ? (
         <Card>
@@ -201,7 +201,7 @@ export function TimelinePage() {
                       onClick={() => setSelectedDate(key)}
                       aria-pressed={isSelected}
                       aria-label={`${formatLongDate(key)}${dayEvents.length ? `, ${dayEvents.length} event${dayEvents.length === 1 ? "" : "s"}: ${kindSummary}` : ""}`}
-                      className={`flex min-h-11 flex-col items-center justify-center gap-1 rounded-lg border px-1 py-1.5 transition-colors ${isSelected ? "border-primary bg-primary text-primary-foreground" : "border-transparent hover:bg-muted"} ${isToday && !isSelected ? "border-primary/50" : ""} ${outsideMonth ? "opacity-40" : ""}`}
+                      className={`flex min-h-11 flex-col items-center justify-center gap-1 rounded-lg border px-1 py-1.5 transition-colors ${isSelected ? "border-primary bg-primary text-primary-foreground" : "border-transparent hover:bg-muted-bg"} ${isToday && !isSelected ? "border-primary/50" : ""} ${outsideMonth ? "opacity-40" : ""}`}
                     >
                       <span className="text-xs font-medium leading-none">{day.getUTCDate()}</span>
                       <span className="flex h-2 items-center justify-center gap-0.5" aria-hidden="true">

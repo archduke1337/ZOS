@@ -71,8 +71,8 @@ export function InvoicePrint({ invoiceId, workspaceName, paymentLinkUrl, paid: p
   if (loading) {
     return (
       <div className="mx-auto max-w-3xl space-y-4 p-4" aria-busy="true">
-        <div className="h-10 w-48 animate-pulse rounded bg-muted" />
-        <div className="h-64 animate-pulse rounded bg-muted" />
+        <div className="h-10 w-48 animate-pulse rounded bg-muted-bg" />
+        <div className="h-64 animate-pulse rounded bg-muted-bg" />
         <p className="text-sm text-muted-foreground">Loading invoice…</p>
       </div>
     )

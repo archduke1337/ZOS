@@ -64,7 +64,7 @@ import { nameById } from "@/lib/ui/names"
 type QuotationStatusType = "draft" | "sent" | "accepted" | "rejected" | "expired"
 
 const statusColumns: { id: QuotationStatusType; title: string; color: string }[] = [
-  { id: "draft", title: "Draft", color: "bg-muted" },
+  { id: "draft", title: "Draft", color: "bg-muted-bg" },
   { id: "sent", title: "Sent", color: "bg-muted-foreground" },
   { id: "accepted", title: "Accepted", color: "bg-muted-foreground" },
   { id: "rejected", title: "Rejected", color: "bg-destructive" },
@@ -612,7 +612,7 @@ export function QuotesPage() {
                   )}
                 </div>
 
-                <div className="p-4 rounded-lg bg-muted/30 space-y-2">
+                <div className="p-4 rounded-lg bg-muted-bg/30 space-y-2">
                   <DocumentTotalsSummary accent subtotal={viewingQuotation.subtotal} taxRate={viewingQuotation.taxRate} taxAmount={viewingQuotation.taxAmount} discount={viewingQuotation.discount} total={viewingQuotation.total} />
                 </div>
 

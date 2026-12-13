@@ -215,7 +215,7 @@ export function TeamPage() {
                         <Tooltip key={`${member.$id}-${day.day}`}>
                           <TooltipTrigger asChild>
                             <div
-                              className={`p-2 rounded-lg ${day.isToday ? "bg-primary/5" : "bg-muted/30"} ${isDayOverloaded ? "ring-1 ring-destructive/50" : ""}`}
+                              className={`p-2 rounded-lg ${day.isToday ? "bg-primary/5" : "bg-muted-bg/30"} ${isDayOverloaded ? "ring-1 ring-destructive/50" : ""}`}
                             >
                               <div className="h-6 bg-secondary rounded overflow-hidden">
                                 <div
@@ -298,7 +298,7 @@ export function TeamPage() {
                   </div>
 
                   {/* Stats */}
-                  <div className="flex items-center gap-4 text-sm text-muted-foreground mb-4 p-3 bg-muted/30 rounded-lg">
+                  <div className="flex items-center gap-4 text-sm text-muted-foreground mb-4 p-3 bg-muted-bg/30 rounded-lg">
                     <span>
                       <strong className="text-foreground">{memberTasks.length}</strong> tasks assigned
                     </span>
@@ -318,7 +318,7 @@ export function TeamPage() {
                             onDragStart={(event) => handleDragStart(event, task)}
                             onDragEnd={clearDragged}
                             tabIndex={0}
-                            className="flex items-center gap-2 p-2 rounded-lg bg-muted/50 hover:bg-muted transition-colors cursor-grab focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing"
+                            className="flex items-center gap-2 p-2 rounded-lg bg-muted-bg/50 hover:bg-muted-bg transition-colors cursor-grab focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing"
                           >
                             <div
                               className={`h-2 w-2 rounded-full shrink-0 ${
@@ -344,7 +344,7 @@ export function TeamPage() {
                         )}
                       </div>
                     ) : (
-                      <p className="text-xs text-muted-foreground text-center py-3 bg-muted/20 rounded">
+                      <p className="text-xs text-muted-foreground text-center py-3 bg-muted-bg/20 rounded">
                         No tasks assigned
                       </p>
                     )}

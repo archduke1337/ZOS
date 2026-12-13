@@ -506,7 +506,7 @@ export function DashboardOverview() {
                   </thead>
                   <tbody>
                     {recentProjects.map((project) => (
-                      <tr key={project.$id} className="border-b border-border/50 hover:bg-muted/50 transition-colors">
+                      <tr key={project.$id} className="border-b border-border/50 hover:bg-muted-bg/50 transition-colors">
                         <td className="py-3 px-2">
                           <div className="font-medium text-foreground">{project.name}</div>
                           <div className="text-xs text-muted-foreground">{project.clientName}</div>
@@ -580,7 +580,7 @@ export function DashboardOverview() {
             <CardContent className="space-y-3">
               {upcomingDeadlines.length > 0 ? (
                 upcomingDeadlines.map((project) => (
-                  <div key={project.$id} className="flex items-center justify-between p-3 rounded-lg bg-muted/50 hover:bg-muted transition-colors">
+                  <div key={project.$id} className="flex items-center justify-between p-3 rounded-lg bg-muted-bg/50 hover:bg-muted-bg transition-colors">
                     <div className="flex-1 min-w-0">
                       <p className="font-medium text-sm truncate">{project.name}</p>
                       <p className="text-xs text-muted-foreground">{project.clientName}</p>
@@ -636,7 +636,7 @@ export function DashboardOverview() {
                           {[...Array(5)].map((_, i) => (
                             <div
                               key={i}
-                              className={`h-1.5 flex-1 rounded-full ${i < activeTasks ? "bg-primary" : "bg-muted"
+                              className={`h-1.5 flex-1 rounded-full ${i < activeTasks ? "bg-primary" : "bg-muted-bg"
                                 }`}
                             />
                           ))}

@@ -70,7 +70,7 @@ export function ReportsPage() {
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
           {[...Array(4)].map((_, i) => (
             <Card key={i} className="animate-pulse">
-              <CardContent className="p-6"><div className="h-20 bg-muted rounded" /></CardContent>
+              <CardContent className="p-6"><div className="h-20 bg-muted-bg rounded" /></CardContent>
             </Card>
           ))}
         </div>
@@ -533,7 +533,7 @@ export function ReportsPage() {
         </CardHeader>
         <CardContent>
           <div className="grid gap-4 md:grid-cols-4">
-            <div className="text-center p-4 rounded-lg bg-muted/50">
+            <div className="text-center p-4 rounded-lg bg-muted-bg/50">
               <p className="text-3xl font-bold text-primary">{overview.projectsTotal}</p>
               <p className="text-sm text-muted-foreground">Total Projects</p>
             </div>

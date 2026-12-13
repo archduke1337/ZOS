@@ -63,7 +63,7 @@ import { clientNameFor, humanizeStatus } from "@/lib/ui/status"
 type ProjectStatus = "draft" | "active" | "on_hold" | "completed" | "cancelled"
 
 const statusColumns: { id: ProjectStatus; title: string; color: string }[] = [
-  { id: "draft", title: "Draft", color: "bg-muted" },
+  { id: "draft", title: "Draft", color: "bg-muted-bg" },
   { id: "active", title: "Active", color: "bg-primary" },
   { id: "on_hold", title: "On Hold", color: "bg-muted-foreground" },
   { id: "completed", title: "Completed", color: "bg-muted-foreground" },
@@ -117,7 +117,7 @@ function ProjectCommentsSection({ projectId }: { projectId: string }) {
             const isStaff = comment.authorType === "staff"
             return (
               <div key={comment.$id} className={`flex ${isStaff ? "justify-end" : "justify-start"}`}>
-                <div className={`max-w-[85%] rounded-lg border p-3 ${isStaff ? "border-primary/20 bg-primary/10" : "bg-muted/40"}`}>
+                <div className={`max-w-[85%] rounded-lg border p-3 ${isStaff ? "border-primary/20 bg-primary/10" : "bg-muted-bg/40"}`}>
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-sm font-medium">{comment.userName}</span>
                     {isStaff

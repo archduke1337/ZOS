@@ -67,7 +67,7 @@ import { confirmDelete } from "@/lib/ui/confirm"
 type TaskStatusType = "backlog" | "todo" | "in_progress" | "in_review" | "done" | "cancelled"
 
 const statusColumns: { id: TaskStatusType; title: string; color: string }[] = [
-  { id: "backlog", title: "Backlog", color: "bg-muted" },
+  { id: "backlog", title: "Backlog", color: "bg-muted-bg" },
   { id: "todo", title: "To Do", color: "bg-muted-foreground" },
   { id: "in_progress", title: "In Progress", color: "bg-muted-foreground" },
   { id: "in_review", title: "In Review", color: "bg-muted-foreground" },

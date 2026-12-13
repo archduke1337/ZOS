@@ -97,7 +97,7 @@ function TemplateFormFields({ idPrefix, values, onChange }: {
       </div>
       <div className="grid gap-2">
         <Label>Preview (sample values)</Label>
-        <pre className="max-h-64 overflow-y-auto whitespace-pre-wrap rounded-lg border bg-muted/40 p-4 text-sm">{renderTemplateText(values.body, SAMPLE_VALUES) || "Preview will appear here."}</pre>
+        <pre className="max-h-64 overflow-y-auto whitespace-pre-wrap rounded-lg border bg-muted-bg/40 p-4 text-sm">{renderTemplateText(values.body, SAMPLE_VALUES) || "Preview will appear here."}</pre>
       </div>
     </div>
   )
@@ -265,7 +265,7 @@ export function TemplatesPage() {
                           <Eye className="h-4 w-4 mr-2" />{isPreviewOpen ? "Hide preview" : "Preview with sample values"}
                         </Button>
                         {isPreviewOpen && (
-                          <pre className="max-h-80 overflow-y-auto whitespace-pre-wrap rounded-lg border bg-muted/40 p-4 text-sm">{renderTemplateText(template.body, SAMPLE_VALUES)}</pre>
+                          <pre className="max-h-80 overflow-y-auto whitespace-pre-wrap rounded-lg border bg-muted-bg/40 p-4 text-sm">{renderTemplateText(template.body, SAMPLE_VALUES)}</pre>
                         )}
                       </CardContent>
                     </Card>

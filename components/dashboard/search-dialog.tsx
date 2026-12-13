@@ -150,7 +150,7 @@ export function SearchDialog({
             className="border-0 focus-visible:ring-0 focus-visible:ring-offset-0 h-12"
             autoFocus
           />
-          <kbd className="hidden sm:inline-flex h-5 items-center gap-1 rounded border bg-muted px-1.5 font-mono text-[10px] text-muted-foreground">
+          <kbd className="hidden sm:inline-flex h-5 items-center gap-1 rounded border bg-muted-bg px-1.5 font-mono text-[10px] text-muted-foreground">
             ESC
           </kbd>
         </div>

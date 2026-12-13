@@ -109,7 +109,7 @@ export function PaymentOptions({ amount, providers, showUnconfigured = false, on
       )}
       {createdLink && (
         <div className="flex flex-wrap items-center gap-2">
-          <code className="max-w-full truncate rounded bg-muted px-2 py-1 text-xs">{createdLink}</code>
+          <code className="max-w-full truncate rounded bg-muted-bg px-2 py-1 text-xs">{createdLink}</code>
           <Button size="sm" asChild>
             <a href={createdLink} target="_blank" rel="noopener noreferrer">
               <ExternalLink className="h-4 w-4 mr-1" aria-hidden="true" />

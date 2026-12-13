@@ -83,7 +83,7 @@ export function Header({ workspaceName }: { workspaceName: string }) {
       >
         <Search className="h-4 w-4" />
         <span className="truncate">Search workspace</span>
-        <kbd className="ml-auto hidden sm:inline-flex h-5 items-center gap-1 rounded border bg-muted px-1.5 font-mono text-[10px]">
+        <kbd className="ml-auto hidden sm:inline-flex h-5 items-center gap-1 rounded border bg-muted-bg px-1.5 font-mono text-[10px]">
           Ctrl K
         </kbd>
       </Button>

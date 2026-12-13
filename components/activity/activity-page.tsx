@@ -257,7 +257,7 @@ export function ActivityPage() {
         <CardContent>
           {filteredActivities.length === 0 ? (
             <div className="text-center py-12">
-              <div className="h-12 w-12 rounded-full bg-muted flex items-center justify-center mx-auto mb-4">
+              <div className="h-12 w-12 rounded-full bg-muted-bg flex items-center justify-center mx-auto mb-4">
                 <Search className="h-6 w-6 text-muted-foreground" />
               </div>
               <p className="text-muted-foreground">No activities found</p>

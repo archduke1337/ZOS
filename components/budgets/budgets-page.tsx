@@ -478,7 +478,7 @@ export function BudgetsPage() {
                   </TableHeader>
                   <TableBody>
                     {budgets.map(b => (
-                      <TableRow key={b.$id} className={selectedBudget?.$id === b.$id ? "bg-muted" : ""}>
+                      <TableRow key={b.$id} className={selectedBudget?.$id === b.$id ? "bg-muted-bg" : ""}>
                         <TableCell className="font-semibold">
                           <Button variant="ghost" size="sm" className="-mx-2 font-semibold" onClick={() => setSelectedBudget(b)} aria-label={`View installments for ${formatCurrency(b.totalAmount, b.currency)}`}>
                             {formatCurrency(b.totalAmount, b.currency)}

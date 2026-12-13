@@ -210,7 +210,7 @@ export function ServicesPage() {
                 </TableHeader>
                 <TableBody>
                   {services.map(s => (
-                    <TableRow key={s.$id} className={selectedService?.$id === s.$id ? "bg-muted" : ""}>
+                    <TableRow key={s.$id} className={selectedService?.$id === s.$id ? "bg-muted-bg" : ""}>
                       <TableCell>
                         <div className="flex items-center gap-2">
                           <Button variant="ghost" size="sm" className="-mx-2 font-medium" onClick={() => setSelectedService(s)} aria-label={`View deliverables for ${s.name}`}>{s.name}</Button>

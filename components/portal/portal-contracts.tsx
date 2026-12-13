@@ -144,7 +144,7 @@ export function PortalContracts() {
               {detail.contract.sentAt && <span>Sent {formatDate(detail.contract.sentAt)}</span>}
             </div>
 
-            <div className="max-h-[480px] overflow-y-auto whitespace-pre-wrap rounded-lg border bg-muted/40 p-4 text-sm leading-relaxed sm:p-6">
+            <div className="max-h-[480px] overflow-y-auto whitespace-pre-wrap rounded-lg border bg-muted-bg/40 p-4 text-sm leading-relaxed sm:p-6">
               {detail.contract.body}
             </div>
 
