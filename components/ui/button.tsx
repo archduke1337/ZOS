@@ -80,6 +80,7 @@ function Button({
           isIconOnly: resolvedSize.startsWith("icon"),
         }),
         resolvedVariant === "link" && "underline-offset-4 hover:underline",
+        "max-md:min-h-11",
         child.props.className,
         className,
       ),
@@ -93,9 +94,9 @@ function Button({
       size={sizeMap[resolvedSize]}
       isIconOnly={resolvedSize.startsWith("icon")}
       isDisabled={disabled}
-      // Small buttons are 32px tall by default (desktop density); on touch
-      // screens they get a 44px target. Callers can still override min-h.
-      className={cn(resolvedSize === "sm" && "min-h-11 md:min-h-8", className)}
+      // Touch targets: below md every button meets the 44px minimum;
+      // desktop keeps HeroUI's dense heights. Callers can still override.
+      className={cn("max-md:min-h-11", className)}
       {...props}
     >
       {children}

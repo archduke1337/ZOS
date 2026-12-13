@@ -10,6 +10,7 @@ import { StatCard } from "@/components/ui/stat-card"
 import { usePortalOverview } from "@/hooks/use-data"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { FolderKanban, Receipt, FileText, DollarSign } from "lucide-react"
 import { getStatusMeta, invoiceStatusConfig, projectStatusConfig, quotationStatusConfig } from "@/lib/ui/status"
@@ -130,14 +131,11 @@ export function PortalOverview() {
                         <span className="text-sm font-medium">{formatWholeRupees(inv.total)}</span>
                         <Badge variant={meta.variant}>{inv.status === "sent" ? "Pending payment" : inv.status === "overdue" ? "Payment overdue" : meta.label}</Badge>
                         {inv.paymentUrl && client?.role !== "viewer" && ["sent", "overdue", "partially_paid"].includes(inv.status) && (
-                          <a
-                            href={inv.paymentUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex min-h-11 items-center rounded-md bg-primary px-2.5 text-xs font-medium text-primary-foreground hover:bg-primary/90 md:min-h-8"
-                          >
-                            Pay invoice
-                          </a>
+                          <Button size="sm" asChild>
+                            <a href={inv.paymentUrl} target="_blank" rel="noopener noreferrer">
+                              Pay invoice
+                            </a>
+                          </Button>
                         )}
                       </div>
                     </li>

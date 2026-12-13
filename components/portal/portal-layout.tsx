@@ -8,6 +8,7 @@ import { usePortalClient } from "@/hooks/use-data"
 import { signOut } from "@/lib/appwrite/auth-actions"
 import { useState } from "react"
 import { isActiveNavPath } from "@/lib/utils"
+import { Logo } from "@/components/ui/logo"
 import { mutate as globalSWRMutate } from "swr"
 import {
   LayoutDashboard,
@@ -46,8 +47,7 @@ export function PortalLayout({ children }: { children: React.ReactNode }) {
         <div className="mx-auto max-w-7xl px-4 sm:px-8">
           <div className="flex h-14 items-center justify-between gap-3">
             <Link href="/portal" className="flex min-w-0 items-center gap-2 font-semibold">
-              {/* eslint-disable-next-line @next/next/no-img-element -- fixed brand asset, square logo */}
-              <img src="/logo.png" alt="" className="h-9 w-9 shrink-0 rounded-md object-contain" />
+              <Logo />
               <span className="truncate">{client?.name ?? "Client portal"}</span>
             </Link>
             <Button variant="ghost" size="sm" disabled={signingOut} onClick={handleSignOut}>

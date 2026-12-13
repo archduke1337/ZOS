@@ -7,6 +7,7 @@ import { cn, isActiveNavPath } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet"
+import { Logo } from "@/components/ui/logo"
 import {
   LayoutDashboard,
   FolderKanban,
@@ -102,8 +103,7 @@ export function Sidebar({ collapsed, onToggle, workspaceName }: SidebarProps & {
     <aside className={cn("hidden shrink-0 flex-col border-r bg-sidebar md:flex", collapsed ? "w-14" : "w-56")}>
       <div className="flex h-16 items-center justify-between gap-1 border-b px-2">
         <Link href="/dashboard" className="flex min-w-0 items-center gap-2 px-2" aria-label={workspaceName}>
-          {/* eslint-disable-next-line @next/next/no-img-element -- fixed brand asset, square logo */}
-          <img src="/logo.png" alt="" className="h-9 w-9 shrink-0 rounded-md object-contain" />
+          <Logo />
           {!collapsed && <span className="truncate font-semibold">{workspaceName}</span>}
         </Link>
         <Button variant="ghost" size="icon" onClick={onToggle} aria-label={collapsed ? "Expand navigation" : "Collapse navigation"}>
@@ -124,8 +124,7 @@ export function MobileSidebar({ workspaceName }: { workspaceName: string }) {
       </SheetTrigger>
       <SheetContent side="left" className="flex w-64 flex-col bg-sidebar p-0">
         <SheetTitle className="flex h-16 shrink-0 items-center gap-2 border-b px-4">
-          {/* eslint-disable-next-line @next/next/no-img-element -- fixed brand asset, square logo */}
-          <img src="/logo.png" alt="" className="h-9 w-9 rounded-md object-contain" />
+          <Logo />
           <span className="truncate">{workspaceName}</span>
         </SheetTitle>
         <ScrollArea className="min-h-0 flex-1"><Navigation onNavigate={() => setOpen(false)} /></ScrollArea>
