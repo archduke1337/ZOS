@@ -47,20 +47,11 @@ import {
   X, CreditCard, Mail, Printer,
 } from "lucide-react"
 import { confirmAction, confirmDelete } from "@/lib/ui/confirm"
-import { clientNameFor, getStatusMeta, invoiceStatusConfig } from "@/lib/ui/status"
+import { clientNameFor, getStatusMeta, invoiceStatusConfig, paymentMethodOptions as paymentMethods } from "@/lib/ui/status"
 
 // ── Helpers ───────────────────────────────────────────────────────────────
 
 const statusConfig = invoiceStatusConfig
-
-const paymentMethods = [
-  { value: "bank_transfer", label: "Bank Transfer" },
-  { value: "upi", label: "UPI" },
-  { value: "cash", label: "Cash" },
-  { value: "cheque", label: "Cheque" },
-  { value: "card", label: "Card" },
-  { value: "other", label: "Other" },
-]
 
 const currencyOptions = ["INR", "USD", "EUR", "GBP", "AED"]
 

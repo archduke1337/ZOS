@@ -17,7 +17,7 @@ import { currencyOrInr, formatCurrency } from "@/lib/finance/money"
 import { isPastDue } from "@/lib/finance/invoice-state"
 import { downloadTextFile } from "@/lib/ui/download"
 import { Button } from "@/components/ui/button"
-import { humanizeStatus, invoiceStatusConfig } from "@/lib/ui/status"
+import { humanizeStatus, invoiceStatusConfig, paymentMethodLabel } from "@/lib/ui/status"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
 import { CalendarPlus, Printer } from "lucide-react"
 import QRCode from "react-qr-code"
@@ -33,20 +33,6 @@ export function portalPaymentLabel(status: string, dueDate?: string): string {
     case "cancelled": return "Cancelled"
     default: return humanizeStatus(status)
   }
-}
-
-/** Client-facing labels for recorded payment methods (mirrors the staff picker). */
-const portalPaymentMethodLabels: Record<string, string> = {
-  bank_transfer: "Bank Transfer",
-  upi: "UPI",
-  cash: "Cash",
-  cheque: "Cheque",
-  card: "Card",
-  other: "Other",
-}
-
-export function portalPaymentMethodLabel(method: string | null | undefined): string {
-  return (method && portalPaymentMethodLabels[method]) || "Other"
 }
 
 function pad2(n: number) {
@@ -238,7 +224,7 @@ export function PortalInvoices() {
                         <span className="min-w-0">
                           {formatDate(payment.paymentDate)}
                           <span className="block text-xs text-muted-foreground">
-                            {portalPaymentMethodLabel(payment.paymentMethod)}
+                            {paymentMethodLabel(payment.paymentMethod)}
                             {payment.reference && <> · <span className="font-mono">{payment.reference}</span></>}
                           </span>
                         </span>

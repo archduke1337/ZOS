@@ -5,7 +5,7 @@ import { ArrowLeft, Printer } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { formatDate } from "@/lib/dates"
 import { currencyOrInr, formatCurrency } from "@/lib/finance/money"
-import { portalPaymentMethodLabel } from "@/components/portal/portal-invoices"
+import { paymentMethodLabel } from "@/lib/ui/status"
 import type { getPortalPaymentReceipt } from "@/lib/appwrite/data-actions"
 
 type ReceiptData = Awaited<ReturnType<typeof getPortalPaymentReceipt>>
@@ -87,7 +87,7 @@ export function PortalPaymentReceipt({ data }: { data: ReceiptData | null }) {
         </section>
 
         <section className="mt-8 grid gap-2 text-sm sm:grid-cols-2">
-          <p><span className="text-muted-foreground">Payment method: </span>{portalPaymentMethodLabel(payment.paymentMethod)}</p>
+          <p><span className="text-muted-foreground">Payment method: </span>{paymentMethodLabel(payment.paymentMethod)}</p>
           {payment.reference && (
             <p><span className="text-muted-foreground">Reference: </span><span className="font-mono">{payment.reference}</span></p>
           )}

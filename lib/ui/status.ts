@@ -54,6 +54,22 @@ export function getStatusMeta(config: Record<string, StatusMeta>, status: string
   return config[status] ?? config[fallback]
 }
 
+/** Recorded payment methods: one label list shared by the staff picker, portal history and receipts. */
+export const PAYMENT_METHOD_LABELS: Record<string, string> = {
+  bank_transfer: "Bank Transfer",
+  upi: "UPI",
+  cash: "Cash",
+  cheque: "Cheque",
+  card: "Card",
+  other: "Other",
+}
+
+export const paymentMethodOptions = Object.entries(PAYMENT_METHOD_LABELS).map(([value, label]) => ({ value, label }))
+
+export function paymentMethodLabel(method: string | null | undefined): string {
+  return (method && PAYMENT_METHOD_LABELS[method]) || "Other"
+}
+
 /** "in_progress" → "In Progress" for display when no config label exists. */
 export function humanizeStatus(status: string): string {
   return status.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase())
@@ -61,8 +77,8 @@ export function humanizeStatus(status: string): string {
 
 // ── Class-based status colours (outline badges with custom classes) ──────
 
-const NEUTRAL_BADGE_CLASSES = "bg-neutral-500/10 text-neutral-500 border-neutral-500/20"
-const MUTED_BADGE_CLASSES = "bg-muted text-muted-foreground border-border"
+const NEUTRAL_BADGE_CLASSES = "bg-muted-foreground/10 text-muted-foreground border-muted-foreground/20"
+const MUTED_BADGE_CLASSES = "bg-muted-bg text-muted-foreground border-border"
 
 export function projectStatusClasses(status: string): string {
   switch (status) {
