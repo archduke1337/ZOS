@@ -222,6 +222,15 @@ export async function verifyMfaChallenge(formData: FormData): Promise<AuthResult
   if (!pending) {
     return { success: false, error: "Your sign-in session has expired. Please sign in again." }
   }
+  // OTP attempts are throttled per challenge + per IP: a 6-digit code must
+  // not be brute-forceable against one parked password session.
+  const mfaHeaders = await headers()
+  if (
+    rateLimitExceeded(`mfa-otp:${pending.challengeId}`, 5, 15 * 60_000)
+    || rateLimitExceeded(`mfa-otp-ip:${rateLimitClientKey(mfaHeaders)}`, 20, 15 * 60_000)
+  ) {
+    return { success: false, error: "Too many verification attempts. Please sign in again or wait a few minutes." }
+  }
   try {
     const { account } = await createClientWithSession(pending.secret)
     const session = await account.updateMFAChallenge({ challengeId: pending.challengeId, otp: otp.trim() })
