@@ -222,8 +222,8 @@ export function TasksPage() {
   }
 
   const handleDeleteTask = async (taskId: string) => {
-    if (!confirmDelete("this task", "Its time logs and comments are not removed.")) return
     startTransition(async () => {
+      if (!(await confirmDelete("this task", "Its time logs and comments are not removed."))) return
       try {
         await deleteTask(taskId)
       } catch (error) {

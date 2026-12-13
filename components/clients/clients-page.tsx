@@ -200,7 +200,7 @@ export function ClientsPage() {
     // another record splits portal access and revenue. Advice only, confirm to proceed.
     try {
       const dupe = await checkClientDuplicate({ email: result.data.email, phone: result.data.phone })
-      if (dupe && !confirmAction(`A client named "${dupe.name}" already exists with this email or phone. Create another client anyway?`)) return
+      if (dupe && !(await confirmAction(`A client named "${dupe.name}" already exists with this email or phone. Create another client anyway?`))) return
     } catch {
       // The check is best-effort advice; creation itself still validates server-side.
     }
@@ -224,8 +224,8 @@ export function ClientsPage() {
   }
 
   const handleDeleteClient = async (id: string) => {
-    if (!confirmDelete("this client", "Its linked projects and invoices stay but lose their client.")) return
     startTransition(async () => {
+      if (!(await confirmDelete("this client", "Its linked projects and invoices stay but lose their client."))) return
       try {
         await deleteClient(id)
       } catch (error) {

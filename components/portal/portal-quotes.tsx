@@ -35,8 +35,8 @@ export function PortalQuotes() {
     const question = decision === "accepted"
       ? `Accept quotation ${quotationNumber}? Your agency will be notified on their dashboard.`
       : `Decline quotation ${quotationNumber}? You can still contact your agency to discuss it.`
-    if (!confirmAction(question)) return
     startTransition(async () => {
+      if (!(await confirmAction(question))) return
       try {
         await respondToQuotation(id, decision)
       } catch (error) {

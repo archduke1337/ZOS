@@ -116,8 +116,8 @@ export function TimeLogsPage() {
   }
 
   function handleDelete(id: string) {
-    if (!confirmDelete("this time log")) return
     startTransition(async () => {
+      if (!(await confirmDelete("this time log"))) return
       try {
         await deleteTimeLog(id)
         setSelectedIds(ids => ids.filter(selectedId => selectedId !== id))

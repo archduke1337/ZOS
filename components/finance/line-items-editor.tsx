@@ -145,8 +145,8 @@ export function LineItemsEditor({ kind, documentId, items, loading = false, onCh
 
   function remove(id: string) {
     const item = items.find(row => row.$id === id)
-    if (!confirmAction(`Remove "${item?.description ?? "this line"}" from this ${noun}? Totals recalculate immediately.`)) return
     startTransition(async () => {
+      if (!(await confirmAction(`Remove "${item?.description ?? "this line"}" from this ${noun}? Totals recalculate immediately.`))) return
       try {
         if (kind === "invoice") {
           const { deleteInvoiceItem } = await import("@/lib/appwrite/data-actions")

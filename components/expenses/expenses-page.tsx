@@ -154,8 +154,8 @@ export function ExpensesPage() {
   }
 
   function handleDelete(id: string) {
-    if (!confirmDelete("this expense")) return
     startTransition(async () => {
+      if (!(await confirmDelete("this expense"))) return
       try {
         await deleteExpense(id)
         toast({ title: "Deleted", description: "Expense removed" })

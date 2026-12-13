@@ -206,8 +206,8 @@ function RecurringInvoicesPanel({ clients }: { clients: Client[] }) {
   }
 
   function handleDelete(row: RecurringInvoice) {
-    if (!confirmDelete("this recurring invoice schedule", "Future draft invoices for this schedule will stop being created.")) return
     startTransition(async () => {
+      if (!(await confirmDelete("this recurring invoice schedule", "Future draft invoices for this schedule will stop being created."))) return
       try {
         await deleteRecurringInvoice(row.$id)
         toast({ title: "Recurring invoice deleted" })
@@ -737,8 +737,8 @@ export function InvoicesPage() {
   }
 
   function handleDelete(invoice: Invoice) {
-    if (!confirmDelete(`invoice ${invoice.invoiceNumber}`, "Its payment history and line items are removed too.")) return
     startTransition(async () => {
+      if (!(await confirmDelete(`invoice ${invoice.invoiceNumber}`, "Its payment history and line items are removed too."))) return
       try {
         await deleteInvoice(invoice.$id)
         toast({ title: "Deleted", description: `${invoice.invoiceNumber} deleted` })
@@ -799,8 +799,8 @@ export function InvoicesPage() {
     const invoiceId = relationId(payment.invoice)
     if (!invoiceId || !viewInvoice) return
     const currency = viewInvoice.currency ?? "INR"
-    if (!confirmAction(`Refund this Razorpay payment of ${formatCurrency(payment.amount, currency)}? The full amount will be refunded to the client and this payment will be removed from ${viewInvoice.invoiceNumber}.`)) return
     startTransition(async () => {
+      if (!(await confirmAction(`Refund this Razorpay payment of ${formatCurrency(payment.amount, currency)}? The full amount will be refunded to the client and this payment will be removed from ${viewInvoice.invoiceNumber}.`))) return
       let result: Awaited<ReturnType<typeof refundGatewayPayment>>
       try {
         result = await refundGatewayPayment(invoiceId, payment.$id)
@@ -1146,7 +1146,7 @@ export function InvoicesPage() {
                               </DropdownMenuItem>
                             )}
                             {inv.status !== "cancelled" && inv.status !== "paid" && (
-                              <DropdownMenuItem onClick={() => { if (confirmAction(`Cancel invoice ${inv.invoiceNumber}? Payments must be reversed and the invoice cannot be reactivated.`)) handleStatusChange(inv, "cancelled") }}>
+                              <DropdownMenuItem onClick={async () => { if (await confirmAction(`Cancel invoice ${inv.invoiceNumber}? Payments must be reversed and the invoice cannot be reactivated.`)) handleStatusChange(inv, "cancelled") }}>
                                 <X className="h-4 w-4 mr-2" /> Cancel
                               </DropdownMenuItem>
                             )}
@@ -1498,8 +1498,8 @@ function CreditNotesBlock({ invoiceId, canIssue, onChanged }: { invoiceId: strin
   }
 
   function handleDelete(id: string) {
-    if (!confirmDelete("this credit note", "The credited amount becomes due again.")) return
     startTransition(async () => {
+      if (!(await confirmDelete("this credit note", "The credited amount becomes due again."))) return
       try {
         await deleteCreditNote(id)
       } catch (error) {

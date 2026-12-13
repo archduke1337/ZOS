@@ -119,8 +119,8 @@ export function CaseStudiesPage() {
   }
 
   function handleDelete(id: string) {
-    if (!confirmDelete("this case study")) return
     startTransition(async () => {
+      if (!(await confirmDelete("this case study"))) return
       try {
         await deleteCaseStudy(id)
         toast({ title: "Deleted", description: "Case study removed" })

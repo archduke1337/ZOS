@@ -137,8 +137,8 @@ function RecurringExpensesPanel({ projects, defaultProjectId }: { projects: Proj
   }
 
   function handleDelete(row: RecurringExpense) {
-    if (!confirmDelete("this recurring expense schedule", "Future expenses for this schedule will stop being recorded.")) return
     startTransition(async () => {
+      if (!(await confirmDelete("this recurring expense schedule", "Future expenses for this schedule will stop being recorded."))) return
       try {
         await deleteRecurringExpense(row.$id)
         toast({ title: "Recurring expense deleted" })
@@ -338,8 +338,8 @@ export function BudgetsPage() {
   }
 
   function handleDelete(id: string) {
-    if (!confirmDelete("this budget", "Its installments are removed too.")) return
     startTransition(async () => {
+      if (!(await confirmDelete("this budget", "Its installments are removed too."))) return
       try {
         await deleteBudget(id)
         toast({ title: "Deleted", description: "Budget removed" })
@@ -396,8 +396,8 @@ export function BudgetsPage() {
   }
 
   function handleDeleteInstallment(id: string) {
-    if (!confirmDelete("this installment")) return
     startTransition(async () => {
+      if (!(await confirmDelete("this installment"))) return
       try {
         await deleteInstallment(id)
         toast({ title: "Deleted" })

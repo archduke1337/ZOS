@@ -110,8 +110,8 @@ export function ServicesPage() {
   }
 
   function handleDelete(id: string) {
-    if (!confirmDelete("this service", "Its deliverables are removed too.")) return
     startTransition(async () => {
+      if (!(await confirmDelete("this service", "Its deliverables are removed too."))) return
       try {
         await deleteService(id)
         toast({ title: "Deleted", description: "Service removed" })
@@ -148,8 +148,8 @@ export function ServicesPage() {
   }
 
   function handleDeleteDeliverable(id: string) {
-    if (!confirmDelete("this deliverable")) return
     startTransition(async () => {
+      if (!(await confirmDelete("this deliverable"))) return
       try {
         await deleteDeliverable(id)
         toast({ title: "Deleted", description: "Deliverable removed" })

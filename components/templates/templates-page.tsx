@@ -181,8 +181,8 @@ export function TemplatesPage() {
   }
 
   function handleDelete(template: DocumentTemplate) {
-    if (!confirmDelete("this template", `"${template.name}" will be removed from the library.`)) return
     startTransition(async () => {
+      if (!(await confirmDelete("this template", `"${template.name}" will be removed from the library.`))) return
       try {
         await deleteTemplate(template.$id)
         toast({ title: "Deleted", description: "Template removed" })

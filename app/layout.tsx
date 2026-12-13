@@ -7,6 +7,7 @@ import { AuthProvider } from "@/components/auth/auth-provider"
 import { Toaster } from "@/components/ui/toaster"
 import { ErrorBoundary } from "@/components/error-boundary"
 import { DataErrorProvider } from "@/components/data-error-provider"
+import { ConfirmProvider } from "@/lib/ui/confirm"
 import { DeploymentUpdateHandler } from "@/components/deployment-update-handler"
 
 export const metadata: Metadata = {
@@ -38,7 +39,7 @@ export default function RootLayout({
         <ErrorBoundary>
           <ThemeProvider attribute="class" defaultTheme="light" enableSystem disableTransitionOnChange>
               <DataErrorProvider>
-                <AuthProvider>{children}</AuthProvider>
+                <AuthProvider><ConfirmProvider>{children}</ConfirmProvider></AuthProvider>
               </DataErrorProvider>
             <Toaster />
             <DeploymentUpdateHandler />

@@ -52,9 +52,9 @@ export function PortalProjectDetail({ projectId }: { projectId: string }) {
   const uploadIssue = selectedFile ? documentUploadError(selectedFile) : null
 
   function handleApprove(milestoneId: string, milestoneName: string) {
-    if (!confirmAction(`Approve "${milestoneName}"? This records your acceptance of this milestone and cannot be undone here.`)) return
-    setApprovingId(milestoneId)
     startTransition(async () => {
+      if (!(await confirmAction(`Approve "${milestoneName}"? This records your acceptance of this milestone and cannot be undone here.`))) return
+      setApprovingId(milestoneId)
       try {
         await approvePortalMilestone(milestoneId)
       } catch (error) {

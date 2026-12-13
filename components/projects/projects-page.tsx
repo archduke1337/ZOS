@@ -265,8 +265,8 @@ export function ProjectsPage() {
   }
 
   const handleDeleteProject = async (id: string) => {
-    if (!confirmDelete("this project", "Tasks, invoices and documents that reference it are not removed.")) return
     startTransition(async () => {
+      if (!(await confirmDelete("this project", "Tasks, invoices and documents that reference it are not removed."))) return
       try {
         await deleteProject(id)
       } catch (error) {
@@ -280,8 +280,8 @@ export function ProjectsPage() {
 
   const handleArchiveToggle = (project: Project) => {
     const archiving = !project.archivedAt
-    if (archiving && !confirmAction(`Archive "${project.name}"? It will be hidden from project lists until restored.`)) return
     startTransition(async () => {
+      if (archiving && !(await confirmAction(`Archive "${project.name}"? It will be hidden from project lists until restored.`))) return
       try {
         if (archiving) await archiveProject(project.$id)
         else await restoreProject(project.$id)

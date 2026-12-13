@@ -61,7 +61,7 @@ function SheetContent({
         className={cn(className)}
         {...props}
       >
-        <Drawer.Dialog aria-label="Sheet">
+        <Drawer.Dialog aria-label="Sheet" className="h-full overflow-y-auto">
           {children as React.ReactNode}
           <Drawer.CloseTrigger />
         </Drawer.Dialog>

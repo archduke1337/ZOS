@@ -85,7 +85,7 @@ export function MfaSettings() {
   }
 
   async function disable() {
-    if (!confirmAction("Turn off two-factor authentication? Sign-in will only need your password again.")) return
+    if (!(await confirmAction("Turn off two-factor authentication? Sign-in will only need your password again."))) return
     setPending(true)
     setError(null)
     try {

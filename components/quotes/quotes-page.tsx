@@ -250,8 +250,8 @@ export function QuotesPage() {
   }
 
   const handleDeleteQuotation = async (id: string) => {
-    if (!confirmDelete("this quotation", "Its line items are removed too.")) return
     startTransition(async () => {
+      if (!(await confirmDelete("this quotation", "Its line items are removed too."))) return
       try {
         await deleteQuotation(id)
       } catch (error) {

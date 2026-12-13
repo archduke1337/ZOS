@@ -176,8 +176,8 @@ export function ContractsPage() {
   }
 
   function handleDelete(contract: ContractRow) {
-    if (!confirmDelete("this contract draft", `"${contract.title}" will be removed.`)) return
     startTransition(async () => {
+      if (!(await confirmDelete("this contract draft", `"${contract.title}" will be removed.`))) return
       try {
         await deleteContract(contract.$id)
         toast({ title: "Deleted", description: "Contract draft removed" })

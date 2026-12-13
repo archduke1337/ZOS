@@ -107,8 +107,8 @@ export function MilestonesPage() {
   }
 
   function handleDelete(id: string) {
-    if (!confirmDelete("this milestone", "Its tasks are kept and unlinked.")) return
     startTransition(async () => {
+      if (!(await confirmDelete("this milestone", "Its tasks are kept and unlinked."))) return
       try {
         await deleteMilestone(id)
         toast({ title: "Deleted", description: "Milestone removed" })
