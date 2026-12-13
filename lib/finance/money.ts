@@ -1,3 +1,21 @@
+import { AppError } from "@/lib/errors"
+
+/**
+ * The one rounding implementation for money. Previously three near-identical
+ * copies lived in invoice-state (`toCents`), documents (`roundMoney`) and
+ * validations/fields (`toPaise`) — they had to agree by hand. Everything
+ * rounds through here now.
+ */
+export function toCents(amount: number): number {
+  return Math.round(amount * (1 + Number.EPSILON) * 100)
+}
+
+export function roundMoney(value: number): number {
+  if (!Number.isFinite(value)) throw new AppError("invalid", "Amounts must be finite.")
+  const rounded = toCents(value) / 100
+  return Object.is(rounded, -0) ? 0 : rounded
+}
+
 /** Whole-rupee label for activity-log targets, e.g. "₹1,250". */
 export function rupeeLabel(amount: number): string {
   return `₹${Number(amount ?? 0).toLocaleString("en-IN")}`

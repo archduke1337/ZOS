@@ -6,7 +6,7 @@ import { appwriteConfig } from "@/lib/appwrite/config"
 import { workspaceDatabaseId } from "@/lib/workspaces/current"
 import { listAllDocuments } from "@/lib/appwrite/list"
 import { TxAbort, withTransaction } from "@/lib/appwrite/transaction"
-import { remainingCents, statusAfterPaymentChange, toCents } from "@/lib/finance/invoice-state"
+import { creditsTotalCents, remainingCents, statusAfterPaymentChange } from "@/lib/finance/invoice-state"
 import { utcTodayKey } from "@/lib/dates"
 import { isNotFoundError } from "@/lib/errors"
 import { mapGatewayMethod, type ParsedGatewayPayment } from "./webhook"
@@ -53,10 +53,7 @@ export async function creditCentsForInvoice(
   const credits = await listAllDocuments<CreditNote>(
     databases, C.creditNotes, [Query.equal("invoiceId", invoiceId), Query.orderAsc("$id")], transactionId,
   )
-  return credits.reduce((sum, credit) => {
-    const amount = Number(credit.amount ?? 0)
-    return sum + (Number.isFinite(amount) ? toCents(amount) : 0)
-  }, 0)
+  return creditsTotalCents(credits)
 }
 
 /** Re-derive and persist the invoice status from its recorded payments. Returns the new status. */

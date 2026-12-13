@@ -8,6 +8,7 @@ import { formatLongDate } from "@/lib/dates"
 import { FinanceReadOnlyNotice } from "@/components/finance/finance-readonly-notice"
 import { formatDate, localToday } from "@/lib/dates"
 import { formatCurrency } from "@/lib/finance/money"
+import { randomAlphanumericSuffix } from "@/lib/finance/documents"
 import { PageHeading } from "@/components/ui/page-heading"
 
 import { useRouter } from "next/navigation"
@@ -79,7 +80,7 @@ interface LineItem {
 function generateQuotationNumber() {
   const prefix = "QTN"
   const date = new Date().toISOString().slice(2, 10).replace(/-/g, "")
-  const rand = Math.random().toString(36).substring(2, 6).toUpperCase()
+  const rand = randomAlphanumericSuffix(4)
   return `${prefix}-${date}-${rand}`
 }
 

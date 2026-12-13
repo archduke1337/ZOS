@@ -1,16 +1,26 @@
 import { AppError } from "@/lib/errors"
+import { roundMoney } from "@/lib/finance/money"
+
+export { roundMoney } from "@/lib/finance/money"
+
+/** Random numeric suffix (default 6 digits) for document numbers. */
+export function randomNumericSuffix(digits = 6): string {
+  const min = 10 ** (digits - 1)
+  return String(Math.floor(min + Math.random() * (10 ** digits - min)))
+}
+
+/** Random uppercase alphanumeric suffix for document numbers (default 4 chars). */
+export function randomAlphanumericSuffix(length = 4): string {
+  let suffix = ""
+  while (suffix.length < length) suffix += Math.random().toString(36).slice(2)
+  return suffix.slice(0, length).toUpperCase()
+}
 
 export type DocumentLine = { quantity: number; unitPrice: number }
 export type DocumentTotals = { subtotal: number; taxAmount: number; total: number }
 
 function finiteNumber(value: number, field: string) {
   if (!Number.isFinite(value) || value < 0) throw new AppError("invalid", `${field} must be a nonnegative number.`)
-}
-
-export function roundMoney(value: number): number {
-  if (!Number.isFinite(value)) throw new AppError("invalid", "Amounts must be finite.")
-  const rounded = Math.round(value * (1 + Number.EPSILON) * 100) / 100
-  return Object.is(rounded, -0) ? 0 : rounded
 }
 
 export function lineAmount(quantity: number, unitPrice: number): number {

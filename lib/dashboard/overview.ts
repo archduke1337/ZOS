@@ -1,6 +1,6 @@
 import { relationId } from "@/lib/appwrite/activity-project"
 import { summarizeCollections } from "@/lib/finance/collections"
-import { settledCents, toCents } from "@/lib/finance/invoice-state"
+import { isPastDue, settledCents, toCents } from "@/lib/finance/invoice-state"
 import type { Invoice, InvoicePayment } from "@/lib/appwrite/types"
 
 export type OverviewProject = {
@@ -248,7 +248,7 @@ export function buildDashboardOverview(input: DashboardOverviewInput, now = new 
       return remaining > 0
     })
     const hasOverdueUnpaidInvoice = unpaid.some(
-      invoice => invoice.status === "overdue" || Boolean(invoice.dueDate && invoice.dueDate.slice(0, 10) < todayKey),
+      invoice => invoice.status === "overdue" || isPastDue(invoice.dueDate, todayKey),
     )
     const rag: "at-risk" | "warning" | "ok" = projectOverdueTasks > 0 || (budgetUtilizationPct !== null && budgetUtilizationPct >= 80) || hasOverdueUnpaidInvoice
       ? "at-risk"

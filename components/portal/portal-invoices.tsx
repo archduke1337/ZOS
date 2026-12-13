@@ -14,6 +14,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Input } from "@/components/ui/input"
 import { useState, useTransition } from "react"
 import { formatCurrency } from "@/lib/finance/money"
+import { isPastDue } from "@/lib/finance/invoice-state"
 import { Button } from "@/components/ui/button"
 import { humanizeStatus, invoiceStatusConfig } from "@/lib/ui/status"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
@@ -22,7 +23,7 @@ import QRCode from "react-qr-code"
 
 /** Client-facing payment state: an unpaid issued invoice reads as pending, not internal "sent". */
 export function portalPaymentLabel(status: string, dueDate?: string): string {
-  if ((status === "sent" || status === "partially_paid") && dueDate && dueDate.slice(0, 10) < localToday()) return "Payment overdue"
+  if ((status === "sent" || status === "partially_paid") && isPastDue(dueDate, localToday())) return "Payment overdue"
   switch (status) {
     case "sent": return "Pending payment"
     case "overdue": return "Payment overdue"
@@ -97,6 +98,7 @@ export function PortalInvoices() {
   const [selectedInvoiceId, setSelectedInvoiceId] = useState<string | null>(null)
   const { detail, isLoading: detailLoading, isError: detailIsError, mutate: mutateDetail } = usePortalInvoiceDetail(selectedInvoiceId)
   const detailCurrency = detail?.invoice.currency ?? "INR"
+  const detailOverdue = detail ? isPastDue(detail.invoice.dueDate, localToday()) : false
 
   function openInvoice(invoiceId: string) {
     setSelectedInvoiceId(invoiceId)
@@ -194,8 +196,8 @@ export function PortalInvoices() {
                 ))}
               </ul>
               {detail.balance > 0 && detail.invoice.status !== "cancelled" ? (
-                <div role="status" className={`rounded-lg border p-3 ${detail.invoice.dueDate.slice(0, 10) < localToday() ? "border-destructive/50 bg-destructive/10" : "border-warning/50 bg-warning/10"}`}>
-                  <p className="font-medium">{detail.invoice.dueDate.slice(0, 10) < localToday() ? "Payment overdue" : "Payment pending"}</p>
+                <div role="status" className={`rounded-lg border p-3 ${detailOverdue ? "border-destructive/50 bg-destructive/10" : "border-warning/50 bg-warning/10"}`}>
+                  <p className="font-medium">{detailOverdue ? "Payment overdue" : "Payment pending"}</p>
                   <p className="text-muted-foreground">
                     {formatCurrency(detail.balance, detailCurrency)} due by {formatDate(detail.invoice.dueDate)}
                     {detail.paid > 0 || detail.tds > 0 || detail.creditsTotal > 0 ? ` · ${formatCurrency(detail.paid, detailCurrency)} paid${detail.tds > 0 ? ` + ${formatCurrency(detail.tds, detailCurrency)} TDS` : ""}${detail.creditsTotal > 0 ? ` + ${formatCurrency(detail.creditsTotal, detailCurrency)} credit` : ""}` : ""}

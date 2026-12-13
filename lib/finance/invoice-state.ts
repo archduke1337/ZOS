@@ -1,5 +1,8 @@
 import { AppError } from "@/lib/errors"
+import { toCents } from "@/lib/finance/money"
 import type { Invoice, InvoicePayment } from "@/lib/appwrite/types"
+
+export { toCents } from "@/lib/finance/money"
 
 /**
  * Pure invoice/payment invariants.
@@ -13,12 +16,6 @@ import type { Invoice, InvoicePayment } from "@/lib/appwrite/types"
 export type InvoiceStatus = Invoice["status"]
 
 export type PaymentLike = Pick<InvoicePayment, "amount"> & { tdsAmount?: number | null }
-
-export function toCents(amount: number): number {
-  // Same epsilon nudge as roundMoney (lib/finance/documents.ts) so the two
-  // rounding paths can never disagree by a cent on values like 1.005.
-  return Math.round(amount * (1 + Number.EPSILON) * 100)
-}
 
 /** Cash cents already received against an invoice (`amount` only, excludes TDS). */
 export function paidCents(payments: PaymentLike[]): number {
@@ -36,6 +33,14 @@ export function settledCents(payments: PaymentLike[]): number {
   return payments.reduce((sum, payment) => {
     const tds = Number(payment.tdsAmount ?? 0)
     return sum + toCents(Number(payment.amount) + (Number.isFinite(tds) ? tds : 0))
+  }, 0)
+}
+
+/** Total credit-note cents for a set of credit rows (non-finite amounts count as zero). */
+export function creditsTotalCents(credits: Array<{ amount?: number | null }>): number {
+  return credits.reduce((sum, credit) => {
+    const amount = Number(credit.amount ?? 0)
+    return sum + (Number.isFinite(amount) ? toCents(amount) : 0)
   }, 0)
 }
 

@@ -1,13 +1,12 @@
 import { z } from "zod"
+import { roundMoney } from "@/lib/finance/money"
 
 /** Field primitives shared across schemas (single source for money/enum fragments). */
 
 const MAX_MONEY = 100_000_000_000
 
-/** Quantize to whole paise at the boundary so stored floats never carry sub-cent tails. */
-function toPaise(value: number): number {
-  return Math.round(value * (1 + Number.EPSILON) * 100) / 100
-}
+/** Quantize to whole paise at the boundary (shared roundMoney in lib/finance/money). */
+const toPaise = roundMoney
 
 export const quantitySchema = z.coerce.number().finite().min(1, "Quantity must be at least 1").max(1_000_000)
 export const unitPriceSchema = z.coerce.number().finite().min(0, "Unit price must be positive").max(MAX_MONEY).transform(toPaise)

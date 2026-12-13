@@ -32,7 +32,8 @@ import { PaymentOptions } from "@/components/payments/payment-options"
 import { createCreditNote, createInvoice, createStaffPaymentLink, deleteCreditNote, getCreditNotes, refundGatewayPayment, resendStaffPaymentLinkNotification, sendInvoiceEmail, updateInvoice, deleteInvoice, recordPayment, getInvoice, getInvoiceItems, getInstallmentDraftSource, getQuotationDraftSource, getTimeLogsDraftSource, getRecurringInvoices, createRecurringInvoice, updateRecurringInvoice, deleteRecurringInvoice } from "@/lib/appwrite/data-actions"
 import { useToast } from "@/hooks/use-toast"
 import { formatCurrency } from "@/lib/finance/money"
-import { remainingCents } from "@/lib/finance/invoice-state"
+import { randomNumericSuffix } from "@/lib/finance/documents"
+import { creditsTotalCents, isPastDue, remainingCents } from "@/lib/finance/invoice-state"
 import { useDocumentPreview } from "@/components/finance/use-document-preview"
 import { DocumentTotalsSummary } from "@/components/finance/document-totals-summary"
 import { ClientProjectFields, TaxDiscountFields } from "@/components/finance/document-builder-fields"
@@ -67,7 +68,7 @@ function generateInvoiceNumber(): string {
   const date = new Date()
   const y = date.getFullYear().toString().slice(-2)
   const m = (date.getMonth() + 1).toString().padStart(2, "0")
-  const rand = Math.floor(100000 + Math.random() * 900000)
+  const rand = randomNumericSuffix(6)
   return `INV-${y}${m}-${rand}`
 }
 
@@ -317,9 +318,7 @@ export function InvoicesPage() {
   const { toast } = useToast()
 
   const { payments, credits: workspaceCredits, isError: paymentsLoadError, refresh: refreshPayments } = useWorkspacePayments()
-  const creditCentsFor = (invoiceId: string) => workspaceCredits
-    .filter(c => c.invoiceId === invoiceId)
-    .reduce((sum, c) => sum + Math.round(Number(c.amount ?? 0) * 100), 0)
+  const creditCentsFor = (invoiceId: string) => creditsTotalCents(workspaceCredits.filter(c => c.invoiceId === invoiceId))
   const { providers: paymentProviders } = usePaymentProviders()
   const [addInvoiceOpen, setAddInvoiceOpen] = useState(false)
   const [viewInvoiceSnapshot, setViewInvoiceSnapshot] = useState<Invoice | null>(null)
@@ -1097,7 +1096,7 @@ export function InvoicesPage() {
                 </TableRow>
               ) : (
                 filteredInvoices.map((inv: Invoice) => {
-                  const displayStatus = (inv.status === "sent" || inv.status === "partially_paid") && inv.dueDate.slice(0, 10) < localToday() ? "overdue" : inv.status
+                  const displayStatus = (inv.status === "sent" || inv.status === "partially_paid") && isPastDue(inv.dueDate, localToday()) ? "overdue" : inv.status
                   const sc = getStatusMeta(statusConfig, displayStatus, "draft")
                   return (
                     <TableRow key={inv.$id}>

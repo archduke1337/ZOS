@@ -11,7 +11,7 @@ import {
   uploadPortalDocument,
 } from "@/lib/appwrite/data-actions"
 import { formatDate, formatDateTime } from "@/lib/dates"
-import { documentUploadError } from "@/lib/documents/upload"
+import { computeFileSha256, documentUploadError } from "@/lib/documents/upload"
 import { useToast } from "@/hooks/use-toast"
 import { toastActionError } from "@/lib/ui/action-error"
 import { confirmAction } from "@/lib/ui/confirm"
@@ -95,13 +95,8 @@ export function PortalProjectDetail({ projectId }: { projectId: string }) {
         formData.set("file", uploadSelection.file)
         formData.set("uploadId", uploadSelection.uploadId)
         formData.set("entityProjectId", projectId)
-        try {
-          const digest = await crypto.subtle.digest("SHA-256", await uploadSelection.file.arrayBuffer())
-          const hash = [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, "0")).join("")
-          formData.set("contentHash", hash)
-        } catch {
-          // Hashing unavailable (very old browser): upload proceeds without it.
-        }
+        const hash = await computeFileSha256(uploadSelection.file)
+        if (hash) formData.set("contentHash", hash)
         await uploadPortalDocument(formData)
       } catch (error) {
         toastActionError(toast, error, "Upload failed. Retry or select the file again.")

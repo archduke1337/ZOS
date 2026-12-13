@@ -1,6 +1,6 @@
 import type { Invoice, InvoicePayment } from "@/lib/appwrite/types"
 import { relationId } from "@/lib/appwrite/activity-project"
-import { settledCents, toCents } from "./invoice-state"
+import { isPastDue, settledCents, toCents } from "./invoice-state"
 import { utcTodayKey } from "@/lib/dates"
 
 export type PaymentEntry = Pick<InvoicePayment, "$id" | "amount" | "paymentDate" | "invoice"> & { tdsAmount?: number | null }
@@ -46,7 +46,7 @@ export function summarizeCollections(invoices: Invoice[], payments: PaymentEntry
     const covered = (settledByInvoice.get(invoice.$id) ?? 0) + (creditsByInvoice.get(invoice.$id) ?? 0)
     const balance = Math.max(0, toCents(invoice.total) - covered)
     outstanding += balance
-    if (invoice.status === "overdue" || invoice.dueDate?.slice(0, 10) < today) overdue += balance
+    if (invoice.status === "overdue" || isPastDue(invoice.dueDate, today)) overdue += balance
   }
   return { invoiced: invoiced / 100, collected: collected / 100, outstanding: outstanding / 100, overdue: overdue / 100 }
 }

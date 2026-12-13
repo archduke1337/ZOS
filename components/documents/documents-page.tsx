@@ -24,7 +24,7 @@ import { useDocuments } from "@/hooks/use-data"
 import { StatCard } from "@/components/ui/stat-card"
 import { EmptyState } from "@/components/ui/empty-state"
 import { getDocumentDownloadUrl } from "@/lib/appwrite/storage-actions"
-import { documentUploadError } from "@/lib/documents/upload"
+import { computeFileSha256, documentUploadError } from "@/lib/documents/upload"
 import type { Document as AMSDocument } from "@/lib/appwrite/types"
 import { useToast } from "@/hooks/use-toast"
 import { Plus, FileText, Trash2, MoreHorizontal, Download, File, Image, FileSpreadsheet, HardDrive } from "lucide-react"
@@ -87,13 +87,8 @@ export function DocumentsPage() {
         if (replacesId) formData.set("replacesId", replacesId)
         // Content hash so a corrected file with the same name+size can never
         // be silently swallowed as a retry of the old upload.
-        try {
-          const digest = await crypto.subtle.digest("SHA-256", await selection.file.arrayBuffer())
-          const hash = [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, "0")).join("")
-          formData.set("contentHash", hash)
-        } catch {
-          // Hashing unavailable (very old browser): upload proceeds without it.
-        }
+        const hash = await computeFileSha256(selection.file)
+        if (hash) formData.set("contentHash", hash)
         await uploadDocument(formData)
       } catch (error) {
         toast({ title: "Upload failed", description: actionErrorMessage(error, "Retry the upload or select the file again."), variant: "destructive" })

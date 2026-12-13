@@ -26,6 +26,8 @@ import {
   assertStatusTransition,
   assertTotalCoversPayments,
   paidCents as sumPaidCents,
+  creditsTotalCents,
+  isPastDue,
   remainingCents,
   settledCents,
   toCents,
@@ -3071,7 +3073,7 @@ export async function getAttentionItems() {
       Query.equal("invoiceId", openInvoices.map(invoice => invoice.$id)), Query.orderAsc("$id"),
     ])
     const overdue = openInvoices
-      .filter(invoice => invoice.dueDate.slice(0, 10) < today)
+      .filter(invoice => isPastDue(invoice.dueDate, today))
       .map(invoice => ({
         invoiceId: invoice.$id,
         invoiceNumber: invoice.invoiceNumber,
@@ -3455,8 +3457,8 @@ export async function getPortalInvoiceDetail(invoiceId: string) {
     const credits = await listAllDocuments<CreditNote>(databases, C.creditNotes, [
       Query.equal("invoiceId", invoiceId), Query.orderAsc("$createdAt"), Query.orderAsc("$id"),
     ])
-    const creditsTotalCents = credits.reduce((sum, credit) => sum + toCents(Number(credit.amount)), 0)
-    const balance = Math.max(0, remainingCents(Number(invoice.total), payments) - creditsTotalCents) / 100
+    const creditsCents = creditsTotalCents(credits)
+    const balance = Math.max(0, remainingCents(Number(invoice.total), payments) - creditsCents) / 100
     const totalTds = payments.reduce((sum, payment) => {
       const tds = Number(payment.tdsAmount ?? 0)
       return sum + toCents(Number.isFinite(tds) ? tds : 0)
@@ -3492,11 +3494,30 @@ export async function getPortalInvoiceDetail(invoiceId: string) {
         .map(({ $id, amount, tdsAmount, paymentDate, paymentMethod, reference }) => ({ $id, amount, tdsAmount, paymentDate, paymentMethod, reference })),
       paid: sumPaidCents(payments) / 100,
       tds: totalTds / 100,
-      creditsTotal: creditsTotalCents / 100,
+      creditsTotal: creditsCents / 100,
       balance,
     }
   } catch (error) {
     throw toActionError(error, "portal invoice")
+  }
+}
+
+/** Agency display block for client-facing sheets: legal name (env fallback) + GST/contact lines from the workspace profile. */
+async function loadAgencyDisplay(databases: Awaited<ReturnType<typeof createAdminClient>>["databases"]) {
+  const profile = await databases.getRow({
+    databaseId: await workspaceDatabaseId(), tableId: C.workspaceProfile, rowId: WORKSPACE_PROFILE_ID,
+  }).catch(() => null) as unknown as WorkspaceProfile | null
+  const agencyName = (typeof profile?.legalName === "string" && profile.legalName.trim())
+    || process.env.ZOS_WORKSPACE_NAME?.trim()
+    || "Zocav"
+  return {
+    agencyName,
+    agency: {
+      gstin: profile?.gstin ?? null,
+      address: profile?.address ?? null,
+      email: profile?.email ?? null,
+      phone: profile?.phone ?? null,
+    },
   }
 }
 
@@ -3510,7 +3531,7 @@ export async function getPortalInvoicePrintData(invoiceId: string) {
     // requirePortalInvoice already proved relationId(invoice.client) is the
     // signed-in client's id, so this cast cannot be null in practice.
     const clientId = relationId(invoice.client) as string
-    const [clientRow, items, payments, credits, links, profile] = await Promise.all([
+    const [clientRow, items, payments, credits, links] = await Promise.all([
       databases.getRow({ databaseId, tableId: C.clients, rowId: clientId }).catch(() => null) as Promise<Client | null>,
       listAllDocuments<InvoiceItem>(databases, C.invoiceItems, [
         Query.equal("invoice", invoiceId), Query.orderAsc("sortOrder"), Query.orderAsc("$id"),
@@ -3522,23 +3543,15 @@ export async function getPortalInvoicePrintData(invoiceId: string) {
         Query.equal("invoiceId", invoiceId), Query.orderAsc("$createdAt"), Query.orderAsc("$id"),
       ]),
       batchActivePaymentLinks(databases as StaffDatabases, [invoiceId]),
-      databases.getRow({ databaseId, tableId: C.workspaceProfile, rowId: WORKSPACE_PROFILE_ID }).catch(() => null) as Promise<WorkspaceProfile | null>,
     ])
-    const creditsTotalCents = credits.reduce((sum, credit) => sum + toCents(Number(credit.amount)), 0)
-    const balance = Math.max(0, remainingCents(Number(invoice.total), payments) - creditsTotalCents) / 100
-    const paid = (settledCents(payments) + creditsTotalCents) / 100
-    const agencyName = (typeof profile?.legalName === "string" && profile.legalName.trim())
-      || process.env.ZOS_WORKSPACE_NAME?.trim()
-      || "Zocav"
+    const creditsCents = creditsTotalCents(credits)
+    const balance = Math.max(0, remainingCents(Number(invoice.total), payments) - creditsCents) / 100
+    const paid = (settledCents(payments) + creditsCents) / 100
+    const { agencyName, agency } = await loadAgencyDisplay(databases)
     const link = links.get(invoiceId)
     return {
       agencyName,
-      agency: {
-        gstin: profile?.gstin ?? null,
-        address: profile?.address ?? null,
-        email: profile?.email ?? null,
-        phone: profile?.phone ?? null,
-      },
+      agency,
       client: {
         name: clientRow?.name ?? "",
         address: clientRow?.address ?? null,
@@ -3592,31 +3605,23 @@ export async function getPortalPaymentReceipt(paymentId: string) {
     if (!invoiceId) throw new AppError("not_found")
     const { invoice } = await requirePortalInvoice(invoiceId)
     const clientId = relationId(invoice.client) as string
-    const [clientRow, credits, profile] = await Promise.all([
+    const [clientRow, credits] = await Promise.all([
       databases.getRow({ databaseId, tableId: C.clients, rowId: clientId }).catch(() => null) as Promise<Client | null>,
       listAllDocuments<CreditNote>(databases, C.creditNotes, [
         Query.equal("invoiceId", invoiceId), Query.orderAsc("$createdAt"), Query.orderAsc("$id"),
       ]),
-      databases.getRow({ databaseId, tableId: C.workspaceProfile, rowId: WORKSPACE_PROFILE_ID }).catch(() => null) as Promise<WorkspaceProfile | null>,
     ])
     // Current balance across the whole invoice (all payments + credits) —
     // labelled as current balance, not a backdated running balance.
     const allPayments = await listAllDocuments<InvoicePayment>(databases, C.invoicePayments, [
       Query.equal("invoice", invoiceId), Query.orderAsc("$id"),
     ])
-    const creditsTotalCents = credits.reduce((sum, credit) => sum + toCents(Number(credit.amount)), 0)
-    const balance = Math.max(0, remainingCents(Number(invoice.total), allPayments) - creditsTotalCents) / 100
-    const agencyName = (typeof profile?.legalName === "string" && profile.legalName.trim())
-      || process.env.ZOS_WORKSPACE_NAME?.trim()
-      || "Zocav"
+    const creditsCents = creditsTotalCents(credits)
+    const balance = Math.max(0, remainingCents(Number(invoice.total), allPayments) - creditsCents) / 100
+    const { agencyName, agency } = await loadAgencyDisplay(databases)
     return {
       agencyName,
-      agency: {
-        gstin: profile?.gstin ?? null,
-        address: profile?.address ?? null,
-        email: profile?.email ?? null,
-        phone: profile?.phone ?? null,
-      },
+      agency,
       client: {
         name: clientRow?.name ?? client.name,
         email: clientRow?.email ?? null,
@@ -5012,7 +5017,7 @@ export async function createCreditNote(invoiceId: string, amount: number, reason
         replayedExisting = true
         return existing
       }
-      const existingCreditCents = existingCredits.reduce((sum, credit) => sum + toCents(Number(credit.amount)), 0)
+      const existingCreditCents = creditsTotalCents(existingCredits)
       const remaining = remainingCents(staged.total, payments) - existingCreditCents
       const amountCents = toCents(parsed.amount)
       if (amountCents > remaining) throw new AppError("invalid", "Credit note exceeds the remaining invoice balance.")

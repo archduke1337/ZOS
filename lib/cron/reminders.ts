@@ -7,6 +7,7 @@ import { workspaceDatabaseId } from "@/lib/workspaces/current"
 import { listAllDocuments } from "@/lib/appwrite/list"
 import { withTransaction, type DatabasesClient } from "@/lib/appwrite/transaction"
 import { remainingCents, settledCents, toCents } from "@/lib/finance/invoice-state"
+import { randomAlphanumericSuffix } from "@/lib/finance/documents"
 import { utcTodayKey } from "@/lib/dates"
 import { sendEmail } from "@/lib/email/send"
 import { buildDailyDigestEmail, buildInvoiceReminderEmail } from "@/lib/email/invoice-mail"
@@ -178,24 +179,16 @@ export async function runDailyDigest(databases: DatabasesClient, preloaded?: Ope
   return result.sent
 }
 
-function randomAlphaNumericSuffix(length: number): string {
-  let suffix = ""
-  while (suffix.length < length) {
-    suffix += Math.random().toString(36).slice(2)
-  }
-  return suffix.slice(0, length).toUpperCase()
-}
-
 async function uniqueCronInvoiceNumber(databases: DatabasesClient, databaseId: string): Promise<string> {
   const now = new Date()
   const base = `INV-${String(now.getFullYear()).slice(-2)}${String(now.getMonth() + 1).padStart(2, "0")}`
-  let candidate = `${base}-${randomAlphaNumericSuffix(4)}`
+  let candidate = `${base}-${randomAlphanumericSuffix(4)}`
   for (let attempt = 0; attempt < 5; attempt++) {
     const existing = await databases.listRows({
       databaseId, tableId: C.invoices, queries: [Query.equal("invoiceNumber", candidate), Query.limit(1)],
     })
     if (existing.rows.length === 0) return candidate
-    candidate = `${base}-${randomAlphaNumericSuffix(4)}`
+    candidate = `${base}-${randomAlphanumericSuffix(4)}`
   }
   throw new Error("Could not generate a unique invoice number for a recurring invoice.")
 }
