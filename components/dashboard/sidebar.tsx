@@ -3,7 +3,7 @@
 import { useState } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { cn } from "@/lib/utils"
+import { cn, isActiveNavPath } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet"
@@ -77,10 +77,10 @@ function Navigation({ collapsed, onNavigate }: { collapsed?: boolean; onNavigate
               key={href}
               href={href}
               onClick={onNavigate}
-              aria-current={pathname === href ? "page" : undefined}
+              aria-current={isActiveNavPath(pathname, href) ? "page" : undefined}
               title={collapsed ? name : undefined}
               className={cn("flex min-h-11 items-center gap-3 rounded-md px-3 text-sm hover:bg-sidebar-accent focus-visible:bg-sidebar-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:min-h-9",
-                pathname === href && "bg-sidebar-accent font-semibold", collapsed && "justify-center")}
+                isActiveNavPath(pathname, href) && "bg-sidebar-accent font-semibold", collapsed && "justify-center")}
             >
               <Icon className="size-4 shrink-0" aria-hidden />
               <span className={collapsed ? "sr-only" : undefined}>{name}</span>

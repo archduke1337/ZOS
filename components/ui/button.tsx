@@ -93,7 +93,9 @@ function Button({
       size={sizeMap[resolvedSize]}
       isIconOnly={resolvedSize.startsWith("icon")}
       isDisabled={disabled}
-      className={cn(className)}
+      // Small buttons are 32px tall by default (desktop density); on touch
+      // screens they get a 44px target. Callers can still override min-h.
+      className={cn(resolvedSize === "sm" && "min-h-11 md:min-h-8", className)}
       {...props}
     >
       {children}
