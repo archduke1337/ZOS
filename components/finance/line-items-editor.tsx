@@ -5,13 +5,14 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { formatCurrency } from "@/lib/finance/money"
+import { ServicePickerSelect } from "@/components/finance/service-picker"
 import { actionErrorMessage, reloadOnceForStaleDeployment } from "@/lib/ui/action-error"
 import { confirmAction } from "@/lib/ui/confirm"
 import { Plus, Trash2 } from "lucide-react"
 
-export type LineItem = { $id: string; description: string; quantity: number; unitPrice: number; amount?: number }
+export type LineItem = { $id: string; description: string; quantity: number; unitPrice: number; amount?: number; serviceId?: string | null }
 
-export type DraftLineItem = { description: string; quantity: number; unitPrice: number }
+export type DraftLineItem = { description: string; quantity: number; unitPrice: number; serviceId?: string }
 
 /**
  * Controlled line editor for create dialogs, before lines exist on the server.
@@ -40,6 +41,7 @@ export function DraftLineItemsEditor({ items, onChange, emptyText = "No line ite
           <Plus className="h-3 w-3 mr-1" aria-hidden="true" /> Add Item
         </Button>
       </div>
+      <ServicePickerSelect onPick={service => onChange([...items, { description: service.name, quantity: 1, unitPrice: service.defaultPrice ?? 0, serviceId: service.$id }])} />
       {items.length === 0 && (
         <p className="text-sm text-muted-foreground text-center py-4">{emptyText}</p>
       )}
@@ -108,6 +110,7 @@ export function LineItemsEditor({ kind, documentId, items, loading = false, onCh
   const [description, setDescription] = useState("")
   const [quantity, setQuantity] = useState("1")
   const [unitPrice, setUnitPrice] = useState("")
+  const [serviceId, setServiceId] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [isPending, startTransition] = useTransition()
 
@@ -120,10 +123,10 @@ export function LineItemsEditor({ kind, documentId, items, loading = false, onCh
     if (!Number.isFinite(parsedQuantity) || parsedQuantity <= 0) return setError("Quantity must be greater than zero.")
     if (!Number.isFinite(parsedPrice) || parsedPrice < 0) return setError("Unit price must be zero or more.")
     setError(null)
-    const submitted = { description, quantity, unitPrice }
+    const submitted = { description, quantity, unitPrice, serviceId }
     startTransition(async () => {
       try {
-        const data = { description: description.trim(), quantity: parsedQuantity, unitPrice: parsedPrice, sortOrder: items.length }
+        const data = { description: description.trim(), quantity: parsedQuantity, unitPrice: parsedPrice, sortOrder: items.length, ...(serviceId ? { serviceId } : {}) }
         if (kind === "invoice") {
           const { addInvoiceItem } = await import("@/lib/appwrite/data-actions")
           await addInvoiceItem(documentId, data)
@@ -136,6 +139,7 @@ export function LineItemsEditor({ kind, documentId, items, loading = false, onCh
         setDescription(current => current === submitted.description ? "" : current)
         setQuantity(current => current === submitted.quantity ? "1" : current)
         setUnitPrice(current => current === submitted.unitPrice ? "" : current)
+        setServiceId(current => current === submitted.serviceId ? null : current)
         onChanged()
       } catch (cause) {
         if (!reloadOnceForStaleDeployment(cause)) setError(actionErrorMessage(cause, `Could not add the line to this ${noun}.`))
@@ -198,13 +202,15 @@ export function LineItemsEditor({ kind, documentId, items, loading = false, onCh
 
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
 
-      <div className="flex flex-wrap items-end gap-2 border-t pt-3">
+      <div className="space-y-2 border-t pt-3">
+        <ServicePickerSelect onPick={service => { setDescription(service.name); setUnitPrice(service.defaultPrice != null ? String(service.defaultPrice) : ""); setServiceId(service.$id) }} />
+      <div className="flex flex-wrap items-end gap-2">
         <div className="min-w-[12rem] flex-1 space-y-1">
           <Label htmlFor={`${kind}-line-description`} className="text-xs">Description</Label>
           <Input
             id={`${kind}-line-description`}
             value={description}
-            onChange={event => setDescription(event.target.value)}
+            onChange={event => { setDescription(event.target.value); setServiceId(null) }}
             placeholder="Design retainer"
           />
         </div>
@@ -234,6 +240,7 @@ export function LineItemsEditor({ kind, documentId, items, loading = false, onCh
           <Plus className="mr-1 h-4 w-4" />
           Add
         </Button>
+      </div>
       </div>
     </div>
   )
