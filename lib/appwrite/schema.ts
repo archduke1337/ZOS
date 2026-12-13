@@ -429,6 +429,7 @@ const invoiceItems: CollDef = {
   id: "invoice_items",
   name: "Invoice Items",
   attributes: [
+    { key: "serviceId", type: "string", size: 36, required: false },
     { key: "description", type: "string", size: 500, required: true },
     { key: "quantity", type: "float", required: true, defaultValue: 1, min: 0 },
     { key: "unitPrice", type: "float", required: true, min: 0 },

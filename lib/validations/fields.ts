@@ -1,5 +1,6 @@
 import { z } from "zod"
 import { roundMoney } from "@/lib/finance/money"
+import { optionalRefId } from "./id"
 
 /** Field primitives shared across schemas (single source for money/enum fragments). */
 
@@ -15,6 +16,7 @@ export const discountSchema = z.coerce.number().finite().min(0).max(MAX_MONEY).t
 export const positiveMoneySchema = z.coerce.number().finite().min(0.01, "Amount must be greater than 0").max(MAX_MONEY).transform(toPaise)
 
 export const documentItemSchema = z.object({
+  serviceId: optionalRefId(),
   description: z.string().trim().min(1, "Description is required").max(500),
   quantity: quantitySchema,
   unitPrice: unitPriceSchema,

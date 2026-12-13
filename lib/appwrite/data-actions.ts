@@ -1890,7 +1890,7 @@ async function createInvoiceImpl(data: {
   quotationId?: string
   installmentId?: string
   invoiceNumber: string
-  items: Array<{ description: string; quantity: number; unitPrice: number }>
+  items: Array<{ serviceId?: string; description: string; quantity: number; unitPrice: number }>
   taxRate?: number
   discount?: number
   currency?: string
@@ -1925,6 +1925,9 @@ async function createInvoiceImpl(data: {
     if (alreadyInvoiced.rows.length > 0) {
       throw new AppError("invalid", "This installment has already been invoiced.")
     }
+  }
+  for (const serviceId of new Set(parsed.items.map(item => item.serviceId).filter((id): id is string => !!id))) {
+    await requireExistingRow(databases, C.services, serviceId, "Service")
   }
   if (parsed.quotationId) {
     const quotation = await requireExistingRow(databases, C.quotations, parsed.quotationId, "Quotation")
@@ -2154,6 +2157,7 @@ export async function addInvoiceItem(invoiceId: string, data: {
   quantity: number
   unitPrice: number
   sortOrder?: number
+  serviceId?: string
 }) {
   try {
     await requireFinanceWrite()
@@ -2161,6 +2165,7 @@ export async function addInvoiceItem(invoiceId: string, data: {
     assertInput(idSchema, invoiceId)
     if (data.sortOrder !== undefined && (!Number.isInteger(data.sortOrder) || data.sortOrder < 0)) throw new AppError("invalid", "Sort order must be a nonnegative integer.")
     const { databases } = await createStaffClient()
+    if (parsed.serviceId) await requireExistingRow(databases, C.services, parsed.serviceId, "Service")
     const doc = await withTransaction(databases, async transactionId => {
       const item = await insertDocumentItem(databases, C.invoiceItems, "invoice", invoiceId, { ...parsed, sortOrder: data.sortOrder }, transactionId)
       await recalculateInvoiceTotals(databases, invoiceId, transactionId)

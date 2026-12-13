@@ -331,6 +331,7 @@ export interface Invoice extends Models.Row {
 }
 
 export interface InvoiceItem extends Models.Row {
+  serviceId: string | null;
   description: string;
   quantity: number;
   unitPrice: number;
