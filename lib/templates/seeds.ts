@@ -28,14 +28,14 @@ You can pay securely using the payment link sent with this invoice (UPI, card or
 
 If your accounts team deducts TDS on this payment, please share the TDS details/certificate once deposited so we can reconcile the balance.
 
-If anything on this invoice looks incorrect, write to us within 7 days of the invoice date and we will look into it right away. Amounts unpaid after {{due_date}} may attract a late fee, and work may be paused until the account is current.
+If anything on this invoice looks incorrect, write to us within 7 days of the invoice date and we will look into it right away. Amounts unpaid after {{due_date}} attract interest of 1.5% per month on the overdue amount, and work may be paused until the account is current.
 
 Thank you for your business, {{client_name}}.`,
   },
   {
     kind: "invoice",
     name: "Bank transfer details + thank you",
-    description: "Bank-transfer instructions with placeholders to fill in, plus UTR confirmation request.",
+    description: "Bank-transfer instructions with placeholders to fill in, plus UTR confirmation request. Fill the bracketed bank details before sending.",
     body: `Thank you, {{client_name}} — please use the bank details below for invoice {{invoice_number}} ({{amount}}, due {{due_date}}).
 
 Bank: [Bank]
@@ -44,9 +44,7 @@ Account number: [Account Number]
 IFSC: [IFSC]
 Branch: [Branch]
 
-Please include the invoice number as the transfer reference. Once you have paid, send us the UTR/reference number and we will confirm receipt promptly. If your team deducts TDS, sharing the TDS details helps us close the invoice without follow-ups.
-
-Replace the bracketed details above with the current account details before sending this invoice.`,
+Please include the invoice number as the transfer reference. Once you have paid, send us the UTR/reference number and we will confirm receipt promptly. If your team deducts TDS, sharing the TDS details helps us close the invoice without follow-ups.`,
   },
   {
     kind: "quotation",
@@ -93,7 +91,7 @@ Not included unless listed in the quotation items: third-party licences and subs
   {
     kind: "contract",
     name: "Master Services Agreement (short)",
-    description: "Short-form MSA draft: services, fees, payment, IP, confidentiality, termination and liability.",
+    description: "Draft — review before sending for signature. Short-form MSA: services, fees, payment, IP, confidentiality, termination and liability.",
     body: `Master Services Agreement
 
 This Agreement is between {{agency_name}} ("Provider") and {{client_company}} ("Client"), and takes effect on the start date below.
@@ -107,14 +105,12 @@ This Agreement is between {{agency_name}} ("Provider") and {{client_company}} ("
 7. Confidentiality. Each party will keep the other's non-public information confidential, use it only to perform this Agreement, and protect it with reasonable care. This duty continues for 3 years after disclosure. Information that becomes public without breach, or was already known, is not confidential.
 8. Termination. Either party may terminate on 30 days' written notice. Either party may terminate immediately for material breach not cured within 14 days of written notice. Fees for work done up to termination remain payable.
 9. Liability. To the extent permitted by law, neither party is liable for indirect or consequential loss. Provider's total liability is capped at the fees paid under the applicable Statement of Work in the 12 months before the claim. Nothing limits liability that cannot be limited by law.
-10. Governing law. This Agreement is governed by the laws of India, and the courts of {{jurisdiction_city}} have exclusive jurisdiction. Notices under this Agreement may be sent by email to the addresses on record.
-
-Draft — for review before signature.`,
+10. Governing law. This Agreement is governed by the laws of India, and the courts of {{jurisdiction_city}} have exclusive jurisdiction. Notices under this Agreement may be sent by email to the addresses on record.`,
   },
   {
     kind: "contract",
     name: "Statement of Work",
-    description: "Per-project SOW: objective, deliverables, milestones, fees and acceptance.",
+    description: "Draft — review before sending for signature. Per-project SOW: objective, deliverables, milestones, fees and acceptance.",
     body: `Statement of Work — {{project_name}}
 
 This Statement of Work ("SOW") is issued under the agreement between {{agency_name}} and {{client_company}} and describes one specific engagement.
@@ -136,14 +132,12 @@ Assumptions
 2. Two revision rounds are included per deliverable within the agreed scope.
 3. Changes to deliverables, timeline or value require a written amendment to this SOW, agreed before the changed work starts.
 
-Work on this SOW begins once it is accepted below. Unaccepted or superseded versions of this SOW have no effect.
-
-Draft — for review before signature.`,
+Work on this SOW begins once it is accepted below. Unaccepted or superseded versions of this SOW have no effect.`,
   },
   {
     kind: "contract",
     name: "Mutual NDA",
-    description: "Short mutual confidentiality draft: definition, purpose, obligations and term.",
+    description: "Draft — review before sending for signature. Short mutual confidentiality draft: definition, purpose, obligations and term.",
     body: `Mutual Non-Disclosure Agreement
 
 This Agreement between {{agency_name}} and {{client_company}} takes effect on {{effective_date}}. Either party may be a "Disclosing Party" or a "Receiving Party" depending on what it shares.
@@ -154,8 +148,6 @@ This Agreement between {{agency_name}} and {{client_company}} takes effect on {{
 4. Exclusions. Information is not confidential if it: becomes public without fault of the Receiving Party; was already known without a duty of confidence; is received from a third party who lawfully holds it; or must be disclosed by law or a competent authority (with prompt notice to the Disclosing Party where permitted).
 5. Return of materials. On written request when the Purpose ends, each party will return or delete the other's confidential information in its possession, except archival copies kept solely for legal compliance.
 6. Term. Confidentiality obligations under this Agreement last for three years from {{effective_date}}.
-7. No licence. Nothing here grants either party rights in the other's intellectual property, or obliges either party to proceed with any transaction or engagement.
-
-Draft — for review before signature.`,
+7. No licence. Nothing here grants either party rights in the other's intellectual property, or obliges either party to proceed with any transaction or engagement.`,
   },
 ]
