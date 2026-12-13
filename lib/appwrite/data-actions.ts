@@ -2236,7 +2236,7 @@ async function revokeActivePaymentLinks(databases: StaffDatabases, invoiceId: st
     await databases.updateRow({
       databaseId: await workspaceDatabaseId(), tableId: C.paymentLinks, rowId: link.$id,
       data: { status: "cancelled" },
-    }).catch(() => undefined)
+    }).catch(error => console.error("[payments] failed to mark superseded link cancelled in DB", { invoiceId, linkId: link.$id, error: error instanceof Error ? error.message : "unknown" }))
   }
 }
 
