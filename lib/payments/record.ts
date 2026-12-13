@@ -15,7 +15,7 @@ import { sendEmail } from "@/lib/email/send"
 import { buildPaymentReceiptEmail } from "@/lib/email/invoice-mail"
 import { escapeHtml } from "@/lib/email/templates"
 import { relationId } from "@/lib/appwrite/activity-project"
-import type { CreditNote, Invoice, InvoicePayment } from "@/lib/appwrite/types"
+import type { CreditNote, Invoice, InvoicePayment, PaymentLink } from "@/lib/appwrite/types"
 
 const C = appwriteConfig.collections
 
@@ -55,6 +55,29 @@ export async function creditCentsForInvoice(
     databases, C.creditNotes, [Query.equal("invoiceId", invoiceId), Query.orderAsc("$id")], transactionId,
   )
   return creditsTotalCents(credits)
+}
+
+export interface ActivePaymentLink { url: string; expiresAt: string | null; amount: number }
+
+/**
+ * The live agency-issued link per invoice: newest active, unexpired row
+ * carrying a provider URL. Payment initiation is agency-controlled, so
+ * the portal only ever surfaces links minted by staff — it never creates one.
+ */
+export async function batchActivePaymentLinks(databases: Awaited<ReturnType<typeof createAdminClient>>["databases"], invoiceIds: string[]): Promise<Map<string, ActivePaymentLink>> {
+  const byInvoice = new Map<string, ActivePaymentLink>()
+  if (invoiceIds.length === 0) return byInvoice
+  const links = await listAllDocuments<PaymentLink>(databases, C.paymentLinks, [
+    Query.equal("invoiceId", invoiceIds), Query.equal("status", "active"),
+    Query.orderDesc("$createdAt"), Query.orderDesc("$id"),
+  ])
+  const now = Date.now()
+  for (const link of links) {
+    if (!link.url || byInvoice.has(link.invoiceId)) continue
+    if (link.expiresAt && new Date(link.expiresAt).getTime() <= now) continue
+    byInvoice.set(link.invoiceId, { url: link.url, expiresAt: link.expiresAt, amount: link.amount })
+  }
+  return byInvoice
 }
 
 /** Re-derive and persist the invoice status from its recorded payments. Returns the new status. */

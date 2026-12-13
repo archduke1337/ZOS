@@ -11,7 +11,7 @@ import { createHash } from "node:crypto"
 import { createAdminClient, getLoggedInUser, siteOrigin } from "./server"
 import { publicPaymentProviders, readPaymentsConfig } from "@/lib/payments/config"
 import { cancelPaymentLink, createPaymentLink, initiateGatewayRefund, notifyPaymentLink } from "@/lib/payments/create"
-import { stageInvoiceForPayment, syncInvoicePaymentStatus } from "@/lib/payments/record"
+import { batchActivePaymentLinks, stageInvoiceForPayment, syncInvoicePaymentStatus } from "@/lib/payments/record"
 import type { GatewayProviderId } from "@/lib/payments/types"
 import { summarizeCollections } from "@/lib/finance/collections"
 import { formatLongDate, utcTodayKey } from "@/lib/dates"
@@ -2243,8 +2243,9 @@ async function revokeActivePaymentLinks(databases: StaffDatabases, invoiceId: st
 async function persistPaymentLink(databases: StaffDatabases, invoiceId: string, amount: number, channel: string, link: Awaited<ReturnType<typeof createPaymentLink>>) {
   if (!link.referenceId) return
   try {
+    const rowId = ID.unique()
     await databases.createRow({
-      databaseId: await workspaceDatabaseId(), tableId: C.paymentLinks, rowId: ID.unique(),
+      databaseId: await workspaceDatabaseId(), tableId: C.paymentLinks, rowId,
       data: {
         invoiceId,
         provider: link.provider,
@@ -2256,6 +2257,21 @@ async function persistPaymentLink(databases: StaffDatabases, invoiceId: string, 
         url: link.url,
       },
     })
+    // Race sweep: two concurrent creates can both pass the pre-create revoke
+    // (the provider call cannot join a transaction). Cancel every other
+    // active row so at most one link per invoice stays collectable; the
+    // webhook's balance cap remains the money-safety backstop.
+    const others = await listAllDocuments<PaymentLink>(databases, C.paymentLinks, [
+      Query.equal("invoiceId", invoiceId), Query.equal("status", "active"), Query.orderAsc("$id"),
+    ]).catch(() => [] as PaymentLink[])
+    for (const other of others) {
+      if (other.$id === rowId) continue
+      await cancelPaymentLink(other.referenceId)
+      await databases.updateRow({
+        databaseId: await workspaceDatabaseId(), tableId: C.paymentLinks, rowId: other.$id,
+        data: { status: "cancelled" },
+      }).catch(error => console.error("[payments] race sweep failed to cancel superseded link in DB", { invoiceId, linkId: other.$id, error: error instanceof Error ? error.message : "unknown" }))
+    }
   } catch (error) {
     // The link already exists at the provider and is returned to the user;
     // a persistence failure degrades tracking, it must not lose the link.
@@ -2263,29 +2279,7 @@ async function persistPaymentLink(databases: StaffDatabases, invoiceId: string, 
   }
 }
 
-interface ActivePaymentLink { url: string; expiresAt: string | null; amount: number }
-
-/**
- * The live agency-issued link for an invoice, if any: newest active,
- * unexpired row carrying a provider URL. Payment initiation is
- * agency-controlled, so the portal only ever surfaces links minted by
- * staff — it never creates one.
- */
-async function batchActivePaymentLinks(databases: StaffDatabases, invoiceIds: string[]): Promise<Map<string, ActivePaymentLink>> {
-  const byInvoice = new Map<string, ActivePaymentLink>()
-  if (invoiceIds.length === 0) return byInvoice
-  const links = await listAllDocuments<PaymentLink>(databases, C.paymentLinks, [
-    Query.equal("invoiceId", invoiceIds), Query.equal("status", "active"),
-    Query.orderDesc("$createdAt"), Query.orderDesc("$id"),
-  ])
-  const now = Date.now()
-  for (const link of links) {
-    if (!link.url || byInvoice.has(link.invoiceId)) continue
-    if (link.expiresAt && new Date(link.expiresAt).getTime() <= now) continue
-    byInvoice.set(link.invoiceId, { url: link.url, expiresAt: link.expiresAt, amount: link.amount })
-  }
-  return byInvoice
-}
+// batchActivePaymentLinks lives in lib/payments/record.ts (shared with cron).
 
 async function payableInvoiceBalance(databases: StaffDatabases, invoiceId: string) {
   const invoice = await databases.getRow({ databaseId: await workspaceDatabaseId(), tableId: C.invoices, rowId: invoiceId }) as unknown as Invoice
@@ -2418,6 +2412,9 @@ export async function sendInvoiceEmail(invoiceId: string) {
       subtotal: Number(invoice.subtotal),
       taxRate: invoice.taxRate ?? null,
       taxAmount: invoice.taxAmount ?? null,
+      cgstAmount: invoice.cgstAmount ?? null,
+      sgstAmount: invoice.sgstAmount ?? null,
+      igstAmount: invoice.igstAmount ?? null,
       discount: invoice.discount ?? null,
       total: Number(invoice.total),
       paid: (settledCents(payments) + creditsCents) / 100,

@@ -1,5 +1,6 @@
 import { escapeHtml } from "./templates"
 import { formatCurrency } from "@/lib/finance/money"
+import { paymentMethodLabel } from "@/lib/ui/status"
 
 export interface InvoiceEmailItem {
   description: string
@@ -39,19 +40,8 @@ function humanizeStatus(status: string) {
   return known[status] ?? status.replace(/_/g, " ").replace(/\b\w/g, char => char.toUpperCase())
 }
 
-function paymentMethodLabel(method: string | null | undefined) {
-  if (!method) return "—"
-  const known: Record<string, string> = {
-    bank_transfer: "Bank transfer",
-    netbanking: "Net banking",
-    upi: "UPI",
-    cash: "Cash",
-    cheque: "Cheque",
-    card: "Card",
-    razorpay: "Razorpay",
-    other: "Other",
-  }
-  return known[method] ?? humanizeStatus(method)
+function paymentMethodLabelOrDash(method: string | null | undefined) {
+  return method ? paymentMethodLabel(method) : "—"
 }
 
 export function buildInvoiceEmail(input: {
@@ -61,6 +51,9 @@ export function buildInvoiceEmail(input: {
   subtotal: number
   taxRate?: number | null
   taxAmount?: number | null
+  cgstAmount?: number | null
+  sgstAmount?: number | null
+  igstAmount?: number | null
   discount?: number | null
   total: number
   paid: number
@@ -84,7 +77,18 @@ export function buildInvoiceEmail(input: {
     { label: "Subtotal", value: formatMoney(input.subtotal) },
   ]
   if (hasTax) {
-    totalRows.push({ label: typeof input.taxRate === "number" && input.taxRate > 0 ? `Tax (${input.taxRate}%)` : "Tax", value: formatMoney(input.taxAmount ?? 0) })
+    const cgst = typeof input.cgstAmount === "number" ? input.cgstAmount : 0
+    const sgst = typeof input.sgstAmount === "number" ? input.sgstAmount : 0
+    const igst = typeof input.igstAmount === "number" ? input.igstAmount : 0
+    const rate = typeof input.taxRate === "number" && input.taxRate > 0 ? input.taxRate : null
+    if (cgst > 0 || sgst > 0) {
+      totalRows.push({ label: rate ? `CGST (${rate / 2}%)` : "CGST", value: formatMoney(cgst) })
+      totalRows.push({ label: rate ? `SGST (${rate / 2}%)` : "SGST", value: formatMoney(sgst) })
+    } else if (igst > 0) {
+      totalRows.push({ label: rate ? `IGST (${rate}%)` : "IGST", value: formatMoney(igst) })
+    } else {
+      totalRows.push({ label: rate ? `Tax (${rate}%)` : "Tax", value: formatMoney(input.taxAmount ?? 0) })
+    }
   }
   if (hasDiscount) {
     totalRows.push({ label: "Discount", value: `-${formatMoney(input.discount ?? 0)}` })
@@ -185,7 +189,7 @@ export function buildPaymentReceiptEmail(input: {
     "",
     ...detailRows.map(row => `${row.label}: ${row.value}`),
     ...(input.paymentDate ? [`Payment date: ${formatDateLabel(input.paymentDate)}`] : []),
-    ...(input.paymentMethod ? [`Payment method: ${paymentMethodLabel(input.paymentMethod)}`] : []),
+    ...(input.paymentMethod ? [`Payment method: ${paymentMethodLabelOrDash(input.paymentMethod)}`] : []),
     ...(reference ? [`Reference: ${reference}`] : []),
     "",
     "Thank you.",
@@ -194,7 +198,7 @@ export function buildPaymentReceiptEmail(input: {
   const detailHtmlRows = detailRows.map(row => `<tr><td style="padding:6px 0;color:#555">${escapeHtml(row.label)}</td><td style="padding:6px 0;text-align:right">${escapeHtml(row.value)}</td></tr>`).join("")
   const metaHtml = [
     input.paymentDate ? `<p style="color:#666;font-size:14px;margin:4px 0">Payment date: ${escapeHtml(formatDateLabel(input.paymentDate))}</p>` : "",
-    input.paymentMethod ? `<p style="color:#666;font-size:14px;margin:4px 0">Payment method: ${escapeHtml(paymentMethodLabel(input.paymentMethod))}</p>` : "",
+    input.paymentMethod ? `<p style="color:#666;font-size:14px;margin:4px 0">Payment method: ${escapeHtml(paymentMethodLabelOrDash(input.paymentMethod))}</p>` : "",
     reference ? `<p style="color:#666;font-size:14px;margin:4px 0">Reference: ${escapeHtml(reference)}</p>` : "",
   ].join("")
 
@@ -218,7 +222,9 @@ export function buildInvoiceReminderEmail(input: {
   dueDate?: string | null
   daysOverdue: number
   agencyName?: string | null
+  paymentLinkUrl?: string | null
 }) {
+  const paymentLinkUrl = input.paymentLinkUrl?.trim() || null
   const dueToday = input.daysOverdue === 0
   const subject = dueToday
     ? `Invoice ${input.invoiceNumber} is due today — ${formatMoney(input.amountDue)} outstanding`
@@ -239,16 +245,22 @@ export function buildInvoiceReminderEmail(input: {
     opening,
     "",
     ...detailRows.map(row => `${row.label}: ${row.value}`),
+    ...(paymentLinkUrl ? ["", `Pay online: ${paymentLinkUrl}`] : []),
     "",
     "If you have already paid, please ignore this reminder. Thank you.",
   ].join("\n")
 
   const detailHtmlRows = detailRows.map(row => `<tr><td style="padding:6px 0;color:#555">${escapeHtml(row.label)}</td><td style="padding:6px 0;text-align:right">${escapeHtml(row.value)}</td></tr>`).join("")
 
+  const paymentLinkHtml = paymentLinkUrl
+    ? `<p style="margin-top:20px"><a href="${escapeHtml(paymentLinkUrl)}" style="display:inline-block;padding:10px 18px;background:#111;color:#fff;border-radius:6px;text-decoration:none">Pay online</a></p><p style="color:#666;font-size:14px">Or paste this link into your browser:<br><span style="word-break:break-all">${escapeHtml(paymentLinkUrl)}</span></p>`
+    : ""
+
   const html = `<div style="font-family:system-ui,-apple-system,Segoe UI,sans-serif;line-height:1.6;max-width:520px">
   <p>Hello ${escapeHtml(input.clientName)},</p>
   <p>${escapeHtml(opening)}</p>
   <table style="width:100%;border-collapse:collapse;margin-top:16px;max-width:360px">${detailHtmlRows}</table>
+  ${paymentLinkHtml}
   <p style="color:#666;font-size:14px;margin-top:20px">If you have already paid, please ignore this reminder. Thank you.</p>
 </div>`
 

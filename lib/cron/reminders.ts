@@ -8,6 +8,7 @@ import { listAllDocuments } from "@/lib/appwrite/list"
 import { withTransaction, type DatabasesClient } from "@/lib/appwrite/transaction"
 import { remainingCents, settledCents, toCents } from "@/lib/finance/invoice-state"
 import { randomAlphanumericSuffix } from "@/lib/finance/documents"
+import { batchActivePaymentLinks } from "@/lib/payments/record"
 import { utcTodayKey } from "@/lib/dates"
 import { sendEmail } from "@/lib/email/send"
 import { buildDailyDigestEmail, buildInvoiceReminderEmail } from "@/lib/email/invoice-mail"
@@ -48,6 +49,7 @@ export interface OpenInvoicesLoaded {
   payments: InvoicePayment[]
   paymentsByInvoiceId: Map<string, InvoicePayment[]>
   creditsByInvoiceId: Map<string, number>
+  paymentLinksByInvoiceId: Map<string, { url: string; amount: number }>
 }
 
 async function loadOpenInvoicesAndPayments(databases: DatabasesClient): Promise<OpenInvoicesLoaded> {
@@ -78,14 +80,17 @@ async function loadOpenInvoicesAndPayments(databases: DatabasesClient): Promise<
     if (!credit.invoiceId || !Number.isFinite(amount)) continue
     creditsByInvoiceId.set(credit.invoiceId, (creditsByInvoiceId.get(credit.invoiceId) ?? 0) + toCents(amount))
   }
-  return { invoices, payments, paymentsByInvoiceId, creditsByInvoiceId }
+  const paymentLinks = await batchActivePaymentLinks(databases, invoiceIds)
+  const paymentLinksByInvoiceId = new Map<string, { url: string; amount: number }>()
+  for (const [id, link] of paymentLinks) paymentLinksByInvoiceId.set(id, { url: link.url, amount: link.amount })
+  return { invoices, payments, paymentsByInvoiceId, creditsByInvoiceId, paymentLinksByInvoiceId }
 }
 
 const REMINDER_EMAIL_CAP = 100
 
 export async function runInvoiceReminders(databases: DatabasesClient, preloaded?: OpenInvoicesLoaded): Promise<number> {
   const todayKey = utcTodayKey()
-  const { invoices, paymentsByInvoiceId, creditsByInvoiceId } = preloaded ?? await loadOpenInvoicesAndPayments(databases)
+  const { invoices, paymentsByInvoiceId, creditsByInvoiceId, paymentLinksByInvoiceId } = preloaded ?? await loadOpenInvoicesAndPayments(databases)
   if (invoices.length === 0) return 0
 
   const clients = await listAllDocuments<Client>(databases, C.clients, [Query.orderAsc("$id")])
@@ -111,6 +116,7 @@ export async function runInvoiceReminders(databases: DatabasesClient, preloaded?
       const clientEmail = client?.email?.trim()
       if (!clientEmail) continue
 
+      const link = paymentLinksByInvoiceId.get(invoice.$id)
       const email = buildInvoiceReminderEmail({
         invoiceNumber: invoice.invoiceNumber,
         clientName: client?.name?.trim() || "there",
@@ -119,6 +125,9 @@ export async function runInvoiceReminders(databases: DatabasesClient, preloaded?
         paid: (settledCents(payments) + creditsCents) / 100,
         dueDate: invoice.dueDate,
         daysOverdue,
+        // Only attach the link while its amount still equals the live
+        // balance — a stale-amount link must never be emailed.
+        paymentLinkUrl: link && toCents(link.amount) === remaining ? link.url : null,
       })
       const result = await sendEmail({ to: clientEmail, subject: email.subject, html: email.html, text: email.text })
       if (result.sent) {
