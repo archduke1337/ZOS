@@ -18,7 +18,7 @@ import { toastActionError } from "@/lib/ui/action-error"
 import { confirmDelete } from "@/lib/ui/confirm"
 import { humanizeStatus } from "@/lib/ui/status"
 import { useToast } from "@/hooks/use-toast"
-import { useClients } from "@/hooks/use-data"
+import { useClients, useDeliverables, useServices } from "@/hooks/use-data"
 import { formatDate, formatDateTime } from "@/lib/dates"
 import { formatWholeRupees } from "@/lib/finance/money"
 import { Badge } from "@/components/ui/badge"
@@ -76,6 +76,18 @@ export function ContractsPage() {
   const { data: contracts = [], isLoading, error, mutate } = useSWR<ContractRow[]>(["contracts"], () => getContracts())
   const { data: templates = [] } = useSWR<DocumentTemplate[]>(["templates", "contract"], () => getTemplates("contract"))
   const { clients } = useClients()
+  const { services } = useServices()
+  const [deliverablesServiceId, setDeliverablesServiceId] = useState("")
+  const { deliverables: serviceDeliverables } = useDeliverables(deliverablesServiceId || undefined)
+  const activeServices = services.filter(service => service.isActive)
+
+  function insertServiceDeliverables() {
+    if (!deliverablesServiceId || serviceDeliverables.length === 0) return
+    const text = serviceDeliverables
+      .map(item => `- ${item.name}${item.estimatedHours ? ` (${item.estimatedHours}h)` : ""}${item.description ? ` — ${item.description}` : ""}`)
+      .join("\n")
+    setForm(f => ({ ...f, variables: { ...f.variables, deliverables: text } }))
+  }
   const [createOpen, setCreateOpen] = useState(false)
   const [detailId, setDetailId] = useState<string | null>(null)
   const [form, setForm] = useState<ContractFormData>({ ...emptyForm })
@@ -237,7 +249,24 @@ export function ContractsPage() {
                 <div key={name} className="grid gap-2">
                   <Label htmlFor={`contract-var-${name}`}>{variableLabel(name)}</Label>
                   {LONG_VARIABLES.has(name) ? (
-                    <Textarea id={`contract-var-${name}`} rows={3} value={form.variables[name] ?? ""} onChange={e => setForm(f => ({ ...f, variables: { ...f.variables, [name]: e.target.value } }))} />
+                    <>
+                      {name === "deliverables" && activeServices.length > 0 && (
+                        <div className="flex flex-wrap items-end gap-2">
+                          <div className="min-w-0 flex-1">
+                            <SelectField
+                              label="Service catalogue"
+                              value={deliverablesServiceId}
+                              onValueChange={setDeliverablesServiceId}
+                              options={activeServices.map(service => ({ value: service.$id, label: service.name }))}
+                            />
+                          </div>
+                          <Button type="button" variant="outline" size="sm" disabled={!deliverablesServiceId || serviceDeliverables.length === 0} onClick={insertServiceDeliverables}>
+                            Insert deliverables
+                          </Button>
+                        </div>
+                      )}
+                      <Textarea id={`contract-var-${name}`} rows={3} value={form.variables[name] ?? ""} onChange={e => setForm(f => ({ ...f, variables: { ...f.variables, [name]: e.target.value } }))} />
+                    </>
                   ) : (
                     <Input id={`contract-var-${name}`} value={form.variables[name] ?? ""} onChange={e => setForm(f => ({ ...f, variables: { ...f.variables, [name]: e.target.value } }))} />
                   )}
