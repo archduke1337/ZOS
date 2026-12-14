@@ -1574,6 +1574,28 @@ export async function createExpense(data: {
 }
 
 
+export async function updateExpense(id: string, data: Record<string, unknown>) {
+  return mutate("update expense", async () => {
+    await requireStaff()
+    assertInput(idSchema, id)
+    // Project linkage is immutable (it is the P&L history key); the cost
+    // details themselves are editable. Delete stays admin-only.
+    const update = assertUpdate(expenseSchema.omit({ projectId: true }), data)
+    if (Object.keys(update).length === 0) return
+    const { databases } = await createStaffClient()
+    const existing = await requireExistingRow(databases, C.expenses, id, "Expense") as unknown as Expense
+    if (typeof update.taskId === "string" && update.taskId) {
+      const task = await requireExistingRow(databases, C.tasks, update.taskId, "Task") as unknown as Task
+      assertBelongsTo(task.projectId, existing.projectId, "Task does not belong to this expense's project.")
+    }
+    await databases.updateRow({ databaseId: await workspaceDatabaseId(), tableId: C.expenses, rowId: id, data: update })
+    await logActivity("updated", rupeeLabel(Number(update.amount ?? existing.amount)), "expense", String(update.category ?? existing.category), id)
+    revalidatePath("/expenses")
+    revalidatePath("/projects")
+    revalidatePath("/dashboard")
+  })
+}
+
 export async function deleteExpense(id: string) {
   return mutate("delete expense", async () => {
     await requireAdmin()

@@ -27,7 +27,7 @@ import { NONE_SELECT_VALUE, NoneSelectItem, Select, SelectContent, SelectItem, S
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { TableSkeleton } from "@/components/dashboard/loading-skeleton"
 import { useExpenses, useProjects, useTasks } from "@/hooks/use-data"
-import { createExpense, deleteExpense } from "@/lib/appwrite/data-actions"
+import { createExpense, deleteExpense, updateExpense } from "@/lib/appwrite/data-actions"
 import type { Expense, Project, Task } from "@/lib/appwrite/types"
 import { useToast } from "@/hooks/use-toast"
 import { formatCurrency } from "@/lib/finance/money"
@@ -86,6 +86,7 @@ export function ExpensesPage() {
   const [selectedCategory, setSelectedCategory] = useState<string>("all")
   const [addExpenseOpen, setAddExpenseOpen] = useState(false)
   const [viewingExpense, setViewingExpense] = useState<Expense | null>(null)
+  const [editingExpense, setEditingExpense] = useState<Expense | null>(null)
   const [form, setForm] = useState<ExpenseFormState>(emptyExpenseForm())
   const [isPending, startTransition] = useTransition()
 
@@ -134,17 +135,30 @@ export function ExpensesPage() {
 
     startTransition(async () => {
       try {
-        await createExpense({
-          projectId: form.projectId,
-          taskId: form.taskId || undefined,
-          category: form.category,
-          amount: Number(form.amount),
-          gstAmount: form.gstAmount ? Number(form.gstAmount) : undefined,
-          description: form.description || undefined,
-          expenseDate: form.expenseDate || undefined,
-        })
-        toast({ title: "Expense added", description: `${formatCurrency(Number(form.amount))} expense recorded` })
+        if (editingExpense) {
+          await updateExpense(editingExpense.$id, {
+            taskId: form.taskId || null,
+            category: form.category,
+            amount: Number(form.amount),
+            gstAmount: form.gstAmount ? Number(form.gstAmount) : null,
+            description: form.description || null,
+            expenseDate: form.expenseDate || null,
+          })
+          toast({ title: "Expense updated", description: `${formatCurrency(Number(form.amount))} expense updated` })
+        } else {
+          await createExpense({
+            projectId: form.projectId,
+            taskId: form.taskId || undefined,
+            category: form.category,
+            amount: Number(form.amount),
+            gstAmount: form.gstAmount ? Number(form.gstAmount) : undefined,
+            description: form.description || undefined,
+            expenseDate: form.expenseDate || undefined,
+          })
+          toast({ title: "Expense added", description: `${formatCurrency(Number(form.amount))} expense recorded` })
+        }
         setAddExpenseOpen(false)
+        setEditingExpense(null)
         setForm(emptyExpenseForm())
         mutate()
       } catch (err: unknown) {
@@ -192,16 +206,16 @@ export function ExpensesPage() {
           </p>
         </div>
         <FormDialog
-          open={addExpenseOpen}
+          open={addExpenseOpen || editingExpense !== null}
           onOpenChange={(open) => {
             setAddExpenseOpen(open)
-            if (!open) setForm(emptyExpenseForm())
+            if (!open) { setEditingExpense(null); setForm(emptyExpenseForm()) }
           }}
-          title="Add Expense"
-          description="Record a new project expense"
+          title={editingExpense ? "Edit Expense" : "Add Expense"}
+          description={editingExpense ? "Update this project expense. Its project cannot be changed — delete and re-add to move it." : "Record a new project expense"}
           pending={isPending}
-          submitLabel="Add Expense"
-          pendingLabel="Adding..."
+          submitLabel={editingExpense ? "Save changes" : "Add Expense"}
+          pendingLabel={editingExpense ? "Saving..." : "Adding..."}
           onSubmit={handleAddExpense}
           contentClassName="sm:max-w-[500px]"
           trigger={<DialogTrigger asChild><Button><Plus className="h-4 w-4 mr-2" /> Add Expense</Button></DialogTrigger>}
@@ -211,7 +225,7 @@ export function ExpensesPage() {
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div className="space-y-2">
                   <Label htmlFor="exp-project">Project *</Label>
-                  <Select value={form.projectId} onValueChange={(v) => setForm({ ...form, projectId: v, taskId: "" })}>
+                  <Select value={form.projectId} onValueChange={(v) => setForm({ ...form, projectId: v, taskId: "" })} isDisabled={editingExpense !== null}>
                     <SelectTrigger id="exp-project"><SelectValue placeholder="Select project" /></SelectTrigger>
                     <SelectContent>
                       {(projects || []).map((p: Project) => (
@@ -479,6 +493,24 @@ export function ExpensesPage() {
               </div>
               <DialogFooter>
                 <Button variant="outline" onClick={() => setViewingExpense(null)}>Close</Button>
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    setEditingExpense(viewingExpense)
+                    setForm({
+                      projectId: viewingExpense.projectId,
+                      taskId: viewingExpense.taskId ?? "",
+                      category: viewingExpense.category,
+                      amount: String(viewingExpense.amount),
+                      gstAmount: viewingExpense.gstAmount != null ? String(viewingExpense.gstAmount) : "",
+                      description: viewingExpense.description ?? "",
+                      expenseDate: viewingExpense.expenseDate ? viewingExpense.expenseDate.slice(0, 10) : "",
+                    })
+                    setViewingExpense(null)
+                  }}
+                >
+                  Edit
+                </Button>
                 <Button
                   variant="destructive"
                   onClick={() => { handleDelete(viewingExpense.$id); setViewingExpense(null) }}
