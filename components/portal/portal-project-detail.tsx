@@ -15,7 +15,7 @@ import { computeFileSha256, documentUploadError } from "@/lib/documents/upload"
 import { useToast } from "@/hooks/use-toast"
 import { toastActionError } from "@/lib/ui/action-error"
 import { confirmAction } from "@/lib/ui/confirm"
-import { getStatusMeta, milestoneStatusConfig, projectStatusConfig } from "@/lib/ui/status"
+import { getStatusMeta, milestoneStatusConfig, projectStatusConfig, taskStatusConfig } from "@/lib/ui/status"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -225,6 +225,38 @@ export function PortalProjectDetail({ projectId }: { projectId: string }) {
                 )
               })}
             </ol>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader className="pb-2">
+          <CardTitle className="text-base">Tasks</CardTitle>
+        </CardHeader>
+        <CardContent>
+          {detail.tasks.length === 0 ? (
+            <EmptyState contentClassName="py-8 text-center text-muted-foreground" message="No tasks yet." />
+          ) : (
+            <ul className="divide-y">
+              {detail.tasks.map(task => {
+                const cfg = getStatusMeta(taskStatusConfig, task.status, "todo")
+                const milestone = task.milestoneId ? detail.milestones.find(row => row.$id === task.milestoneId) : null
+                return (
+                  <li key={task.$id} className="flex flex-col gap-1 py-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="min-w-0">
+                      <p className="font-medium">{task.name}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {milestone ? `${milestone.name} · ` : ""}{task.assigneeName ?? "Unassigned"}
+                      </p>
+                    </div>
+                    <div className="flex shrink-0 flex-wrap items-center gap-2">
+                      {task.dueDate && <span className="text-xs text-muted-foreground">Due {formatDate(task.dueDate)}</span>}
+                      <Badge variant={cfg.variant}>{cfg.label}</Badge>
+                    </div>
+                  </li>
+                )
+              })}
+            </ul>
           )}
         </CardContent>
       </Card>

@@ -3960,12 +3960,29 @@ export async function getPortalProjectDetail(projectId: string) {
     await requireUser()
     assertInput(idSchema, projectId)
     const { client, project, databases } = await requirePortalProjectRow(projectId)
-    const [milestones, documents] = await Promise.all([
+    const [milestones, documents, tasks] = await Promise.all([
       listAllDocuments<Milestone>(databases, C.milestones, [
         Query.equal("project", projectId), Query.orderAsc("sortOrder"), Query.orderAsc("$id"),
       ]),
       fetchPortalProjectDocuments(databases, projectId, client.$id),
+      // Client-visible progress only: name/status/due date/assignee — task
+      // descriptions and internal fields never leave the staff side.
+      listAllDocuments<Task>(databases, C.tasks, [
+        Query.equal("projectId", projectId), Query.notEqual("status", "cancelled"),
+        Query.orderAsc("dueDate"), Query.orderAsc("$id"),
+      ]),
     ])
+    const assigneeIds = [...new Set(tasks.map(task => task.assigneeId).filter((id): id is string => !!id))]
+    const assigneeNameById = new Map<string, string>()
+    if (assigneeIds.length > 0) {
+      try {
+        const { users } = await createAdminClient()
+        const found = await users.list({ queries: [Query.equal("$id", assigneeIds), Query.limit(100)] })
+        for (const user of found.users) assigneeNameById.set(user.$id, user.name || user.email)
+      } catch {
+        // Assignee names are best-effort decoration; tasks still list without them.
+      }
+    }
     const done = milestones.filter(milestone => milestone.status === "completed").length
     return {
       project: {
@@ -3985,6 +4002,14 @@ export async function getPortalProjectDetail(projectId: string) {
         clientApprovedAt: milestone.clientApprovedAt ?? null,
       })),
       documents,
+      tasks: tasks.map(task => ({
+        $id: task.$id,
+        name: task.name,
+        status: task.status,
+        dueDate: task.dueDate ?? null,
+        milestoneId: task.milestoneId ?? null,
+        assigneeName: task.assigneeId ? (assigneeNameById.get(task.assigneeId) ?? null) : null,
+      })),
       progress: { done, total: milestones.length },
     }
   } catch (error) {

@@ -44,6 +44,15 @@ export const caseStudyStatusConfig: Record<string, StatusMeta> = {
   published: { label: "Published", variant: "default" },
 }
 
+export const taskStatusConfig: Record<string, StatusMeta> = {
+  backlog: { label: "Backlog", variant: "outline" },
+  todo: { label: "To do", variant: "outline" },
+  in_progress: { label: "In progress", variant: "default" },
+  in_review: { label: "In review", variant: "secondary" },
+  done: { label: "Done", variant: "secondary" },
+  cancelled: { label: "Cancelled", variant: "destructive" },
+}
+
 export const installmentStatusConfig: Record<string, StatusMeta> = {
   pending: { label: "Pending", variant: "outline" },
   paid: { label: "Paid", variant: "secondary" },
