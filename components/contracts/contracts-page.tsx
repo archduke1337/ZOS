@@ -16,6 +16,7 @@ import type { ContractStatus, DocumentTemplate } from "@/lib/appwrite/types"
 import { TEMPLATE_VARIABLE_LABELS, extractTemplateVariables, renderTemplateText } from "@/lib/templates/render"
 import { toastActionError } from "@/lib/ui/action-error"
 import { confirmDelete } from "@/lib/ui/confirm"
+import { humanizeStatus } from "@/lib/ui/status"
 import { useToast } from "@/hooks/use-toast"
 import { useClients } from "@/hooks/use-data"
 import { formatDate, formatDateTime } from "@/lib/dates"
@@ -51,7 +52,7 @@ const STATUS_BADGES: Record<ContractStatus, { label: string; variant: "outline" 
 const LONG_VARIABLES = new Set(["scope_of_services", "deliverables", "purpose_note"])
 
 function variableLabel(name: string) {
-  return TEMPLATE_VARIABLE_LABELS[name] ?? name.replace(/_/g, " ").replace(/\b\w/g, char => char.toUpperCase())
+  return TEMPLATE_VARIABLE_LABELS[name] ?? humanizeStatus(name)
 }
 
 function StatusBadge({ status }: { status: ContractStatus }) {

@@ -3,6 +3,7 @@
 import { useDragMove } from "@/components/delivery/use-drag-move"
 
 import { initials, nameById } from "@/lib/ui/names"
+import { humanizeStatus } from "@/lib/ui/status"
 import { BoardChangeDialog } from "@/components/delivery/board-change-dialog"
 import { PageHeading } from "@/components/ui/page-heading"
 
@@ -116,10 +117,7 @@ export function TeamPage() {
 
   const getMemberInitials = (member: { userName?: string; userEmail?: string }) => initials(getMemberDisplayName(member))
 
-  const roleLabel = (role: string) => {
-    if (!role) return "Member"
-    return role.replace(/_/g, " ").replace(/^./, (char) => char.toUpperCase())
-  }
+  const roleLabel = (role: string) => role ? humanizeStatus(role) : "Member"
 
   if (isLoading) {
     return (

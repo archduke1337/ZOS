@@ -21,8 +21,4 @@ function ScrollArea({
   )
 }
 
-function ScrollBar() {
-  return null
-}
-
-export { ScrollArea, ScrollBar }
+export { ScrollArea }

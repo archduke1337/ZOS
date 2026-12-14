@@ -1,6 +1,7 @@
 import { relationId } from "@/lib/appwrite/activity-project"
 import { summarizeCollections } from "@/lib/finance/collections"
 import { isPastDue, settledCents, toCents } from "@/lib/finance/invoice-state"
+import { clientNameFor } from "@/lib/ui/status"
 import type { Invoice, InvoicePayment } from "@/lib/appwrite/types"
 
 export type OverviewProject = {
@@ -131,12 +132,7 @@ export type DashboardOverviewData = {
 export function buildDashboardOverview(input: DashboardOverviewInput, now = new Date()): DashboardOverviewData {
   const { projects, tasks, clients, expenses, invoices, quotations, budgets, staff, payments, credits } = input
 
-  const clientNames = new Map(clients.map(client => [client.$id, client.name]))
-  const clientNameFor = (value: unknown) => {
-    const clientId = relationId(value)
-    if (!clientId) return "No Client"
-    return clientNames.get(clientId) || "Unknown Client"
-  }
+  const resolveClientName = (value: unknown) => clientNameFor(clients, value)
 
   const activeProjects = projects.filter(p => p.status === "active" || p.status === "on_hold").length
   const completedProjects = projects.filter(p => p.status === "completed").length
@@ -193,14 +189,14 @@ export function buildDashboardOverview(input: DashboardOverviewInput, now = new 
     .map(p => ({
       $id: p.$id,
       name: p.name,
-      clientName: clientNameFor(p.client),
+      clientName: resolveClientName(p.client),
       daysLeft: Math.ceil((new Date(p.expectedEndDate!).getTime() - now.getTime()) / (1000 * 60 * 60 * 24)),
     }))
 
   const recentProjects = projects.slice(0, 5).map(p => ({
     $id: p.$id,
     name: p.name,
-    clientName: clientNameFor(p.client),
+    clientName: resolveClientName(p.client),
     priority: p.priority,
     status: p.status,
     startDate: p.startDate ?? null,
@@ -258,7 +254,7 @@ export function buildDashboardOverview(input: DashboardOverviewInput, now = new 
     return {
       $id: project.$id,
       name: project.name,
-      clientName: clientNameFor(project.client),
+      clientName: resolveClientName(project.client),
       status: project.status,
       overdueTasks: projectOverdueTasks,
       budgetUtilizationPct,

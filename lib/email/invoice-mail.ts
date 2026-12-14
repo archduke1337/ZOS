@@ -1,6 +1,6 @@
 import { escapeHtml } from "./templates"
 import { formatCurrency } from "@/lib/finance/money"
-import { paymentMethodLabel } from "@/lib/ui/status"
+import { humanizeStatus as sharedHumanizeStatus, paymentMethodLabel } from "@/lib/ui/status"
 
 export interface InvoiceEmailItem {
   description: string
@@ -37,7 +37,7 @@ function humanizeStatus(status: string) {
     cancelled: "Cancelled",
     canceled: "Cancelled",
   }
-  return known[status] ?? status.replace(/_/g, " ").replace(/\b\w/g, char => char.toUpperCase())
+  return known[status] ?? sharedHumanizeStatus(status)
 }
 
 function paymentMethodLabelOrDash(method: string | null | undefined) {

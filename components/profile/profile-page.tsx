@@ -1,6 +1,7 @@
 "use client"
 
 import { initials } from "@/lib/ui/names"
+import { humanizeStatus } from "@/lib/ui/status"
 import { PageHeading } from "@/components/ui/page-heading"
 
 import { useAuth } from "@/components/auth/auth-provider"
@@ -67,7 +68,7 @@ export function ProfilePage() {
               {currentRole && (
                 <div className="flex items-center justify-between">
                   <span className="text-sm text-muted-foreground">Role</span>
-                  <Badge variant="outline">{currentRole.replace(/_/g, " ")}</Badge>
+                  <Badge variant="outline">{humanizeStatus(currentRole)}</Badge>
                 </div>
               )}
             </div>
