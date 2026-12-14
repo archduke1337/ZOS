@@ -2875,6 +2875,21 @@ export async function createDeliverable(data: {
   })
 }
 
+export async function updateDeliverable(id: string, data: Record<string, unknown>) {
+  return mutate("update deliverable", async () => {
+    await requireStaff()
+    assertInput(idSchema, id)
+    // Service linkage is immutable here: edits cover name/description/hours.
+    const update = assertUpdate(deliverableSchema.omit({ serviceId: true }), data)
+    if (Object.keys(update).length === 0) return
+    const { databases } = await createStaffClient()
+    await requireExistingRow(databases, C.deliverables, id, "Deliverable")
+    await databases.updateRow({ databaseId: await workspaceDatabaseId(), tableId: C.deliverables, rowId: id, data: update })
+    revalidatePath("/dashboard")
+    revalidatePath("/services")
+  })
+}
+
 export async function deleteDeliverable(id: string) {
   return mutate("delete deliverable", async () => {
     await requireAdmin()

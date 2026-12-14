@@ -17,11 +17,11 @@ import { RowActionsMenu } from "@/components/ui/row-actions-menu"
 import { TableSkeleton } from "@/components/dashboard/loading-skeleton"
 import { useDeliverables, useServices } from "@/hooks/use-data"
 import { StatCard } from "@/components/ui/stat-card"
-import { createService, updateService, deleteService, createDeliverable, deleteDeliverable } from "@/lib/appwrite/data-actions"
-import type { Service } from "@/lib/appwrite/types"
+import { createService, updateService, deleteService, createDeliverable, deleteDeliverable, updateDeliverable } from "@/lib/appwrite/data-actions"
+import type { Deliverable, Service } from "@/lib/appwrite/types"
 import { useToast } from "@/hooks/use-toast"
 import { formatCurrency } from "@/lib/finance/money"
-import { Plus, Briefcase, Trash2, Package, DollarSign, ChevronRight } from "lucide-react"
+import { Plus, Briefcase, Pencil, Trash2, Package, DollarSign, ChevronRight } from "lucide-react"
 import { confirmDelete } from "@/lib/ui/confirm"
 
 interface DeliverableForm {
@@ -45,6 +45,7 @@ export function ServicesPage() {
   const [selectedService, setSelectedService] = useState<Service | null>(null)
   const { deliverables, isLoading: loadingDeliverables, mutate: mutateDeliverables } = useDeliverables(selectedService?.$id)
   const [addDeliverableOpen, setAddDeliverableOpen] = useState(false)
+  const [editingDeliverable, setEditingDeliverable] = useState<Deliverable | null>(null)
   const [deliverableForm, setDeliverableForm] = useState<DeliverableForm>({ ...emptyDeliverableForm })
 
   const stats = useMemo(() => {
@@ -131,14 +132,24 @@ export function ServicesPage() {
     }
     startTransition(async () => {
       try {
-        await createDeliverable({
-          serviceId: selectedService.$id,
-          name: deliverableForm.name,
-          description: deliverableForm.description || undefined,
-          estimatedHours: deliverableForm.estimatedHours ? Number(deliverableForm.estimatedHours) : undefined,
-        })
-        toast({ title: "Deliverable added" })
+        if (editingDeliverable) {
+          await updateDeliverable(editingDeliverable.$id, {
+            name: deliverableForm.name,
+            description: deliverableForm.description || null,
+            estimatedHours: deliverableForm.estimatedHours ? Number(deliverableForm.estimatedHours) : null,
+          })
+          toast({ title: "Deliverable updated" })
+        } else {
+          await createDeliverable({
+            serviceId: selectedService.$id,
+            name: deliverableForm.name,
+            description: deliverableForm.description || undefined,
+            estimatedHours: deliverableForm.estimatedHours ? Number(deliverableForm.estimatedHours) : undefined,
+          })
+          toast({ title: "Deliverable added" })
+        }
         setAddDeliverableOpen(false)
+        setEditingDeliverable(null)
         setDeliverableForm({ ...emptyDeliverableForm })
         mutateDeliverables()
       } catch (error) {
@@ -246,13 +257,13 @@ export function ServicesPage() {
                     <p className="text-sm text-muted-foreground">Deliverables</p>
                   </div>
                   <FormDialog
-                    open={addDeliverableOpen}
-                    onOpenChange={setAddDeliverableOpen}
-                    title="Add Deliverable"
-                    description={`Add a deliverable to ${selectedService.name}.`}
+                    open={addDeliverableOpen || editingDeliverable !== null}
+                    onOpenChange={open => { if (!open) { setAddDeliverableOpen(false); setEditingDeliverable(null); setDeliverableForm({ ...emptyDeliverableForm }) } }}
+                    title={editingDeliverable ? "Edit Deliverable" : "Add Deliverable"}
+                    description={editingDeliverable ? `Update ${editingDeliverable.name}.` : `Add a deliverable to ${selectedService.name}.`}
                     pending={isPending}
-                    submitLabel="Add"
-                    pendingLabel="Adding..."
+                    submitLabel={editingDeliverable ? "Save changes" : "Add"}
+                    pendingLabel={editingDeliverable ? "Saving..." : "Adding..."}
                     onSubmit={handleAddDeliverable}
                     trigger={<DialogTrigger asChild><Button size="sm"><Plus className="h-4 w-4 mr-1" />Add</Button></DialogTrigger>}
                   >
@@ -275,9 +286,14 @@ export function ServicesPage() {
                           <p className="font-medium">{d.name}</p>
                           <p className="text-sm text-muted-foreground">{d.description || "No description"}{d.estimatedHours ? ` · ${d.estimatedHours}h` : ""}</p>
                         </div>
-                        <Button variant="ghost" size="icon" aria-label={`Delete deliverable ${d.name}`} onClick={() => handleDeleteDeliverable(d.$id)}>
-                          <Trash2 className="h-4 w-4 text-destructive" aria-hidden="true" />
-                        </Button>
+                        <div className="flex shrink-0 items-center gap-1">
+                          <Button variant="ghost" size="icon" aria-label={`Edit deliverable ${d.name}`} onClick={() => { setEditingDeliverable(d); setDeliverableForm({ name: d.name, description: d.description ?? "", estimatedHours: d.estimatedHours != null ? String(d.estimatedHours) : "" }) }}>
+                            <Pencil className="h-4 w-4" aria-hidden="true" />
+                          </Button>
+                          <Button variant="ghost" size="icon" aria-label={`Delete deliverable ${d.name}`} onClick={() => handleDeleteDeliverable(d.$id)}>
+                            <Trash2 className="h-4 w-4 text-destructive" aria-hidden="true" />
+                          </Button>
+                        </div>
                       </div>
                     ))}
                   </div>
