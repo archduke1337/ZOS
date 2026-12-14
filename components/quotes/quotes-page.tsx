@@ -340,6 +340,12 @@ export function QuotesPage() {
                 <TaxDiscountFields idPrefix="quote" taxRate={taxRate} discount={discount} onTaxRate={setTaxRate} onDiscount={setDiscount} />
               </div>
               {discountExceedsTotal && <p role="alert" className="text-sm text-destructive">Discount cannot exceed the subtotal plus tax.</p>}
+              <div className="space-y-1">
+                <div className="text-sm text-muted-foreground">Subtotal: {formatCurrency(previewSubtotal)}</div>
+                <div className="text-sm text-muted-foreground">Tax: {formatCurrency(previewTax)}</div>
+                {discountValue > 0 && <div className="text-sm text-muted-foreground">Discount: -{formatCurrency(discountValue)}</div>}
+                <div className="text-lg font-bold">Total: {formatCurrency(previewTotal)}</div>
+              </div>
 
               <TemplatePicker
                 kind="quotation"

@@ -914,6 +914,7 @@ export function InvoicesPage() {
                 <div className="space-y-1 pt-4">
                   <div className="text-sm text-muted-foreground">Subtotal: {formatCurrency(formSubtotal, form.currency)}</div>
                   <div className="text-sm text-muted-foreground">Tax: {formatCurrency(formTax, form.currency)}</div>
+                  {discountValue > 0 && <div className="text-sm text-muted-foreground">Discount: -{formatCurrency(discountValue, form.currency)}</div>}
                   <div className="text-lg font-bold">Total: {formatCurrency(formTotal, form.currency)}</div>
                 </div>
               </div>
