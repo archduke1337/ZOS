@@ -16,11 +16,6 @@ export function roundMoney(value: number): number {
   return Object.is(rounded, -0) ? 0 : rounded
 }
 
-/** Stored currency code with the INR default applied (null/blank → INR). */
-export function currencyOrInr(currency?: string | null): string {
-  return currency?.trim() ? currency.trim() : "INR"
-}
-
 /** Whole-rupee label for activity-log targets, e.g. "₹1,250". */
 export function rupeeLabel(amount: number): string {
   return `₹${Number(amount ?? 0).toLocaleString("en-IN")}`

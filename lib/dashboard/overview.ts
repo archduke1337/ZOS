@@ -26,7 +26,7 @@ export type OverviewTask = {
   projectId?: string | null
 }
 
-export type OverviewInvoice = Pick<Invoice, "$id" | "status" | "total" | "issueDate" | "dueDate" | "currency"> & {
+export type OverviewInvoice = Pick<Invoice, "$id" | "status" | "total" | "issueDate" | "dueDate"> & {
   $createdAt?: string | null
   $updatedAt?: string | null
   projectId?: string | null

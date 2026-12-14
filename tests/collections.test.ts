@@ -33,21 +33,22 @@ test("TDS settles balances without inflating cash collected", () => {
   assert.deepEqual(summary, { invoiced: 150, collected: 125, outstanding: 10, overdue: 10 })
 })
 
-test("credit notes settle balances without cash, non-INR invoices are excluded", () => {
+test("credit notes settle balances without cash", () => {
   const invoices = [
     { $id: "inr", total: 200, dueDate: "2026-12-01", status: "partially_paid" },
-    { $id: "usd", total: 500, dueDate: "2026-12-01", status: "sent", currency: "USD" },
+    { $id: "inr2", total: 500, dueDate: "2026-12-01", status: "sent" },
   ] as Invoice[]
   const summary = summarizeCollections(invoices, [
     { $id: "p1", invoice: "inr", amount: 50, paymentDate: "2026-12-03" },
-    { $id: "p2", invoice: "usd", amount: 500, paymentDate: "2026-12-03" },
+    { $id: "p2", invoice: "inr2", amount: 500, paymentDate: "2026-12-03" },
   ], [
     { invoiceId: "inr", amount: 75 },
-    { invoiceId: "usd", amount: 500 },
+    { invoiceId: "inr2", amount: 500 },
     { invoiceId: "ghost", amount: 999 },
   ], "2026-12-05")
-  // INR only: invoiced 200, cash 50, outstanding 200-50-75=75 (past due).
-  assert.deepEqual(summary, { invoiced: 200, collected: 50, outstanding: 75, overdue: 75 })
+  // inr: 200 invoiced, 50 cash, 75 credit → 75 outstanding (past due).
+  // inr2: fully covered by cash+credit → 0 outstanding. Ghost credit ignored.
+  assert.deepEqual(summary, { invoiced: 700, collected: 550, outstanding: 75, overdue: 75 })
 })
 
 test("reports change only when there is a previous-period denominator", () => {

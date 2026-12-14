@@ -241,7 +241,6 @@ export interface TimeLog extends Models.Row {
 
 export interface Budget extends Models.Row {
   totalAmount: number;
-  currency: string;
   notes: string | null;
   version: number | null;
   // Relationship FK
@@ -316,7 +315,6 @@ export interface Invoice extends Models.Row {
   igstAmount: number | null;
   discount: number | null;
   total: number;
-  currency: string | null;
   issueDate: string;
   dueDate: string;
   notes: string | null;

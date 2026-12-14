@@ -15,7 +15,7 @@ import { batchActivePaymentLinks, stageInvoiceForPayment, syncInvoicePaymentStat
 import type { GatewayProviderId } from "@/lib/payments/types"
 import { summarizeCollections } from "@/lib/finance/collections"
 import { formatLongDate, utcTodayKey } from "@/lib/dates"
-import { currencyOrInr, rupeeLabel } from "@/lib/finance/money"
+import { rupeeLabel } from "@/lib/finance/money"
 import { buildDashboardOverview } from "@/lib/dashboard/overview"
 import { buildReportsOverview, type ReportsRange } from "@/lib/reports/overview"
 import { calculateDocumentTotals, lineAmount, splitTax, stateFromGstin } from "@/lib/finance/documents"
@@ -1333,7 +1333,6 @@ export async function getBudgets(projectId: string): Promise<Budget[]> {
 export async function createBudget(data: {
   projectId: string
   totalAmount: number
-  currency?: string
   notes?: string
 }) {
   return mutate("create budget", async () => {
@@ -1344,7 +1343,6 @@ export async function createBudget(data: {
   const doc = await databases.createRow({ databaseId: await workspaceDatabaseId(), tableId: C.budgets, rowId: ID.unique(), data: {
     project: parsed.projectId,
     totalAmount: parsed.totalAmount,
-    currency: parsed.currency,
     notes: parsed.notes || null,
   } })
   await logActivity("created", rupeeLabel(parsed.totalAmount), "budget", "Budget created", doc.$id)
@@ -1361,7 +1359,6 @@ export async function updateBudget(id: string, data: Record<string, unknown>) {
     const { databases } = await createStaffClient()
     const databaseId = await workspaceDatabaseId()
     if (update.totalAmount === null) throw new AppError("invalid", "Total amount is required.")
-    if (update.currency === null) update.currency = "INR"
     const payload = relationPayload(update, "projectId", "project")
     const doc = await withTransaction(databases, async transactionId => {
       await assertUpdateRelation(databases, update, "projectId", C.projects, "Project", { transactionId, requiredMessage: "Project is required." })
@@ -1877,7 +1874,7 @@ export async function getInvoiceStats(): Promise<{ total: number; totalInvoiced:
     const { databases } = await createStaffClient()
     const [invoices, payments, credits] = await Promise.all([
       listAllDocuments<Invoice>(databases, C.invoices, [
-        Query.select(["status", "total", "dueDate", "currency"]), Query.orderAsc("$id"),
+        Query.select(["status", "total", "dueDate"]), Query.orderAsc("$id"),
       ]),
       // No Query.select here: "invoice" is a relationship column and
       // TablesDB rejects selecting relationship attributes (400).
@@ -1915,7 +1912,6 @@ async function createInvoiceImpl(data: {
   items: Array<{ serviceId?: string; description: string; quantity: number; unitPrice: number }>
   taxRate?: number
   discount?: number
-  currency?: string
   issueDate: string
   dueDate: string
   notes?: string
@@ -1979,7 +1975,6 @@ async function createInvoiceImpl(data: {
       igstAmount: taxSplit.igstAmount,
       discount: parsed.discount,
       total: totals.total,
-      currency: parsed.currency,
       issueDate: parsed.issueDate,
       dueDate: parsed.dueDate,
       notes: parsed.notes || null,
@@ -2334,9 +2329,6 @@ export async function createStaffPaymentLink(invoiceId: string, provider: Gatewa
     assertInput(gatewayProviderSchema, provider)
     const { databases } = await createStaffClient()
     const { invoice, amount } = await payableInvoiceBalance(databases, invoiceId)
-    if (invoice.currency && invoice.currency !== "INR") {
-      throw new AppError("invalid", "Online payments are currently INR-only. Record this payment manually or issue the invoice in INR.")
-    }
     const clientId = relationId(invoice.client)
     const client = clientId
       ? await databases.getRow({ databaseId: await workspaceDatabaseId(), tableId: C.clients, rowId: clientId }).catch(() => null)
@@ -3027,7 +3019,7 @@ export async function getDashboardOverview() {
         Query.select(["name"]), Query.orderAsc("$id"),
       ]),
       listAllDocuments<Expense>(databases, C.expenses, [Query.select(["amount", "projectId"]), Query.orderDesc("$createdAt"), Query.orderDesc("$id")]),
-      listAllDocuments<Invoice>(databases, C.invoices, [Query.select(["status", "total", "issueDate", "dueDate", "projectId", "currency"]), Query.orderDesc("$createdAt"), Query.orderDesc("$id")]),
+      listAllDocuments<Invoice>(databases, C.invoices, [Query.select(["status", "total", "issueDate", "dueDate", "projectId"]), Query.orderDesc("$createdAt"), Query.orderAsc("$id")]),
       listAllDocuments<Quotation>(databases, C.quotations, [Query.select(["status"]), Query.orderDesc("$createdAt"), Query.orderDesc("$id")]),
       // No Query.select here: "project" is a relationship column and
       // TablesDB rejects selecting relationship attributes (400).
@@ -3352,7 +3344,7 @@ export async function getPortalInvoices() {
     if (!client) return []
     await assertTermsAccepted(client)
     const { databases } = await createAdminClient()
-    const rows = await listForPortalClient<Pick<Invoice, "$id" | "invoiceNumber" | "status" | "total" | "issueDate" | "dueDate" | "currency">>(databases, client.$id, C.invoices, ["invoiceNumber", "status", "total", "issueDate", "dueDate", "currency"], [Query.orderDesc("$createdAt"), Query.orderDesc("$id")])
+    const rows = await listForPortalClient<Pick<Invoice, "$id" | "invoiceNumber" | "status" | "total" | "issueDate" | "dueDate">>(databases, client.$id, C.invoices, ["invoiceNumber", "status", "total", "issueDate", "dueDate"], [Query.orderDesc("$createdAt"), Query.orderDesc("$id")])
     const links = await batchActivePaymentLinks(databases as StaffDatabases, rows.map(row => row.$id))
     const rowIds = rows.map(row => row.$id)
     const [rowPayments, rowCredits] = rowIds.length === 0 ? [[], []] : await Promise.all([
@@ -3363,12 +3355,12 @@ export async function getPortalInvoices() {
         Query.equal("invoiceId", rowIds), Query.orderAsc("$id"),
       ]),
     ])
-    return rows.map(({ $id, invoiceNumber, status, total, issueDate, dueDate, currency }) => {
+    return rows.map(({ $id, invoiceNumber, status, total, issueDate, dueDate }) => {
       const link = links.get($id)
       const remaining = remainingCents(Number(total), rowPayments.filter(p => relationId(p.invoice) === $id))
         - rowCredits.filter(c => c.invoiceId === $id).reduce((sum, c) => sum + toCents(Number(c.amount ?? 0)), 0)
       return {
-        $id, invoiceNumber, status, total, issueDate, dueDate, currency: currencyOrInr(currency),
+        $id, invoiceNumber, status, total, issueDate, dueDate,
         // Stale links (amount no longer equals the live balance) stay hidden.
         paymentUrl: link && remaining > 0 && toCents(link.amount) === remaining ? link.url : null,
       }
@@ -3522,7 +3514,6 @@ export async function getPortalInvoiceDetail(invoiceId: string) {
         igstAmount: invoice.igstAmount,
         discount: invoice.discount,
         total: invoice.total,
-        currency: invoice.currency ?? null,
         issueDate: invoice.issueDate,
         dueDate: invoice.dueDate,
         notes: invoice.notes,
@@ -3612,7 +3603,6 @@ export async function getPortalInvoicePrintData(invoiceId: string) {
         igstAmount: invoice.igstAmount,
         discount: invoice.discount,
         total: invoice.total,
-        currency: invoice.currency ?? null,
         notes: invoice.notes,
       },
       items: items.map(({ description, quantity, unitPrice, amount }) => ({ description, quantity, unitPrice, amount })),
@@ -3670,7 +3660,6 @@ export async function getPortalPaymentReceipt(paymentId: string) {
         invoiceNumber: invoice.invoiceNumber,
         status: invoice.status,
         total: invoice.total,
-        currency: invoice.currency ?? null,
       },
       payment: {
         $id: payment.$id,
@@ -5356,8 +5345,8 @@ export async function getPortalStatement() {
     if (!client) return { clientName: "", generatedAt, invoices: [], payments: [], credits: [] }
     await assertTermsAccepted(client)
     const { databases } = await createAdminClient()
-    const invoices = await listForPortalClient<Pick<Invoice, "$id" | "invoiceNumber" | "status" | "total" | "issueDate" | "currency">>(
-      databases, client.$id, C.invoices, ["invoiceNumber", "status", "total", "issueDate", "currency"], [Query.orderAsc("issueDate"), Query.orderAsc("$id")],
+    const invoices = await listForPortalClient<Pick<Invoice, "$id" | "invoiceNumber" | "status" | "total" | "issueDate">>(
+      databases, client.$id, C.invoices, ["invoiceNumber", "status", "total", "issueDate"], [Query.orderAsc("issueDate"), Query.orderAsc("$id")],
     )
     const invoiceIds = invoices.map(invoice => invoice.$id)
     const [payments, credits] = invoiceIds.length === 0 ? [[], []] : await Promise.all([
@@ -5376,7 +5365,6 @@ export async function getPortalStatement() {
         number: invoice.invoiceNumber,
         date: invoice.issueDate,
         total: invoice.total,
-        currency: currencyOrInr(invoice.currency),
         status: invoice.status,
       })),
       payments: payments.map(payment => ({

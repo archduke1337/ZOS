@@ -298,7 +298,6 @@ const budgets: CollDef = {
   name: "Budgets",
   attributes: [
     { key: "totalAmount", type: "float", required: true, min: 0 },
-    { key: "currency", type: "string", size: 3, required: false, defaultValue: "INR" },
     { key: "notes", type: "string", size: 1000, required: false },
     // Optimistic-concurrency counter: payment flows increment it inside
     // their transaction; Appwrite conflicts competing writers (verified
@@ -412,7 +411,6 @@ const invoices: CollDef = {
     { key: "igstAmount", type: "float", required: false, min: 0 },
     { key: "discount", type: "float", required: false, defaultValue: 0, min: 0 },
     { key: "total", type: "float", required: true, min: 0 },
-    { key: "currency", type: "string", size: 3, required: false, defaultValue: "INR" },
     { key: "issueDate", type: "datetime", required: true },
     { key: "dueDate", type: "datetime", required: true },
     { key: "notes", type: "string", size: 10000, required: false },

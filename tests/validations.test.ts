@@ -51,15 +51,6 @@ test("sort order rejects fractions and negatives", () => {
   }
 })
 
-test("budget currency accepts supported ISO codes and rejects invalid codes", () => {
-  const budget = { projectId: "project", totalAmount: 1 }
-  assert.equal(budgetSchema.safeParse({ ...budget, currency: "usd" }).success, true)
-  assert.equal(budgetSchema.safeParse({ ...budget, currency: "INR" }).success, true)
-  for (const currency of ["", "FOO", "US", "USDX", "U SD", "123"]) {
-    assert.equal(budgetSchema.safeParse({ ...budget, currency }).success, false)
-  }
-})
-
 test("assertUpdate rejects non-object payloads with AppError", () => {
   for (const value of [null, undefined, [], "x", 1]) {
     assert.throws(() => assertUpdate(projectSchema, value as unknown as Record<string, unknown>), isInvalid)
