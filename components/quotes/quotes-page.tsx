@@ -75,6 +75,7 @@ interface LineItem {
   description: string
   quantity: number
   unitPrice: number
+  serviceId?: string
 }
 
 function generateQuotationNumber() {
@@ -214,6 +215,7 @@ export function QuotesPage() {
           projectId: selectedProjectId || undefined,
           quotationNumber: qNum,
           items: previewItems.map((item) => ({
+            ...(item.serviceId ? { serviceId: item.serviceId } : {}),
             description: item.description.trim(),
             quantity: item.quantity,
             unitPrice: item.unitPrice,

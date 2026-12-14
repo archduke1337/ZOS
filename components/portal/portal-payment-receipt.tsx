@@ -4,7 +4,7 @@ import Link from "next/link"
 import { ArrowLeft, Printer } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { formatDate } from "@/lib/dates"
-import { currencyOrInr, formatCurrency } from "@/lib/finance/money"
+import { formatCurrency } from "@/lib/finance/money"
 import { paymentMethodLabel } from "@/lib/ui/status"
 import type { getPortalPaymentReceipt } from "@/lib/appwrite/data-actions"
 
@@ -26,7 +26,6 @@ export function PortalPaymentReceipt({ data }: { data: ReceiptData | null }) {
   }
 
   const { invoice, payment, agency } = data
-  const currency = currencyOrInr(invoice.currency)
   const amount = Number(payment.amount ?? 0)
   const tds = Number(payment.tdsAmount ?? 0)
 
@@ -65,21 +64,21 @@ export function PortalPaymentReceipt({ data }: { data: ReceiptData | null }) {
           </div>
           <div className="sm:text-right">
             <p><span className="text-muted-foreground">Invoice: </span>{invoice.invoiceNumber}</p>
-            <p><span className="text-muted-foreground">Invoice total: </span>{formatCurrency(Number(invoice.total), currency)}</p>
+            <p><span className="text-muted-foreground">Invoice total: </span>{formatCurrency(Number(invoice.total))}</p>
           </div>
         </section>
 
         <section className="ml-auto w-full max-w-xs space-y-1 text-sm">
-          <div className="flex justify-between"><span className="text-foreground">Amount received</span><span>{formatCurrency(amount, currency)}</span></div>
+          <div className="flex justify-between"><span className="text-foreground">Amount received</span><span>{formatCurrency(amount)}</span></div>
           {tds > 0 && (
-            <div className="flex justify-between"><span className="text-foreground">TDS deducted</span><span>{formatCurrency(tds, currency)}</span></div>
+            <div className="flex justify-between"><span className="text-foreground">TDS deducted</span><span>{formatCurrency(tds)}</span></div>
           )}
           <div className="flex justify-between border-t pt-2 text-base font-bold">
             <span>Settled by this payment</span>
-            <span>{formatCurrency(amount + tds, currency)}</span>
+            <span>{formatCurrency(amount + tds)}</span>
           </div>
           {data.balance > 0 && (
-            <div className="flex justify-between font-semibold"><span>Current balance due</span><span>{formatCurrency(data.balance, currency)}</span></div>
+            <div className="flex justify-between font-semibold"><span>Current balance due</span><span>{formatCurrency(data.balance)}</span></div>
           )}
           {data.balance <= 0 && invoice.status !== "cancelled" && (
             <p className="pt-1 text-foreground">This invoice is now settled in full.</p>

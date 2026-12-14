@@ -272,7 +272,7 @@ export function BudgetsPage() {
   }, [budgets, installments])
 
   const budgetAmount = Number(form.totalAmount)
-  const budgetFormValid = Number.isFinite(budgetAmount) && budgetAmount > 0 && /^[A-Z]{3}$/.test(form.currency.trim().toUpperCase())
+  const budgetFormValid = Number.isFinite(budgetAmount) && budgetAmount > 0
   const allocatedInstallments = installments.reduce((s, i) => s + i.amount, 0)
   const installmentRemaining = selectedBudget ? selectedBudget.totalAmount - allocatedInstallments : 0
   const installmentAmount = Number(installmentForm.amount)
@@ -284,7 +284,6 @@ export function BudgetsPage() {
     setForm({
       projectId: relationId(b.project) ?? "",
       totalAmount: String(b.totalAmount),
-      currency: b.currency,
       notes: b.notes || "",
     })
   }
@@ -296,7 +295,7 @@ export function BudgetsPage() {
       return
     }
     if (!budgetFormValid) {
-      toast({ title: "Validation Error", description: "Enter an amount greater than 0 and a three-letter currency code", variant: "destructive" })
+      toast({ title: "Validation Error", description: "Enter an amount greater than 0", variant: "destructive" })
       return
     }
     startTransition(async () => {
@@ -304,7 +303,6 @@ export function BudgetsPage() {
         await createBudget({
           projectId: selectedProject,
           totalAmount: budgetAmount,
-          currency: form.currency.trim().toUpperCase() || "INR",
           notes: form.notes || undefined,
         })
         toast({ title: "Budget created" })
@@ -324,7 +322,6 @@ export function BudgetsPage() {
       try {
         await updateBudget(editingBudget.$id, {
           totalAmount: budgetAmount,
-          currency: form.currency.trim().toUpperCase() || "INR",
           notes: form.notes || null,
         })
         toast({ title: "Budget updated" })
@@ -362,7 +359,7 @@ export function BudgetsPage() {
       return
     }
     if (installmentAmount > installmentRemaining) {
-      toast({ title: "Validation Error", description: `Installment exceeds the remaining budget of ${formatCurrency(Math.max(0, installmentRemaining), selectedBudget.currency)}`, variant: "destructive" })
+      toast({ title: "Validation Error", description: `Installment exceeds the remaining budget of ${formatCurrency(Math.max(0, installmentRemaining))}`, variant: "destructive" })
       return
     }
     startTransition(async () => {
@@ -471,7 +468,6 @@ export function BudgetsPage() {
                   <TableHeader>
                     <TableRow>
                       <TableHead isRowHeader>Amount</TableHead>
-                      <TableHead>Currency</TableHead>
                       <TableHead>Notes</TableHead>
                       <TableHead className="w-12"></TableHead>
                     </TableRow>
@@ -480,11 +476,10 @@ export function BudgetsPage() {
                     {budgets.map(b => (
                       <TableRow key={b.$id} className={selectedBudget?.$id === b.$id ? "bg-muted-bg" : ""}>
                         <TableCell className="font-semibold">
-                          <Button variant="ghost" size="sm" className="-mx-2 font-semibold" onClick={() => setSelectedBudget(b)} aria-label={`View installments for ${formatCurrency(b.totalAmount, b.currency)}`}>
-                            {formatCurrency(b.totalAmount, b.currency)}
+                          <Button variant="ghost" size="sm" className="-mx-2 font-semibold" onClick={() => setSelectedBudget(b)} aria-label={`View installments for ${formatCurrency(b.totalAmount)}`}>
+                            {formatCurrency(b.totalAmount)}
                           </Button>
                         </TableCell>
-                        <TableCell><Badge variant="secondary">{b.currency}</Badge></TableCell>
                         <TableCell className="max-w-[150px] truncate text-muted-foreground">{b.notes || "—"}</TableCell>
                         <TableCell>
                           <RowActionsMenu label="Budget actions" onEdit={() => openEdit(b)} onDelete={() => handleDelete(b.$id)} />
@@ -509,7 +504,7 @@ export function BudgetsPage() {
                 <div className="space-y-4">
                   <div className="flex items-center justify-between">
                     <div>
-                      <h3 className="font-semibold text-lg">{formatCurrency(selectedBudget.totalAmount, selectedBudget.currency)}</h3>
+                      <h3 className="font-semibold text-lg">{formatCurrency(selectedBudget.totalAmount)}</h3>
                       <p className="text-sm text-muted-foreground">Installments</p>
                     </div>
                     <FormDialog
@@ -529,7 +524,7 @@ export function BudgetsPage() {
                           <div><Label htmlFor="inst-amount">Amount *</Label><Input id="inst-amount" type="number" required min={0.01} step={0.01} max={Math.max(0, installmentRemaining)} value={installmentForm.amount} onChange={e => setInstallmentForm(f => ({ ...f, amount: e.target.value }))} />{installmentAmount > Math.max(0, installmentRemaining) && <p role="alert" className="text-sm text-destructive">Exceeds the remaining budget.</p>}</div>
                           <div><Label htmlFor="inst-due-date">Due Date *</Label><Input id="inst-due-date" type="date" required value={installmentForm.dueDate} onChange={e => setInstallmentForm(f => ({ ...f, dueDate: e.target.value }))} /></div>
                         </div>
-                        <p className="text-sm text-muted-foreground">Remaining budget: {formatCurrency(Math.max(0, installmentRemaining), selectedBudget.currency)}</p>
+                        <p className="text-sm text-muted-foreground">Remaining budget: {formatCurrency(Math.max(0, installmentRemaining))}</p>
                         <div><Label htmlFor="inst-notes">Notes</Label><Textarea id="inst-notes" value={installmentForm.notes} onChange={e => setInstallmentForm(f => ({ ...f, notes: e.target.value }))} /></div>
                       </div>
                     </FormDialog>
@@ -541,7 +536,7 @@ export function BudgetsPage() {
                         {allocatedInstallments >= selectedBudget.totalAmount ? "Budget fully allocated. " : "80% of this budget is allocated. "}
                       </span>
                       <span className="text-muted-foreground">
-                        {formatCurrency(allocatedInstallments, selectedBudget.currency)} of {formatCurrency(selectedBudget.totalAmount, selectedBudget.currency)} is planned across installments.
+                        {formatCurrency(allocatedInstallments)} of {formatCurrency(selectedBudget.totalAmount)} is planned across installments.
                       </span>
                     </div>
                   )}
@@ -551,14 +546,14 @@ export function BudgetsPage() {
                     <div className="flex items-center gap-2 p-3 rounded-lg border">
                       <CheckCircle2 className="h-4 w-4 text-muted-foreground" />
                       <div>
-                        <p className="text-sm font-medium">{formatCurrency(stats.paid, selectedBudget.currency)}</p>
+                        <p className="text-sm font-medium">{formatCurrency(stats.paid)}</p>
                         <p className="text-xs text-muted-foreground">Paid</p>
                       </div>
                     </div>
                     <div className="flex items-center gap-2 p-3 rounded-lg border">
                       <Clock className="h-4 w-4 text-muted-foreground" />
                       <div>
-                        <p className="text-sm font-medium">{formatCurrency(stats.pending, selectedBudget.currency)}</p>
+                        <p className="text-sm font-medium">{formatCurrency(stats.pending)}</p>
                         <p className="text-xs text-muted-foreground">Pending</p>
                       </div>
                     </div>
@@ -576,7 +571,7 @@ export function BudgetsPage() {
                           <div key={inst.$id} className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-lg border">
                             <div className="flex items-center gap-3">
                               <div>
-                                <p className="font-medium">{formatCurrency(inst.amount, selectedBudget.currency)}</p>
+                                <p className="font-medium">{formatCurrency(inst.amount)}</p>
                                 <div className="flex items-center gap-2 text-xs text-muted-foreground">
                                   <Calendar className="h-3 w-3" />
                                   Due: {formatDate(inst.dueDate)}

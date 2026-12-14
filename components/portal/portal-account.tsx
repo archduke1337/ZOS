@@ -30,12 +30,11 @@ export function PortalAccount({ name, email }: { name?: string; email?: string }
         `Generated at,${csvCell(statement.generatedAt)}`,
         "",
         "Invoices",
-        "Invoice Number,Date,Total,Currency,Status",
+        "Invoice Number,Date,Total,Status",
         ...statement.invoices.map(invoice => [
           csvCell(invoice.number),
           csvCell(invoice.date),
           csvCell(invoice.total),
-          csvCell(invoice.currency),
           csvCell(invoice.status),
         ].join(",")),
         "",

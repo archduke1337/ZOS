@@ -7,11 +7,10 @@ import { Textarea } from "@/components/ui/textarea"
 export type BudgetFormData = {
   projectId: string
   totalAmount: string
-  currency: string
   notes: string
 }
 
-export const emptyBudgetForm: BudgetFormData = { projectId: "", totalAmount: "", currency: "INR", notes: "" }
+export const emptyBudgetForm: BudgetFormData = { projectId: "", totalAmount: "", notes: "" }
 
 /** Fields shared by the create and edit budget dialogs. */
 export function BudgetFormFields({ idPrefix, values, onChange }: {
@@ -26,10 +25,6 @@ export function BudgetFormFields({ idPrefix, values, onChange }: {
         <div className="grid gap-2">
           <Label htmlFor={id("total-amount")}>Total Amount *</Label>
           <Input type="number" id={id("total-amount")} required min={0.01} step={0.01} value={values.totalAmount} onChange={e => onChange({ totalAmount: e.target.value })} />
-        </div>
-        <div className="grid gap-2">
-          <Label htmlFor={id("currency")}>Currency</Label>
-          <Input id={id("currency")} required maxLength={3} value={values.currency} onChange={e => onChange({ currency: e.target.value.toUpperCase().replace(/[^A-Z]/g, "") })} placeholder="INR" />
         </div>
       </div>
       <div className="grid gap-2">

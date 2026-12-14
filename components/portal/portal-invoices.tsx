@@ -13,7 +13,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Input } from "@/components/ui/input"
 import { useState, useTransition } from "react"
-import { currencyOrInr, formatCurrency } from "@/lib/finance/money"
+import { formatCurrency } from "@/lib/finance/money"
 import { isPastDue } from "@/lib/finance/invoice-state"
 import { downloadTextFile } from "@/lib/ui/download"
 import { Button } from "@/components/ui/button"
@@ -40,14 +40,14 @@ function pad2(n: number) {
 }
 
 /** Downloads a one-event .ics for the invoice due date (09:00 local, 1-day alarm). */
-function downloadDueDateIcs(invoiceNumber: string, dueDate: string, balance: number, currency: string) {
+function downloadDueDateIcs(invoiceNumber: string, dueDate: string, balance: number) {
   const due = new Date(`${dueDate.slice(0, 10)}T09:00:00`)
   if (Number.isNaN(due.getTime())) return
   const end = new Date(due.getTime() + 60 * 60 * 1000)
   const stamp = (d: Date) => `${d.getFullYear()}${pad2(d.getMonth() + 1)}${pad2(d.getDate())}T${pad2(d.getHours())}${pad2(d.getMinutes())}00`
   const utcStamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "")
   const esc = (s: string) => s.replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\n/g, "\\n")
-  const summary = `Invoice ${invoiceNumber} due ${formatCurrency(balance, currency)}`
+  const summary = `Invoice ${invoiceNumber} due ${formatCurrency(balance)}`
   const lines = [
     "BEGIN:VCALENDAR",
     "VERSION:2.0",
@@ -58,7 +58,7 @@ function downloadDueDateIcs(invoiceNumber: string, dueDate: string, balance: num
     `DTSTART:${stamp(due)}`,
     `DTEND:${stamp(end)}`,
     `SUMMARY:${esc(summary)}`,
-    `DESCRIPTION:${esc(`Payment of ${formatCurrency(balance, currency)} for invoice ${invoiceNumber} is due today.`)}`,
+    `DESCRIPTION:${esc(`Payment of ${formatCurrency(balance)} for invoice ${invoiceNumber} is due today.`)}`,
     "BEGIN:VALARM",
     "TRIGGER:-P1D",
     "ACTION:DISPLAY",
@@ -78,7 +78,6 @@ export function PortalInvoices() {
   const [isPending] = useTransition()
   const [selectedInvoiceId, setSelectedInvoiceId] = useState<string | null>(null)
   const { detail, isLoading: detailLoading, isError: detailIsError, mutate: mutateDetail } = usePortalInvoiceDetail(selectedInvoiceId)
-  const detailCurrency = currencyOrInr(detail?.invoice.currency)
   const detailOverdue = detail ? isPastDue(detail.invoice.dueDate, localToday()) : false
 
   function openInvoice(invoiceId: string) {
@@ -125,7 +124,7 @@ export function PortalInvoices() {
                     <TableCell className="font-medium">{inv.invoiceNumber}</TableCell>
                     <TableCell className="hidden md:table-cell">{formatDate(inv.issueDate)}</TableCell>
                     <TableCell>{formatDate(inv.dueDate)}</TableCell>
-                    <TableCell className="text-right">{formatCurrency(inv.total, currencyOrInr(inv.currency))}</TableCell>
+                    <TableCell className="text-right">{formatCurrency(inv.total)}</TableCell>
                     <TableCell>
                       <Badge variant={invoiceStatusConfig[inv.status]?.variant ?? "secondary"}>
                         {portalPaymentLabel(inv.status, inv.dueDate)}
@@ -169,10 +168,10 @@ export function PortalInvoices() {
                     <span className="min-w-0">
                       {item.description}
                       <span className="block text-xs text-muted-foreground">
-                        {item.quantity} × {formatCurrency(item.unitPrice, detailCurrency)}
+                        {item.quantity} × {formatCurrency(item.unitPrice)}
                       </span>
                     </span>
-                    <span className="shrink-0 font-medium">{formatCurrency(item.amount, detailCurrency)}</span>
+                    <span className="shrink-0 font-medium">{formatCurrency(item.amount)}</span>
                   </li>
                 ))}
               </ul>
@@ -180,15 +179,15 @@ export function PortalInvoices() {
                 <div role="status" className={`rounded-lg border p-3 ${detailOverdue ? "border-destructive/50 bg-destructive/10" : "border-warning/50 bg-warning/10"}`}>
                   <p className="font-medium">{detailOverdue ? "Payment overdue" : "Payment pending"}</p>
                   <p className="text-muted-foreground">
-                    {formatCurrency(detail.balance, detailCurrency)} due by {formatDate(detail.invoice.dueDate)}
-                    {detail.paid > 0 || detail.tds > 0 || detail.creditsTotal > 0 ? ` · ${formatCurrency(detail.paid, detailCurrency)} paid${detail.tds > 0 ? ` + ${formatCurrency(detail.tds, detailCurrency)} TDS` : ""}${detail.creditsTotal > 0 ? ` + ${formatCurrency(detail.creditsTotal, detailCurrency)} credit` : ""}` : ""}
+                    {formatCurrency(detail.balance)} due by {formatDate(detail.invoice.dueDate)}
+                    {detail.paid > 0 || detail.tds > 0 || detail.creditsTotal > 0 ? ` · ${formatCurrency(detail.paid)} paid${detail.tds > 0 ? ` + ${formatCurrency(detail.tds)} TDS` : ""}${detail.creditsTotal > 0 ? ` + ${formatCurrency(detail.creditsTotal)} credit` : ""}` : ""}
                   </p>
                   <Button
                     type="button"
                     variant="outline"
                     size="sm"
                     className="mt-2 min-h-11 bg-card sm:min-h-8"
-                    onClick={() => downloadDueDateIcs(detail.invoice.invoiceNumber, detail.invoice.dueDate, detail.balance, detailCurrency)}
+                    onClick={() => downloadDueDateIcs(detail.invoice.invoiceNumber, detail.invoice.dueDate, detail.balance)}
                   >
                     <CalendarPlus className="mr-1 h-4 w-4" aria-hidden /> Add due date to calendar
                   </Button>
@@ -200,11 +199,11 @@ export function PortalInvoices() {
                 </div>
               ) : null}
               <div className="space-y-1 border-t pt-3">
-                <DocumentTotalsSummary subtotal={detail.invoice.subtotal} taxRate={detail.invoice.taxRate} taxAmount={detail.invoice.taxAmount} cgstAmount={detail.invoice.cgstAmount} sgstAmount={detail.invoice.sgstAmount} igstAmount={detail.invoice.igstAmount} discount={detail.invoice.discount} total={detail.invoice.total} currency={detailCurrency} paid={detail.paid} balance={detail.balance} />
+                <DocumentTotalsSummary subtotal={detail.invoice.subtotal} taxRate={detail.invoice.taxRate} taxAmount={detail.invoice.taxAmount} cgstAmount={detail.invoice.cgstAmount} sgstAmount={detail.invoice.sgstAmount} igstAmount={detail.invoice.igstAmount} discount={detail.invoice.discount} total={detail.invoice.total} paid={detail.paid} balance={detail.balance} />
                 {detail.creditsTotal > 0 && (
                   <p className="flex justify-between text-sm">
                     <span className="text-muted-foreground">Credit notes applied</span>
-                    <span>-{formatCurrency(detail.creditsTotal, detailCurrency)}</span>
+                    <span>-{formatCurrency(detail.creditsTotal)}</span>
                   </p>
                 )}
               </div>
@@ -230,9 +229,9 @@ export function PortalInvoices() {
                         </span>
                         <span className="flex shrink-0 flex-col items-end gap-1 text-right">
                           <span className="font-medium">
-                            {formatCurrency(payment.amount, detailCurrency)}
+                            {formatCurrency(payment.amount)}
                             {Number(payment.tdsAmount ?? 0) > 0 && (
-                              <span className="block text-xs font-normal text-muted-foreground">+ {formatCurrency(Number(payment.tdsAmount), detailCurrency)} TDS</span>
+                              <span className="block text-xs font-normal text-muted-foreground">+ {formatCurrency(Number(payment.tdsAmount))} TDS</span>
                             )}
                           </span>
                           <Button type="button" variant="outline" size="sm" className="min-h-9 sm:min-h-7" asChild>
@@ -252,13 +251,13 @@ export function PortalInvoices() {
                   <div className="space-y-2">
                     <Button asChild className="min-h-11 w-full">
                       <a href={detail.paymentLink.url} target="_blank" rel="noopener noreferrer">
-                        Pay invoice · {formatCurrency(detail.balance, detailCurrency)}
+                        Pay invoice · {formatCurrency(detail.balance)}
                       </a>
                     </Button>
                     <div className="flex flex-col items-center gap-2 rounded-lg border p-3">
                       <QRCode value={detail.paymentLink.url} size={152} aria-label={`QR code to pay invoice ${detail.invoice.invoiceNumber}`} />
                       <p className="text-center text-xs text-muted-foreground">
-                        Scan with your phone camera or any UPI app to open the secure payment page for {formatCurrency(detail.balance, detailCurrency)}.
+                        Scan with your phone camera or any UPI app to open the secure payment page for {formatCurrency(detail.balance)}.
                       </p>
                     </div>
                     <p className="text-xs text-muted-foreground">
